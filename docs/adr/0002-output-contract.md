@@ -1,0 +1,33 @@
+# One output contract: JSON off a TTY, snake_case, concise by default
+
+The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
+
+- **When stdout is not a TTY, it gets JSON.** A TTY gets a table, and `--json` forces JSON on a TTY. The primary user is an AI agent, and it runs without a TTY, so it gets JSON without having to remember a flag.
+- **The JSON follows a schema the CLI owns, not the Digisac API's shape.** Every key is snake_case, including the list envelope and the error object, even though the API is camelCase. Fields are renamed at the HTTP boundary.
+- **Values follow fixed rules.** Timestamps are RFC 3339 UTC with `Z`. Every documented key is always present: `null` when absent, `[]` when empty. Enums are strings, and an unknown value passes through without failing.
+- **Output is concise by default.** A command prints its resource's **concise view**, a small set of fields. `--detailed` prints the **detailed view**, which has every field. `--fields a,b` picks exact top-level fields, implies JSON, and can't be combined with `--detailed`. An unknown field is a usage error that lists the valid fields.
+- **A referenced entity's name sits next to its ID** (`contact_id` plus `contact_name`) when the same API call already returns it. Never make an extra call just to fetch a name.
+- **Shapes.** `get` prints the bare object. `list` prints an envelope `{"items": [...], ...}`, with the same `items` key for every resource. The pagination fields are set by [Decide the pagination contract](https://github.com/mguilarducci/mf-digisac/issues/62). There is no NDJSON.
+- **stderr.** In JSON mode, a successful run writes nothing to stderr. Warnings that matter, such as partial or truncated results, go in the JSON body. In table mode, a count line goes to stderr. There is no colour for now. Colour added later appears only on a TTY and respects `NO_COLOR` and `TERM=dumb`.
+- **Errors go to stderr, and a failed run writes nothing to stdout.** In JSON mode the error is one line, `{"error":{"code":"not_found","message":"…","hint":"…"}}`. `code` is snake_case and comes from a closed, documented list. Scripts and agents branch on `code`, never on `message`. On a TTY the error is `error: <message>`, followed by `hint: …` when there is a hint.
+- **Exit codes are a closed list.** `0` is success, including an empty list. `1` is a runtime failure: an API or network error, or not found. `2` is invalid usage. `4` is not authenticated. Any finer detail lives in `error.code`.
+
+There is no `--jq`, no `-o`, and no raw `digisac api` passthrough (considered later in https://github.com/mguilarducci/mf-digisac/issues/70).
+
+The references disagree, and this contract departs from each of them on purpose. Don't "fix" it back to one of them:
+
+- gh, clig.dev, kubectl and Vercel select JSON only with a flag. Only entire's `search`, Arcjet and `gws` switch on the TTY.
+- gh and kubectl use camelCase.
+- gh exits `1` on invalid usage, and its `2` means "cancelled".
+- gh, hatchet and entire print errors as plain text even under `--json`.
+
+Full decision: [Decide the output contract](https://github.com/mguilarducci/mf-digisac/issues/61). Sources: [reference CLIs](https://github.com/mguilarducci/mf-digisac/blob/research/output-contract-references/docs/research/output-contract-references.md), [agent-first practice](https://github.com/mguilarducci/mf-digisac/blob/research/agent-cli-output-practice/docs/research/agent-cli-output-practice.md).
+
+## Considered Options
+
+- **`-o table|json` (hatchet, the old code):** rejected. The `create-cli` rubric reserves `-o` for an output path, and a TTY-driven default makes a format flag mostly unnecessary.
+- **gh's `--json <fields>`:** rejected because it forces a field list. Field selection is its own flag, `--fields`.
+- **Raw API objects (hatchet, the old code):** rejected. They tie the output to the server's schema, mix casings, and cost an agent tokens (a message has about 35 fields).
+- **A bare array for lists (gh, Cloudflare `cf`):** rejected because it has nowhere to put a cursor or a truncation flag, so an agent can't tell "everything" from "page 1".
+- **A key named after the plural noun (AWS, AIP-132, Vercel):** rejected in favour of one `items` key, so `.items[]` works for every resource, the same way the closed verb set in ADR 0001 works.
+- **Exit codes for not-found or rate-limited:** rejected. The codes stay coarse, as Vercel's do, and `error.code` carries the detail.
