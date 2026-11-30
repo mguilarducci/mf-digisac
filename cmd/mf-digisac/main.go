@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/mguilarducci/mf-digisac/internal/cli"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli"
 )
 
 func main() {
