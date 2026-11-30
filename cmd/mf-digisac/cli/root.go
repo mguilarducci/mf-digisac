@@ -28,7 +28,7 @@ func NewRootCmd() *cobra.Command {
 	// only JSON for now, so there it changes nothing (ADR 0002).
 	cmd.PersistentFlags().Bool("json", false, "Print JSON (agent-help: the structured form; elsewhere JSON is the only output for now)")
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
+	cmd.AddCommand(newContactsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	return cmd
 }
 
