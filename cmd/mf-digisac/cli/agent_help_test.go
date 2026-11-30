@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
@@ -89,5 +92,69 @@ func TestAgentHelpGuidanceIsInheritedAndKeptOutOfHelp(t *testing.T) {
 	}
 	if strings.Contains(help, guidance) {
 		t.Errorf("--help carries agent-only guidance:\n%s", help)
+	}
+}
+
+// runAgentHelpOn runs agent-help with tables on a made-up tree: contacts
+// (read-only), messages (read-only except download), and an unclassified
+// noun named secret.
+func runAgentHelpOn(t *testing.T, tables agentHelpTables, args ...string) string {
+	t.Helper()
+	leaf := func(name string) *cobra.Command {
+		return &cobra.Command{Use: name, Short: name + " short", RunE: func(*cobra.Command, []string) error { return nil }}
+	}
+	root := &cobra.Command{Use: "digisac", SilenceErrors: true, SilenceUsage: true}
+	root.SetFlagErrorFunc(flagError)
+	contacts := &cobra.Command{Use: "contacts", Short: "Read Contacts"}
+	contacts.AddCommand(leaf("list"), leaf("get"))
+	messages := &cobra.Command{Use: "messages", Short: "Read Messages"}
+	messages.AddCommand(leaf("list"), leaf("get"), leaf("download"))
+	root.AddCommand(contacts, messages, leaf("secret"), newAgentHelpCmdWith(tables))
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs(append([]string{"agent-help"}, args...))
+	if err := root.Execute(); err != nil {
+		t.Fatalf("agent-help %v: %v", args, err)
+	}
+	return out.String()
+}
+
+var madeUpClasses = map[string]classification{
+	"agent-help":        {audienceReadOnly, false},
+	"contacts":          {audienceReadOnly, true},
+	"contacts list":     {audienceReadOnly, false},
+	"contacts get":      {audienceReadOnly, false},
+	"messages":          {audienceReadOnly, true},
+	"messages list":     {audienceReadOnly, false},
+	"messages get":      {audienceReadOnly, false},
+	"messages download": {audienceTaskDriven, false},
+}
+
+func TestAgentHelpListsTheListedCommandsWithTheirAudience(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses})
+	want := "\nCommands:\n" +
+		"  contacts  Read Contacts\n" +
+		"            read-only\n" +
+		"  messages  Read Messages\n" +
+		"            read-only except: download\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+func TestAnUnclassifiedCommandIsUserOwnedAndUnlisted(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses})
+	if want := "the user's, suggest and don't run:\n    secret\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+	if got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "secret"); !strings.Contains(got, "Audience: user-owned\n") {
+		t.Errorf("agent-help secret lacks the user-owned audience:\n%s", got)
+	}
+}
+
+func TestAMixedNounShowsItsAudienceOnOneLine(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "messages")
+	if want := "Audience: read-only except: download\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
 	}
 }
