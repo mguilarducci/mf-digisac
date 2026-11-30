@@ -1,220 +1,222 @@
-package digisac
+package digisac_test
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-func newTestServer(t *testing.T, h http.HandlerFunc) *Client {
+const mePath = "/api/v1/me"
+
+// isolate points XDG_CONFIG_HOME at a temp dir and empties DIGISAC_URL and
+// DIGISAC_TOKEN, so a test never reads the saved login or the shell's
+// credentials. Tests that call it must not use t.Parallel.
+func isolate(t *testing.T) {
 	t.Helper()
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("DIGISAC_URL", srv.URL)
-	t.Setenv("DIGISAC_TOKEN", "tok")
-	return NewWithCredentials(srv.URL, "tok")
+	t.Setenv("DIGISAC_URL", "")
+	t.Setenv("DIGISAC_TOKEN", "")
 }
 
-func TestListContacts(t *testing.T) {
-	requests := 0
-	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		if r.URL.Path != "/api/v1/contacts" {
-			t.Errorf("path = %q", r.URL.Path)
-		}
-		if got := r.URL.Query().Get("page"); got != "2" {
-			t.Errorf("page = %q, want 2", got)
-		}
-		if got := r.URL.Query().Get("perPage"); got != "10" {
-			t.Errorf("perPage = %q, want 10", got)
-		}
-		if got := r.Header.Get("Authorization"); got != "Bearer tok" {
-			t.Errorf("Authorization = %q", got)
-		}
-		if _, err := w.Write([]byte(`{"data":[{"id":"c1","name":"Ana","serviceId":"s1","data":{"number":"5511"},"extra":true}],"total":11,"lastPage":2}`)); err != nil {
-			t.Error(err)
-		}
-	})
-
-	contacts, err := c.ListContacts(context.Background(), ListContactsParams{PageParams{Page: 2, PerPage: 10}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if requests != 1 {
-		t.Errorf("requests = %d, want 1", requests)
-	}
-	if len(contacts) != 1 {
-		t.Fatalf("contacts = %+v", contacts)
-	}
-	ct := contacts[0]
-	if ct.ID != "c1" || ct.Name != "Ana" || ct.ServiceID != "s1" || ct.Data.Number != "5511" {
-		t.Errorf("contact = %+v", ct)
-	}
-	if !strings.Contains(string(ct.Raw), `"extra":true`) {
-		t.Errorf("Raw should keep unknown fields, got %s", ct.Raw)
-	}
-}
-
-func TestMe(t *testing.T) {
-	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/me" {
-			t.Errorf("path = %q", r.URL.Path)
-		}
-		if _, err := w.Write([]byte(`{"name":"Ana","email":"ana@x.com"}`)); err != nil {
-			t.Error(err)
-		}
-	})
-
-	me, err := c.Me(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if me["name"] != "Ana" || me["email"] != "ana@x.com" {
-		t.Errorf("me = %v", me)
-	}
-}
-
-func TestErrorStatusIncludesBody(t *testing.T) {
-	c := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
-		if _, err := w.Write([]byte(`{"message":"invalid token"}`)); err != nil {
-			t.Error(err)
-		}
-	})
-
-	_, err := c.Me(context.Background())
-	if err == nil {
-		t.Fatal("want error, got nil")
-	}
-	for _, want := range []string{"401", "invalid token"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q should contain %q", err, want)
-		}
-	}
-}
-
-func TestInvalidJSONResponse(t *testing.T) {
-	c := newTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		if _, err := w.Write([]byte(`<html>oops</html>`)); err != nil {
-			t.Error(err)
-		}
-	})
-
-	if _, err := c.ListContacts(context.Background(), ListContactsParams{PageParams{Page: 1, PerPage: 1}}); err == nil {
-		t.Error("want error for non-JSON body, got nil")
-	}
-}
-
-// pagedServer serves contacts from pages (1-based) and records the pages requested.
-// lastPage is what every response reports.
-func pagedServer(t *testing.T, lastPage int, pages map[int]string) (*Client, *[]string) {
+// newClient returns a client for the server at baseURL, authenticated with
+// the fake's token, writing its trace to debug (nil for none).
+func newClient(t *testing.T, baseURL string, debug io.Writer) *digisac.Client {
 	t.Helper()
-	var requested []string
-	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Query().Get("page")
-		requested = append(requested, p)
-		n, err := strconv.Atoi(p)
-		if err != nil {
-			t.Errorf("page = %q, want an integer", p)
-		}
-		body := pages[n]
-		fmt.Fprintf(w, `{"data":[%s],"total":0,"lastPage":%d}`, body, lastPage)
-	})
-	return c, &requested
+	isolate(t)
+	return digisac.New(baseURL, testutil.FakeToken, debug)
 }
 
-func contactJSON(id string) string { return `{"id":"` + id + `"}` }
-
-func ids(cs []Contact) string {
-	out := make([]string, len(cs))
-	for i, c := range cs {
-		out[i] = c.ID
-	}
-	return strings.Join(out, ",")
-}
-
-func TestListContactsAllStopsAtLastPage(t *testing.T) {
-	c, requested := pagedServer(t, 3, map[int]string{
-		1: contactJSON("a") + "," + contactJSON("b"),
-		2: contactJSON("c"),
-		3: contactJSON("d"),
-		4: contactJSON("never"),
+func TestMeDecodesTheUserAndIgnoresUnknownKeys(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{
+		mePath: {"": `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com","extra":{"nested":true}}`},
 	})
 
-	contacts, err := c.ListContacts(context.Background(), ListContactsParams{PageParams{Page: 1, PerPage: 2, All: true}})
+	got, err := newClient(t, srv.URL, nil).Me(context.Background())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Me: %v", err)
 	}
-	if got := ids(contacts); got != "a,b,c,d" {
-		t.Errorf("ids = %q, want a,b,c,d", got)
-	}
-	if got := strings.Join(*requested, ","); got != "1,2,3" {
-		t.Errorf("pages requested = %q, want 1,2,3", got)
+	want := digisac.User{ID: "u1", Name: "Ada Lovelace", Email: "ada@example.com"}
+	if got != want {
+		t.Errorf("Me = %+v, want %+v", got, want)
 	}
 }
 
-func TestListContactsAllStopsOnEmptyPageWithoutLastPage(t *testing.T) {
-	c, requested := pagedServer(t, 0, map[int]string{
-		1: contactJSON("a"),
-		2: contactJSON("b"),
-		4: contactJSON("never"),
-	})
-
-	contacts, err := c.ListContacts(context.Background(), ListContactsParams{PageParams{Page: 1, PerPage: 1, All: true}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := ids(contacts); got != "a,b" {
-		t.Errorf("ids = %q, want a,b", got)
-	}
-	if got := strings.Join(*requested, ","); got != "1,2,3" {
-		t.Errorf("pages requested = %q, want 1,2,3", got)
-	}
-}
-
-func TestListContactsAllStartsAtGivenPage(t *testing.T) {
-	c, requested := pagedServer(t, 3, map[int]string{
-		1: contactJSON("skipped"),
-		2: contactJSON("b"),
-		3: contactJSON("c"),
-	})
-
-	contacts, err := c.ListContacts(context.Background(), ListContactsParams{PageParams{Page: 2, PerPage: 1, All: true}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := ids(contacts); got != "b,c" {
-		t.Errorf("ids = %q, want b,c", got)
-	}
-	if got := strings.Join(*requested, ","); got != "2,3" {
-		t.Errorf("pages requested = %q, want 2,3", got)
-	}
-}
-
-func TestListContactsAllErrorOnLaterPage(t *testing.T) {
-	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("page") == "2" {
-			http.Error(w, "boom", http.StatusInternalServerError)
-			return
-		}
-		if _, err := w.Write([]byte(`{"data":[{"id":"a"}],"lastPage":3}`)); err != nil {
+// statusServer answers every request with status and body.
+func statusServer(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		if _, err := w.Write([]byte(body)); err != nil {
 			t.Error(err)
 		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestErrorSentinels(t *testing.T) {
+	cases := []struct {
+		name    string
+		status  int
+		body    string
+		want    []error
+		notWant []error
+		inMsg   []string
+	}{
+		{
+			name: "404 is not found", status: http.StatusNotFound, body: `{"message":"Contact not found"}`,
+			want: []error{digisac.ErrNotFound, digisac.ErrAPI}, notWant: []error{digisac.ErrUnauthorized},
+			inMsg: []string{"404", "Contact not found"},
+		},
+		{
+			name: "401 is unauthorized", status: http.StatusUnauthorized, body: `{"message":"invalid token"}`,
+			want: []error{digisac.ErrUnauthorized, digisac.ErrAPI}, notWant: []error{digisac.ErrNotFound},
+			inMsg: []string{"401", "invalid token"},
+		},
+		{
+			name: "429 is an API error", status: http.StatusTooManyRequests, body: `{"message":"slow down"}`,
+			want: []error{digisac.ErrAPI}, notWant: []error{digisac.ErrNotFound, digisac.ErrUnauthorized},
+			inMsg: []string{"429", "slow down"},
+		},
+		{
+			name: "500 with a non-JSON body is an API error", status: http.StatusInternalServerError, body: `upstream exploded`,
+			want: []error{digisac.ErrAPI}, notWant: []error{digisac.ErrUnexpectedResponse},
+			inMsg: []string{"500", "upstream exploded"},
+		},
+		{
+			name: "a body that does not decode is an unexpected response", status: http.StatusOK, body: `{"id":`,
+			want: []error{digisac.ErrUnexpectedResponse}, notWant: []error{digisac.ErrAPI},
+		},
+		{
+			name: "a body of the wrong shape is an unexpected response", status: http.StatusOK, body: `["u1"]`,
+			want: []error{digisac.ErrUnexpectedResponse}, notWant: []error{digisac.ErrAPI},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := statusServer(t, c.status, c.body)
+
+			_, err := newClient(t, srv.URL, nil).Me(context.Background())
+			for _, w := range c.want {
+				if !errors.Is(err, w) {
+					t.Errorf("err = %v, want it to wrap %v", err, w)
+				}
+			}
+			for _, nw := range c.notWant {
+				if errors.Is(err, nw) {
+					t.Errorf("err = %v, want it not to wrap %v", err, nw)
+				}
+			}
+			for _, s := range c.inMsg {
+				if err == nil || !strings.Contains(err.Error(), s) {
+					t.Errorf("err = %v, want it to contain %q", err, s)
+				}
+			}
+		})
+	}
+}
+
+func TestNoResponseIsANetworkError(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+
+	_, err := newClient(t, url, nil).Me(context.Background())
+	if !errors.Is(err, digisac.ErrNetwork) {
+		t.Errorf("err = %v, want it to wrap ErrNetwork", err)
+	}
+	if errors.Is(err, digisac.ErrAPI) {
+		t.Errorf("err = %v, want it not to wrap ErrAPI", err)
+	}
+}
+
+func TestDebugTracesRequestAndResponseWithTheTokenMasked(t *testing.T) {
+	body := `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com"}`
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": body}})
+	var debug bytes.Buffer
+
+	if _, err := newClient(t, srv.URL, &debug).Me(context.Background()); err != nil {
+		t.Fatalf("Me: %v", err)
+	}
+	trace := debug.String()
+	for _, want := range []string{
+		"GET " + srv.URL + mePath,
+		"Authorization: Bearer ***",
+		"200 OK",
+		body,
+	} {
+		if !strings.Contains(trace, want) {
+			t.Errorf("trace = %q, want it to contain %q", trace, want)
+		}
+	}
+	if strings.Contains(trace, testutil.FakeToken) {
+		t.Errorf("trace = %q, want the token masked", trace)
+	}
+}
+
+func TestDebugTracesAnErrorResponse(t *testing.T) {
+	srv := statusServer(t, http.StatusNotFound, `{"message":"gone"}`)
+	var debug bytes.Buffer
+
+	_, err := newClient(t, srv.URL, &debug).Me(context.Background())
+	if !errors.Is(err, digisac.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if trace := debug.String(); !strings.Contains(trace, "404 Not Found") || !strings.Contains(trace, `{"message":"gone"}`) {
+		t.Errorf("trace = %q, want the 404 status and body", trace)
+	}
+}
+
+func TestListContactsFetchesOnePage(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{
+		"/api/v1/contacts": {"2": `{"data":[{"id":"c1","name":"Ada Lovelace","serviceId":"s1","data":{"number":"5511999990001"},"extra":true}],"total":11,"lastPage":2}`},
 	})
 
-	contacts, err := c.ListContacts(context.Background(), ListContactsParams{PageParams{Page: 1, PerPage: 1, All: true}})
-	if err == nil {
-		t.Fatal("expected error")
+	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.PageParams{Page: 2, PerPage: 10})
+	if err != nil {
+		t.Fatalf("ListContacts: %v", err)
 	}
-	if !strings.HasPrefix(err.Error(), "page 2: ") {
-		t.Errorf("err = %q, want prefix %q", err, "page 2: ")
+	var want digisac.Contact
+	want.ID, want.Name, want.ServiceID, want.Data.Number = "c1", "Ada Lovelace", "s1", "5511999990001"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("contacts = %+v, want [%+v]", got, want)
 	}
-	if contacts != nil {
-		t.Errorf("contacts = %+v, want nil", contacts)
+	if q := srv.RequestedQueries("/api/v1/contacts"); len(q) != 1 || q[0].Get("perPage") != "10" {
+		t.Errorf("queries = %v, want one with perPage=10", q)
+	}
+}
+
+func TestListMessagesQueriesOneContactAndToleratesANonStringText(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{
+		"/api/v1/messages": {"1": `{"data":[` +
+			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":true,"isFromBot":false,"type":"chat","text":"Hello"},` +
+			`{"id":"m2","timestamp":"2026-11-20T10:05:00.000Z","type":"image","text":{"odd":1}}` +
+			`],"total":2,"lastPage":1}`},
+	})
+
+	got, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
+		PageParams: digisac.PageParams{Page: 1, PerPage: 2}, ContactID: "c1",
+	})
+	if err != nil {
+		t.Fatalf("ListMessages: %v", err)
+	}
+	want := []digisac.Message{
+		{ID: "m1", Timestamp: "2026-11-20T10:00:00.000Z", IsFromMe: true, Type: "chat", Text: "Hello"},
+		{ID: "m2", Timestamp: "2026-11-20T10:05:00.000Z", Type: "image", Text: ""},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("messages = %+v, want %+v", got, want)
+	}
+	if q := srv.RequestedQueries("/api/v1/messages"); len(q) != 1 || q[0].Get("where[contactId]") != "c1" {
+		t.Errorf("queries = %v, want one with where[contactId]=c1", q)
 	}
 }

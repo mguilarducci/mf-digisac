@@ -19,6 +19,28 @@ type Credentials struct {
 	Token string
 }
 
+// The environment variables that override the saved login, field by field.
+const (
+	envURL   = "DIGISAC_URL"
+	envToken = "DIGISAC_TOKEN" //nolint:gosec // G101: the name of an env var, not a credential
+)
+
+// MaskedToken returns the token with all but its first and last four
+// characters replaced by "*"; a token of eight characters or fewer is
+// masked whole.
+func (c Credentials) MaskedToken() string {
+	if len(c.Token) <= 8 {
+		return strings.Repeat("*", len(c.Token))
+	}
+	return c.Token[:4] + strings.Repeat("*", len(c.Token)-8) + c.Token[len(c.Token)-4:]
+}
+
+// TokenInEnv reports whether DIGISAC_TOKEN is set, so the token stays in
+// effect after the saved login is removed.
+func TokenInEnv() bool {
+	return os.Getenv(envToken) != ""
+}
+
 var errNotAuthenticated = errors.New("not authenticated: run `digisac auth login` or set DIGISAC_URL and DIGISAC_TOKEN")
 
 // Current returns the credentials in effect: the saved login with any
@@ -31,10 +53,10 @@ func Current() (Credentials, error) {
 		return Credentials{}, fmt.Errorf("load saved login: %w", err)
 	}
 	c := Credentials{URL: cfg.URL, Token: cfg.Token}
-	if v := os.Getenv("DIGISAC_URL"); v != "" {
+	if v := os.Getenv(envURL); v != "" {
 		c.URL = v
 	}
-	if v := os.Getenv("DIGISAC_TOKEN"); v != "" {
+	if v := os.Getenv(envToken); v != "" {
 		c.Token = v
 	}
 	c.URL = normalizeURL(c.URL)
