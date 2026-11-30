@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -179,5 +181,109 @@ func TestAgentHelpListsTheErrorCodesWithTheirExitCodes(t *testing.T) {
 		if !line.MatchString(stdout) {
 			t.Errorf("stdout lacks a line for %s, exit %s:\n%s", code, exit, stdout)
 		}
+	}
+}
+
+func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
+	stdout, stderr, err := run(t, nil, "", "agent-help", "--json")
+	if err != nil {
+		t.Fatalf("agent-help --json: %v", err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	var got struct {
+		Overview string `json:"overview"`
+		Commands []struct {
+			Name     string `json:"name"`
+			Audience string `json:"audience"`
+			Listed   bool   `json:"listed"`
+		} `json:"commands"`
+		Errors []struct {
+			Code     string `json:"code"`
+			ExitCode int    `json:"exit_code"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("decode stdout %q: %v", stdout, err)
+	}
+	if !strings.Contains(got.Overview, "Never call the Digisac API directly") {
+		t.Errorf("overview = %q", got.Overview)
+	}
+	type command = struct {
+		Name     string `json:"name"`
+		Audience string `json:"audience"`
+		Listed   bool   `json:"listed"`
+	}
+	wantCommands := []command{
+		{"agent-help", "read-only", false},
+		{"auth", "user-owned", false},
+		{"version", "read-only", false},
+	}
+	if !reflect.DeepEqual(got.Commands, wantCommands) {
+		t.Errorf("commands = %+v, want %+v", got.Commands, wantCommands)
+	}
+	type code = struct {
+		Code     string `json:"code"`
+		ExitCode int    `json:"exit_code"`
+	}
+	wantErrors := []code{
+		{"usage_error", 2}, {"not_authenticated", 4}, {"token_rejected", 1}, {"not_found", 1},
+		{"api_error", 1}, {"network_error", 1}, {"unexpected_response", 1}, {"error", 1},
+	}
+	if !reflect.DeepEqual(got.Errors, wantErrors) {
+		t.Errorf("errors = %+v, want %+v", got.Errors, wantErrors)
+	}
+}
+
+func TestAgentHelpJSONForOneCommand(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "login", "--json")
+	if err != nil {
+		t.Fatalf("agent-help auth login --json: %v", err)
+	}
+	var got struct {
+		Command  string `json:"command"`
+		Audience string `json:"audience"`
+		Guidance string `json:"guidance"`
+		Examples string `json:"examples"`
+		Flags    []struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"flags"`
+		InheritedFlags []struct {
+			Name string `json:"name"`
+		} `json:"inherited_flags"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("decode stdout %q: %v", stdout, err)
+	}
+	if got.Command != "digisac auth login" || got.Audience != "user-owned" {
+		t.Errorf("command, audience = %q, %q, want digisac auth login, user-owned", got.Command, got.Audience)
+	}
+	if !strings.Contains(got.Guidance, "Suggest `digisac auth login`") {
+		t.Errorf("guidance = %q, want the inherited auth guidance", got.Guidance)
+	}
+	if !strings.Contains(got.Examples, "digisac auth login --url") {
+		t.Errorf("examples = %q", got.Examples)
+	}
+	if len(got.Flags) != 1 || got.Flags[0].Name != "url" || got.Flags[0].Type != "string" {
+		t.Errorf("flags = %+v, want only url (string)", got.Flags)
+	}
+	if len(got.InheritedFlags) != 1 || got.InheritedFlags[0].Name != "json" {
+		t.Errorf("inherited flags = %+v, want only json", got.InheritedFlags)
+	}
+}
+
+func TestAgentHelpIsTextOffATTY(t *testing.T) {
+	for _, args := range [][]string{{"agent-help"}, {"agent-help", "auth"}, {"agent-help", "version"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, _, err := run(t, nil, "", args...)
+			if err != nil {
+				t.Fatalf("%v: %v", args, err)
+			}
+			if stdout == "" || json.Valid([]byte(stdout)) {
+				t.Errorf("stdout = %q, want text", stdout)
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // audience answers the question an agent has about a command: may I run it
@@ -76,6 +77,12 @@ func newAgentHelpCmdWith(tables agentHelpTables) *cobra.Command {
 			target, err := resolve(cmd.Root(), args)
 			if err != nil {
 				return err
+			}
+			if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
+				if target.HasParent() {
+					return printJSON(cmd.OutOrStdout(), tables.commandJSON(target))
+				}
+				return printJSON(cmd.OutOrStdout(), tables.topJSON(target))
 			}
 			out := tables.renderTop(target)
 			if target.HasParent() {
@@ -255,4 +262,107 @@ func (t agentHelpTables) renderCommand(cmd *cobra.Command) string {
 		fmt.Fprintf(&b, "Next: %s agent-help %s <verb>\n", cmd.Root().DisplayName(), commandPath(cmd))
 	}
 	return b.String()
+}
+
+// agentHelpTop is what agent-help --json prints.
+type agentHelpTop struct {
+	Overview string             `json:"overview"`
+	Commands []agentHelpEntry   `json:"commands"`
+	Errors   []agentHelpErrCode `json:"errors"`
+}
+
+// agentHelpEntry is one command in a listing.
+type agentHelpEntry struct {
+	Name         string `json:"name"`
+	Short        string `json:"short"`
+	Audience     string `json:"audience"`
+	AudienceNote string `json:"audience_note"`
+	Listed       bool   `json:"listed"`
+}
+
+type agentHelpErrCode struct {
+	Code     Code   `json:"code"`
+	ExitCode int    `json:"exit_code"`
+	Meaning  string `json:"meaning"`
+}
+
+// agentHelpCommand is what agent-help <noun> [verb] --json prints.
+type agentHelpCommand struct {
+	Command        string           `json:"command"`
+	Short          string           `json:"short"`
+	Long           string           `json:"long"`
+	Audience       string           `json:"audience"`
+	AudienceNote   string           `json:"audience_note"`
+	Guidance       string           `json:"guidance"`
+	Examples       string           `json:"examples"`
+	Flags          []agentHelpFlag  `json:"flags"`
+	InheritedFlags []agentHelpFlag  `json:"inherited_flags"`
+	Subcommands    []agentHelpEntry `json:"subcommands"`
+}
+
+type agentHelpFlag struct {
+	Name      string `json:"name"`
+	Shorthand string `json:"shorthand"`
+	Type      string `json:"type"`
+	Default   string `json:"default"`
+	Usage     string `json:"usage"`
+}
+
+func (t agentHelpTables) entries(cmd *cobra.Command) []agentHelpEntry {
+	out := []agentHelpEntry{}
+	for _, sub := range advertised(cmd) {
+		c := t.classify(sub)
+		out = append(out, agentHelpEntry{
+			Name:         sub.Name(),
+			Short:        sub.Short,
+			Audience:     string(c.audience),
+			AudienceNote: t.audienceNote(sub),
+			Listed:       c.listed,
+		})
+	}
+	return out
+}
+
+func (t agentHelpTables) topJSON(root *cobra.Command) agentHelpTop {
+	top := agentHelpTop{
+		Overview: fmt.Sprintf(agentHelpOverview, root.DisplayName()),
+		Commands: t.entries(root),
+		Errors:   []agentHelpErrCode{},
+	}
+	for _, c := range codes {
+		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: c.Meaning})
+	}
+	return top
+}
+
+func (t agentHelpTables) commandJSON(cmd *cobra.Command) agentHelpCommand {
+	return agentHelpCommand{
+		Command:        cmd.CommandPath(),
+		Short:          cmd.Short,
+		Long:           strings.TrimSpace(cmd.Long),
+		Audience:       string(t.classify(cmd).audience),
+		AudienceNote:   t.audienceNote(cmd),
+		Guidance:       t.guidanceFor(cmd),
+		Examples:       strings.TrimRight(cmd.Example, "\n"),
+		Flags:          flagsJSON(cmd.LocalFlags()),
+		InheritedFlags: flagsJSON(cmd.InheritedFlags()),
+		Subcommands:    t.entries(cmd),
+	}
+}
+
+func flagsJSON(fs *pflag.FlagSet) []agentHelpFlag {
+	out := []agentHelpFlag{}
+	fs.VisitAll(func(f *pflag.Flag) {
+		if f.Hidden {
+			return
+		}
+		out = append(out, agentHelpFlag{
+			Name:      f.Name,
+			Shorthand: f.Shorthand,
+			Type:      f.Value.Type(),
+			Default:   f.DefValue,
+			Usage:     f.Usage,
+		})
+	})
+	return out
 }
