@@ -45,16 +45,13 @@ func NewRootCmd() *cobra.Command {
 	// Only JSON is built for now, so --json changes nothing (ADR 0002).
 	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newVersionCmd(), newAuthCmd())
+	cmd.AddCommand(newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	// Add cobra's completion command now rather than at Execute, so its
 	// argument errors are usage errors like every other command's.
 	cmd.InitDefaultCompletionCmd()
 	if completion, _, err := cmd.Find([]string{"completion"}); err == nil && completion != cmd {
 		usageArgsTree(completion)
 	}
-	// --help prints each example as written: make it run the name the user
-	// runs.
-	runExamplesAs(cmd, cmd.DisplayName())
 	return cmd
 }
 
