@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,13 +16,22 @@ import (
 
 const mePath = "/api/v1/me"
 
-// newClient returns a client for srv, authenticated with the fake's token.
-func newClient(t *testing.T, srv *testutil.FakeServer) *digisac.Client {
+// isolate points XDG_CONFIG_HOME at a temp dir and empties DIGISAC_URL and
+// DIGISAC_TOKEN, so a test never reads the saved login or the shell's
+// credentials. Tests that call it must not use t.Parallel.
+func isolate(t *testing.T) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("DIGISAC_URL", "")
 	t.Setenv("DIGISAC_TOKEN", "")
-	return digisac.New(srv.URL, testutil.FakeToken, nil)
+}
+
+// newClient returns a client for the server at baseURL, authenticated with
+// the fake's token, writing its trace to debug (nil for none).
+func newClient(t *testing.T, baseURL string, debug io.Writer) *digisac.Client {
+	t.Helper()
+	isolate(t)
+	return digisac.New(baseURL, testutil.FakeToken, debug)
 }
 
 func TestMeDecodesTheUserAndIgnoresUnknownKeys(t *testing.T) {
@@ -29,7 +39,7 @@ func TestMeDecodesTheUserAndIgnoresUnknownKeys(t *testing.T) {
 		mePath: {"": `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com","extra":{"nested":true}}`},
 	})
 
-	got, err := newClient(t, srv).Me(context.Background())
+	got, err := newClient(t, srv.URL, nil).Me(context.Background())
 	if err != nil {
 		t.Fatalf("Me: %v", err)
 	}
@@ -95,7 +105,7 @@ func TestErrorSentinels(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			srv := statusServer(t, c.status, c.body)
 
-			_, err := digisac.New(srv.URL, testutil.FakeToken, nil).Me(context.Background())
+			_, err := newClient(t, srv.URL, nil).Me(context.Background())
 			for _, w := range c.want {
 				if !errors.Is(err, w) {
 					t.Errorf("err = %v, want it to wrap %v", err, w)
@@ -120,7 +130,7 @@ func TestNoResponseIsANetworkError(t *testing.T) {
 	url := srv.URL
 	srv.Close()
 
-	_, err := digisac.New(url, testutil.FakeToken, nil).Me(context.Background())
+	_, err := newClient(t, url, nil).Me(context.Background())
 	if !errors.Is(err, digisac.ErrNetwork) {
 		t.Errorf("err = %v, want it to wrap ErrNetwork", err)
 	}
@@ -134,7 +144,7 @@ func TestDebugTracesRequestAndResponseWithTheTokenMasked(t *testing.T) {
 	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": body}})
 	var debug bytes.Buffer
 
-	if _, err := digisac.New(srv.URL, testutil.FakeToken, &debug).Me(context.Background()); err != nil {
+	if _, err := newClient(t, srv.URL, &debug).Me(context.Background()); err != nil {
 		t.Fatalf("Me: %v", err)
 	}
 	trace := debug.String()
@@ -157,7 +167,7 @@ func TestDebugTracesAnErrorResponse(t *testing.T) {
 	srv := statusServer(t, http.StatusNotFound, `{"message":"gone"}`)
 	var debug bytes.Buffer
 
-	_, err := digisac.New(srv.URL, testutil.FakeToken, &debug).Me(context.Background())
+	_, err := newClient(t, srv.URL, &debug).Me(context.Background())
 	if !errors.Is(err, digisac.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -171,7 +181,7 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		"/api/v1/contacts": {"2": `{"data":[{"id":"c1","name":"Ada Lovelace","serviceId":"s1","data":{"number":"5511999990001"},"extra":true}],"total":11,"lastPage":2}`},
 	})
 
-	got, err := newClient(t, srv).ListContacts(context.Background(), digisac.PageParams{Page: 2, PerPage: 10})
+	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.PageParams{Page: 2, PerPage: 10})
 	if err != nil {
 		t.Fatalf("ListContacts: %v", err)
 	}
@@ -193,7 +203,7 @@ func TestListMessagesQueriesOneContactAndToleratesANonStringText(t *testing.T) {
 			`],"total":2,"lastPage":1}`},
 	})
 
-	got, err := newClient(t, srv).ListMessages(context.Background(), digisac.ListMessagesParams{
+	got, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
 		PageParams: digisac.PageParams{Page: 1, PerPage: 2}, ContactID: "c1",
 	})
 	if err != nil {
