@@ -14,6 +14,9 @@ func newTestServer(t *testing.T, h http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("DIGISAC_URL", srv.URL)
+	t.Setenv("DIGISAC_TOKEN", "tok")
 	return NewWithCredentials(srv.URL, "tok")
 }
 

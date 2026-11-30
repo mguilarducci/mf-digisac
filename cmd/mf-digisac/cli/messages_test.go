@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
 func TestMessagesListFirstPage(t *testing.T) {
@@ -40,7 +42,7 @@ func TestMessagesListRequestQuery(t *testing.T) {
 		"page":             {"2"},
 		"perPage":          {"10"},
 	}}
-	if got := srv.requestedQueries(messagesPath); !reflect.DeepEqual(got, want) {
+	if got := srv.RequestedQueries(messagesPath); !reflect.DeepEqual(got, want) {
 		t.Errorf("requested queries %v, want %v", got, want)
 	}
 }
@@ -58,7 +60,7 @@ func TestMessagesListRequiresContact(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("stdout = %q, want empty", stdout)
 	}
-	if got := srv.requestedQueries(messagesPath); len(got) != 0 {
+	if got := srv.RequestedQueries(messagesPath); len(got) != 0 {
 		t.Errorf("requested queries %v, want none", got)
 	}
 }
@@ -80,7 +82,7 @@ func TestMessagesListAll(t *testing.T) {
 	if !strings.Contains(stderr, "3 messages\n") {
 		t.Errorf("stderr = %q, want it to report 3 messages", stderr)
 	}
-	if got, want := pageNumbers(srv.requestedQueries(messagesPath)), []string{"1", "2"}; !reflect.DeepEqual(got, want) {
+	if got, want := testutil.PageNumbers(srv.RequestedQueries(messagesPath)), []string{"1", "2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("requested pages %v, want %v (stop at lastPage)", got, want)
 	}
 }
@@ -88,7 +90,7 @@ func TestMessagesListAll(t *testing.T) {
 func TestMessagesListAllStopsOnEmptyPage(t *testing.T) {
 	// lastPage claims 5 pages, but data ends on page 1: page 2 comes back
 	// empty, so --all must stop there instead of asking for page 3.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"chat","text":"Hello"}` +
 			`],"total":1,"lastPage":5}`,
@@ -104,7 +106,7 @@ func TestMessagesListAllStopsOnEmptyPage(t *testing.T) {
 	if stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
 	}
-	if got, want := pageNumbers(srv.requestedQueries(messagesPath)), []string{"1", "2"}; !reflect.DeepEqual(got, want) {
+	if got, want := testutil.PageNumbers(srv.RequestedQueries(messagesPath)), []string{"1", "2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("requested pages %v, want %v (stop on empty page)", got, want)
 	}
 }
@@ -112,7 +114,7 @@ func TestMessagesListAllStopsOnEmptyPage(t *testing.T) {
 func TestMessagesListJSONIsRawAPIObjects(t *testing.T) {
 	// Each message carries fields the CLI does not model and keys out of
 	// alphabetical order. -o json must print them as the API sent them.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"text":"Olá, tudo bem?","id":"m1","isFromMe":false,"type":"chat","timestamp":"2026-11-20T10:00:00.000Z","contactId":"c1","data":{"ack":3}},` +
 			`{"zeta":1,"id":"m2","isFromMe":true,"type":"image","text":null,"timestamp":"2026-11-20T10:05:00.000Z"}` +
@@ -155,7 +157,7 @@ func TestMessagesListJSONIsRawAPIObjects(t *testing.T) {
 
 func TestMessagesListEmptyJSON(t *testing.T) {
 	// An unknown contact, or one without messages, is just an empty listing.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[],"total":0,"lastPage":1}`,
 	}})
 
@@ -200,7 +202,7 @@ func TestMessagesListRejectsBlankContact(t *testing.T) {
 		if stdout != "" {
 			t.Errorf("--contact %q: stdout = %q, want empty", contact, stdout)
 		}
-		if got := srv.requestedQueries(messagesPath); len(got) != 0 {
+		if got := srv.RequestedQueries(messagesPath); len(got) != 0 {
 			t.Errorf("--contact %q: requested queries %v, want none", contact, got)
 		}
 	}
@@ -212,7 +214,7 @@ func TestMessagesListDefaultPaging(t *testing.T) {
 	if _, _, err := run(t, envCredentials(srv), "", "messages", "list", "--contact", "c1"); err != nil {
 		t.Fatalf("messages list: %v", err)
 	}
-	queries := srv.requestedQueries(messagesPath)
+	queries := srv.RequestedQueries(messagesPath)
 	if len(queries) != 1 {
 		t.Fatalf("requested %d queries, want 1", len(queries))
 	}
@@ -227,7 +229,7 @@ func TestMessagesListDefaultPaging(t *testing.T) {
 func TestMessagesListNonStringTextCountsAsEmpty(t *testing.T) {
 	// The API owns the shape of text; a number, object or bool there must
 	// not break the listing. It is shown like an empty text.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"chat","text":42},` +
 			`{"id":"m2","timestamp":"2026-11-20T10:01:00.000Z","isFromMe":false,"type":"chat","text":{"body":"hi"}},` +
@@ -262,7 +264,7 @@ const everyKindOfMessage = `{"data":[` +
 	`],"total":8,"lastPage":1}`
 
 func TestMessagesListEveryKindOfMessage(t *testing.T) {
-	srv := fakeDigisac(t, routes{messagesPath: {"1": everyKindOfMessage}})
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {"1": everyKindOfMessage}})
 
 	stdout, stderr, err := run(t, envCredentials(srv), "", "messages", "list", "--contact", "c1")
 	if err != nil {
@@ -286,7 +288,7 @@ func TestMessagesListEveryKindOfMessage(t *testing.T) {
 }
 
 func TestMessagesListEveryKindOfMessageJSONIsRaw(t *testing.T) {
-	srv := fakeDigisac(t, routes{messagesPath: {"1": everyKindOfMessage}})
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {"1": everyKindOfMessage}})
 
 	stdout, _, err := run(t, envCredentials(srv), "", "messages", "list", "--contact", "c1", "-o", "json")
 	if err != nil {
@@ -313,7 +315,7 @@ func TestMessagesListEveryKindOfMessageJSONIsRaw(t *testing.T) {
 func TestMessagesListFlattensControlCharacters(t *testing.T) {
 	// A tab would split the cell into a new tabwriter column; a bare CR or
 	// other control character would garble the terminal. Each becomes a space.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"chat","text":"a\tb\rc\u0000d\u001be\u007ff\u0085g"}` +
 			`],"total":1,"lastPage":1}`,
@@ -331,7 +333,7 @@ func TestMessagesListFlattensControlCharacters(t *testing.T) {
 }
 
 func TestMessagesListBlankTextShowsType(t *testing.T) {
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"chat","text":" \n\t\r\n "}` +
 			`],"total":1,"lastPage":1}`,
@@ -350,7 +352,7 @@ func TestMessagesListBlankTextShowsType(t *testing.T) {
 
 func TestMessagesListDeletedWithoutTextShowsDeleted(t *testing.T) {
 	// Deleted wins over the [<type>] placeholder for empty text.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"image","text":null,"deletedAt":"2026-11-20T10:01:00.000Z"}` +
 			`],"total":1,"lastPage":1}`,
@@ -370,7 +372,7 @@ func TestMessagesListDeletedWithoutTextShowsDeleted(t *testing.T) {
 func TestMessagesListDeletedAtOfAnyType(t *testing.T) {
 	// The API owns the shape of deletedAt. Any non-null, non-empty value
 	// marks the message deleted, and none of them may break the listing.
-	srv := fakeDigisac(t, routes{messagesPath: {
+	srv := fakeDigisac(t, testutil.Routes{messagesPath: {
 		"1": `{"data":[` +
 			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"chat","text":"a","deletedAt":1763632860000},` +
 			`{"id":"m2","timestamp":"2026-11-20T10:01:00.000Z","isFromMe":false,"type":"chat","text":"b","deletedAt":{"at":"2026-11-20T10:02:00.000Z"}},` +
