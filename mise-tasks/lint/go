@@ -6,7 +6,8 @@
 golangci-lint version
 golangci-lint config verify
 
-# If we're in CI, we rely on golangci/golangci-lint-action defined in .github/workflows/lint.yml
+# If we're in CI, we rely on golangci/golangci-lint-action defined in mf-cli's
+# reusable go-lint.yml, called from .github/workflows/test.yml
 # so only run this locally:
 if [ "$CI" = "true" ]; then
   echo "skipped because CI=true"

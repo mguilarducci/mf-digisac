@@ -1,4 +1,3 @@
-# Adapted from entireio/entire-brain (MIT, see NOTICE).
 name: test
 
 on:
@@ -16,8 +15,9 @@ permissions:
 
 jobs:
   # A pull request that only touches docs, licenses or root Markdown files
-  # skips unit and build. Lint, pushes to main and manual runs always run.
-  # The `test` gate still reports, which a paths-ignore filter would not.
+  # skips go-test (unit and build). go-lint, pushes to main and manual runs
+  # always run. The `test` gate still reports, which a paths-ignore filter
+  # would not.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -41,67 +41,25 @@ jobs:
               - '!LICENSE'
               - '!NOTICE'
 
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@f10502fc09dadecfefb962fff68ce77213930204 # v4
-      - run: mise run lint
-      # Same config as `mise run lint:go`, but the action annotates issues
-      # inline on the PR. The version is read from mise.toml so the two pins
-      # can't drift.
-      - name: Resolve golangci-lint version
-        id: golangci
-        run: |
-          version=$(sed -n "s/^golangci-lint = '\(.*\)'$/\1/p" mise.toml)
-          [ -n "$version" ] || { echo "could not read the golangci-lint version from mise.toml" >&2; exit 1; }
-          echo "version=v$version" >> "$GITHUB_OUTPUT"
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
-        with:
-          version: ${{ steps.golangci.outputs.version }}
+  go-lint:
+    uses: mguilarducci/mf-cli/.github/workflows/go-lint.yml@5611d164f90c900cac9028fb53650ca92f8cafea # v0.2.0-22-g5611d16
 
-  unit:
+  go-test:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
-    strategy:
-      matrix:
-        runner: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - run: go test -race ./...
+    uses: mguilarducci/mf-cli/.github/workflows/go-test.yml@5611d164f90c900cac9028fb53650ca92f8cafea # v0.2.0-22-g5611d16
 
-  build:
-    needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        goos: [darwin, linux, windows]
-        goarch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "0"
-        run: go build ./...
-
-  # Single required status check for branch protection. A skipped unit or
-  # build (docs-only pull request) passes; a failure or cancellation does not.
+  # Single required status check for branch protection: the called jobs report
+  # as `go-lint / lint`, `go-test / unit (...)` and `go-test / build (...)`, so
+  # this gate keeps the `test` check name the ruleset points at. go-lint always
+  # runs and must succeed. go-test may be skipped on a docs-only pull request;
+  # otherwise a failure or cancellation of any job fails the gate.
   test:
-    needs: [changes, lint, unit, build]
-    if: always()
+    needs: [changes, go-lint, go-test]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Check dependencies
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: ${{ needs.go-lint.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: exit 1
