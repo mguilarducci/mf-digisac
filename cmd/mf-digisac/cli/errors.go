@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/digisac"
 )
 
 // Code names a kind of failure. Scripts and agents branch on it, never on
@@ -20,6 +21,16 @@ const (
 	CodeUsage Code = "usage_error"
 	// CodeNotAuthenticated is missing credentials, the only code that exits 4.
 	CodeNotAuthenticated Code = "not_authenticated"
+	// CodeTokenRejected is a token the API rejected (401).
+	CodeTokenRejected Code = "token_rejected"
+	// CodeNotFound is a resource the API does not have.
+	CodeNotFound Code = "not_found"
+	// CodeAPIError is any other non-2xx answer from the API.
+	CodeAPIError Code = "api_error"
+	// CodeNetworkError is a request that got no answer.
+	CodeNetworkError Code = "network_error"
+	// CodeUnexpectedResponse is an answer whose shape the CLI cannot read.
+	CodeUnexpectedResponse Code = "unexpected_response"
 	// CodeError is a runtime failure no other code names.
 	CodeError Code = "error"
 )
@@ -41,7 +52,8 @@ func (e *Error) ExitCode() int {
 		return 2
 	case CodeNotAuthenticated:
 		return 4
-	case CodeError:
+	case CodeTokenRejected, CodeNotFound, CodeAPIError, CodeNetworkError,
+		CodeUnexpectedResponse, CodeError:
 		return 1
 	}
 	return 1
@@ -87,6 +99,16 @@ func runError(err error) *Error {
 	switch {
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
+	case errors.Is(err, digisac.ErrUnauthorized):
+		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint}
+	case errors.Is(err, digisac.ErrNotFound):
+		return &Error{Code: CodeNotFound, Message: err.Error()}
+	case errors.Is(err, digisac.ErrAPI):
+		return &Error{Code: CodeAPIError, Message: err.Error()}
+	case errors.Is(err, digisac.ErrNetwork):
+		return &Error{Code: CodeNetworkError, Message: err.Error()}
+	case errors.Is(err, digisac.ErrUnexpectedResponse):
+		return &Error{Code: CodeUnexpectedResponse, Message: err.Error()}
 	default:
 		return &Error{Code: CodeError, Message: err.Error()}
 	}

@@ -3,10 +3,14 @@ package cli
 import (
 	"encoding/json"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
 // errorLine is the decoded error line main prints on stderr.
@@ -82,5 +86,66 @@ func TestCobraUsageErrorsExit2(t *testing.T) {
 				t.Error("message is empty")
 			}
 		})
+	}
+}
+
+func TestRejectedTokenExits1WithAHintToLogIn(t *testing.T) {
+	srv := fakeDigisac(t)
+	env := envCredentials(srv)
+	env["DIGISAC_TOKEN"] = "tok_wrong"
+
+	got, exit := failure(t, env, "auth", "status")
+	if got.Error.Code != "token_rejected" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want token_rejected, 1", got.Error.Code, exit)
+	}
+	if !strings.Contains(got.Error.Hint, "digisac auth login") {
+		t.Errorf("hint = %q, want it to suggest `digisac auth login`", got.Error.Hint)
+	}
+}
+
+func TestAPIErrorStatusExits1(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	env := map[string]string{"DIGISAC_URL": srv.URL, "DIGISAC_TOKEN": testutil.FakeToken}
+
+	got, exit := failure(t, env, "auth", "status")
+	if got.Error.Code != "api_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want api_error, 1", got.Error.Code, exit)
+	}
+	if !strings.Contains(got.Error.Message, "500") {
+		t.Errorf("message = %q, want it to name the status", got.Error.Message)
+	}
+}
+
+func TestNetworkFailureExits1(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	env := map[string]string{"DIGISAC_URL": url, "DIGISAC_TOKEN": testutil.FakeToken}
+
+	got, exit := failure(t, env, "auth", "status")
+	if got.Error.Code != "network_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want network_error, 1", got.Error.Code, exit)
+	}
+}
+
+func TestNotFoundExits1(t *testing.T) {
+	srv := fakeDigisac(t)
+	env := map[string]string{"DIGISAC_URL": srv.URL + "/elsewhere", "DIGISAC_TOKEN": testutil.FakeToken}
+
+	got, exit := failure(t, env, "auth", "status")
+	if got.Error.Code != "not_found" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
+	}
+}
+
+func TestUnexpectedResponseExits1(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": `{"name":"no id"}`}})
+
+	got, exit := failure(t, envCredentials(srv), "auth", "status")
+	if got.Error.Code != "unexpected_response" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want unexpected_response, 1", got.Error.Code, exit)
 	}
 }
