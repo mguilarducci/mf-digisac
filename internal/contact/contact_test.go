@@ -99,7 +99,10 @@ func at(s string) *time.Time {
 }
 
 func dump(v any) string {
-	b, _ := json.MarshalIndent(v, "", "  ")
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err.Error()
+	}
 	return string(b)
 }
 
