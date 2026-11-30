@@ -136,6 +136,28 @@ func (t agentHelpTables) guidanceFor(cmd *cobra.Command) string {
 	return strings.Join(parts, "\n\n")
 }
 
+// audienceNote is cmd's audience in one clause. A noun whose classified
+// verbs disagree names only the ones that write: "read-only except:
+// download", so it stays on one line however many verbs it has.
+func (t agentHelpTables) audienceNote(cmd *cobra.Command) string {
+	var readOnly, writes []string
+	for _, sub := range advertised(cmd) {
+		c, ok := t.classes[commandPath(sub)]
+		if !ok {
+			continue
+		}
+		if c.audience == audienceReadOnly {
+			readOnly = append(readOnly, sub.Name())
+		} else {
+			writes = append(writes, sub.Name())
+		}
+	}
+	if len(readOnly) > 0 && len(writes) > 0 {
+		return string(audienceReadOnly) + " except: " + strings.Join(writes, ", ")
+	}
+	return string(t.classify(cmd).audience)
+}
+
 // advertised lists the children of cmd that agent-help shows: every one but
 // cobra's own help and completion commands and hidden ones.
 func advertised(cmd *cobra.Command) []*cobra.Command {
@@ -164,11 +186,23 @@ func (t agentHelpTables) renderTop(root *cobra.Command) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, agentHelpOverview, name)
 
+	var listed []*cobra.Command
+	width := 0
 	rest := map[audience][]string{}
 	for _, sub := range advertised(root) {
 		c := t.classify(sub)
 		if !c.listed {
 			rest[c.audience] = append(rest[c.audience], sub.Name())
+			continue
+		}
+		listed = append(listed, sub)
+		width = max(width, len(sub.Name()))
+	}
+	if len(listed) > 0 {
+		b.WriteString("\nCommands:\n")
+		for _, sub := range listed {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, sub.Name(), sub.Short)
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, "", t.audienceNote(sub))
 		}
 	}
 	if len(rest) > 0 {
@@ -185,7 +219,7 @@ func (t agentHelpTables) renderTop(root *cobra.Command) string {
 func (t agentHelpTables) renderCommand(cmd *cobra.Command) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s\n", cmd.CommandPath(), cmd.Short)
-	fmt.Fprintf(&b, "Audience: %s\n", t.classify(cmd).audience)
+	fmt.Fprintf(&b, "Audience: %s\n", t.audienceNote(cmd))
 	if long := strings.TrimSpace(cmd.Long); long != "" {
 		fmt.Fprintf(&b, "\n%s\n", long)
 	}
