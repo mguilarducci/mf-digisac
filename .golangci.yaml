@@ -71,7 +71,11 @@ linters:
     # itself, the edges the table lists, and internal/testutil, which
     # "testutil-only-in-tests" limits to _test.go files. A file outside every
     # package of the table matches "imports-unlisted-package" and may import
-    # nothing of ours, so a new package fails until the table lists it.
+    # nothing of ours, so a new package fails until the table lists it. The
+    # globs end in /*.go so that a nested package (internal/app/sub) is
+    # unlisted too instead of inheriting its parent's allow-list. YAML can't
+    # share a list, so the package globs repeat in the "!" exclusions: add a
+    # package in both places.
     depguard:
       rules:
         imports-main:
@@ -88,7 +92,7 @@ linters:
         imports-cli:
           list-mode: lax
           files:
-            - "**/cmd/mf-digisac/cli/**"
+            - "**/cmd/mf-digisac/cli/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli$
             - github.com/mguilarducci/mf-digisac/internal/app$
@@ -105,7 +109,7 @@ linters:
         imports-app:
           list-mode: lax
           files:
-            - "**/internal/app/**"
+            - "**/internal/app/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/app$
             - github.com/mguilarducci/mf-digisac/internal/auth$
@@ -120,7 +124,7 @@ linters:
         imports-contact:
           list-mode: lax
           files:
-            - "**/internal/contact/**"
+            - "**/internal/contact/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/contact$
             - github.com/mguilarducci/mf-digisac/internal/digisac$
@@ -133,7 +137,7 @@ linters:
         imports-activity:
           list-mode: lax
           files:
-            - "**/internal/activity/**"
+            - "**/internal/activity/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/activity$
             - github.com/mguilarducci/mf-digisac/internal/digisac$
@@ -146,7 +150,7 @@ linters:
         imports-user:
           list-mode: lax
           files:
-            - "**/internal/user/**"
+            - "**/internal/user/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/user$
             - github.com/mguilarducci/mf-digisac/internal/digisac$
@@ -157,7 +161,7 @@ linters:
         imports-auth:
           list-mode: lax
           files:
-            - "**/internal/auth/**"
+            - "**/internal/auth/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/auth$
             - github.com/mguilarducci/mf-digisac/internal/config$
@@ -168,7 +172,7 @@ linters:
         imports-digisac:
           list-mode: lax
           files:
-            - "**/internal/digisac/**"
+            - "**/internal/digisac/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/digisac$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
@@ -178,7 +182,7 @@ linters:
         imports-paging:
           list-mode: lax
           files:
-            - "**/internal/paging/**"
+            - "**/internal/paging/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/paging$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
@@ -188,7 +192,7 @@ linters:
         imports-enum:
           list-mode: lax
           files:
-            - "**/internal/enum/**"
+            - "**/internal/enum/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/enum$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
@@ -198,7 +202,7 @@ linters:
         imports-config:
           list-mode: lax
           files:
-            - "**/internal/config/**"
+            - "**/internal/config/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/config$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
@@ -208,7 +212,7 @@ linters:
         imports-testutil:
           list-mode: lax
           files:
-            - "**/internal/testutil/**"
+            - "**/internal/testutil/*.go"
           allow:
             - github.com/mguilarducci/mf-digisac/internal/testutil$
           deny:
@@ -219,17 +223,17 @@ linters:
           files:
             - $all
             - "!**/cmd/mf-digisac/*.go"
-            - "!**/cmd/mf-digisac/cli/**"
-            - "!**/internal/app/**"
-            - "!**/internal/contact/**"
-            - "!**/internal/activity/**"
-            - "!**/internal/user/**"
-            - "!**/internal/auth/**"
-            - "!**/internal/digisac/**"
-            - "!**/internal/paging/**"
-            - "!**/internal/enum/**"
-            - "!**/internal/config/**"
-            - "!**/internal/testutil/**"
+            - "!**/cmd/mf-digisac/cli/*.go"
+            - "!**/internal/app/*.go"
+            - "!**/internal/contact/*.go"
+            - "!**/internal/activity/*.go"
+            - "!**/internal/user/*.go"
+            - "!**/internal/auth/*.go"
+            - "!**/internal/digisac/*.go"
+            - "!**/internal/paging/*.go"
+            - "!**/internal/enum/*.go"
+            - "!**/internal/config/*.go"
+            - "!**/internal/testutil/*.go"
           deny:
             - pkg: github.com/mguilarducci/mf-digisac
               desc: "this package is not in ADR 0005's import table; add it there first"
