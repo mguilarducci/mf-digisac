@@ -19,6 +19,22 @@ type Credentials struct {
 	Token string
 }
 
+// MaskedToken returns the token with all but its first and last four
+// characters replaced by "*"; a token of eight characters or fewer is
+// masked whole.
+func (c Credentials) MaskedToken() string {
+	if len(c.Token) <= 8 {
+		return strings.Repeat("*", len(c.Token))
+	}
+	return c.Token[:4] + strings.Repeat("*", len(c.Token)-8) + c.Token[len(c.Token)-4:]
+}
+
+// TokenInEnv reports whether DIGISAC_TOKEN is set, so the token stays in
+// effect after the saved login is removed.
+func TokenInEnv() bool {
+	return os.Getenv("DIGISAC_TOKEN") != ""
+}
+
 var errNotAuthenticated = errors.New("not authenticated: run `digisac auth login` or set DIGISAC_URL and DIGISAC_TOKEN")
 
 // Current returns the credentials in effect: the saved login with any

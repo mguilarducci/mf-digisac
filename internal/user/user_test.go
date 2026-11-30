@@ -12,19 +12,21 @@ import (
 
 const mePath = "/api/v1/me"
 
-// newService returns a user service backed by a real client for a fake API
-// that answers GET /me with body.
-func newService(t *testing.T, body string) user.Service {
+// newService returns a user service backed by a real client, sending token,
+// for a fake API that answers GET /me with body. It points XDG_CONFIG_HOME at
+// a temp dir and empties DIGISAC_URL and DIGISAC_TOKEN; tests that call it
+// must not use t.Parallel.
+func newService(t *testing.T, token, body string) user.Service {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("DIGISAC_URL", "")
 	t.Setenv("DIGISAC_TOKEN", "")
 	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": body}})
-	return user.NewService(digisac.New(srv.URL, testutil.FakeToken, nil))
+	return user.NewService(digisac.New(srv.URL, token, nil))
 }
 
 func TestMeReturnsTheUserModel(t *testing.T) {
-	svc := newService(t, `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com","accountId":"a1","isSuperAdmin":false}`)
+	svc := newService(t, testutil.FakeToken, `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com","accountId":"a1","isSuperAdmin":false}`)
 
 	got, err := svc.Me(context.Background())
 	if err != nil {
@@ -37,7 +39,7 @@ func TestMeReturnsTheUserModel(t *testing.T) {
 }
 
 func TestMeWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
-	svc := newService(t, `{"name":"Ada Lovelace","email":"ada@example.com"}`)
+	svc := newService(t, testutil.FakeToken, `{"name":"Ada Lovelace","email":"ada@example.com"}`)
 
 	_, err := svc.Me(context.Background())
 	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
@@ -46,9 +48,7 @@ func TestMeWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 }
 
 func TestMePassesTheClientSentinelsThrough(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": `{"id":"u1"}`}})
-	svc := user.NewService(digisac.New(srv.URL, "tok_wrong", nil))
+	svc := newService(t, "tok_wrong", `{"id":"u1"}`)
 
 	_, err := svc.Me(context.Background())
 	if !errors.Is(err, digisac.ErrUnauthorized) {

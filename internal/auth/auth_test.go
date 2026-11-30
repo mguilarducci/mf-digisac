@@ -208,3 +208,29 @@ func TestRemoveLogin(t *testing.T) {
 		t.Errorf("config file still exists after RemoveLogin(): %v", err)
 	}
 }
+
+func TestMaskedTokenKeepsOnlyTheEnds(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"abc", "***"},
+		{"12345678", "********"},
+		{"123456789", "1234*6789"},
+		{"abcd0000000000wxyz", "abcd**********wxyz"},
+	}
+	for _, c := range cases {
+		if got := (Credentials{Token: c.in}).MaskedToken(); got != c.want {
+			t.Errorf("MaskedToken(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestTokenInEnv(t *testing.T) {
+	isolate(t)
+	if TokenInEnv() {
+		t.Error("TokenInEnv() = true with DIGISAC_TOKEN empty, want false")
+	}
+	t.Setenv("DIGISAC_TOKEN", "tok_env")
+	if !TokenInEnv() {
+		t.Error("TokenInEnv() = false with DIGISAC_TOKEN set, want true")
+	}
+}
