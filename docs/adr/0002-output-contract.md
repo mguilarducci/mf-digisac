@@ -11,6 +11,8 @@
 
 > **Amended by [Decide how agents learn the CLI](https://github.com/mguilarducci/mf-digisac/issues/67):** help is not data. `digisac agent-help` and `--help` print text by default, on a TTY or off it, and `agent-help --json` prints the structured form. Every other command keeps JSON off a TTY. Agents read help to learn the surface once, and text is cheaper and easier for them to read than JSON there, as in entire's `agent-help`.
 
+> **Amended by [spec #97](https://github.com/mguilarducci/mf-digisac/issues/97) (ADR 0005):** fields are renamed where the domain package turns the **wire** struct into its **model** (`fromWire`), not in the HTTP client, which keeps the API's camelCase. "Fields are renamed at the HTTP boundary" below means that conversion.
+
 > **Amended by [Decide whether nothing is dropped for every resource](https://github.com/mguilarducci/mf-digisac/issues/93):** for every resource, **nothing meaningful is dropped and no row is hidden**. A `list` never filters rows on its own (archived, invisible, revoked or soft-deleted rows come back like any other), and every API field with meaning gets a typed, CLI-named field in the detailed view. A field may be left out only when it is listed with its reason in the resource's design. A field whose meaning is fully carried by another field (as `is_from_me` is by `author.kind`) counts as kept. `deleted_at` is kept on every resource that has it, even when a read is expected to return it as `null`, so the CLI never hides what the API says. The concise view stays a choice of fields, not a cut.
 
 The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
