@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 
@@ -17,16 +15,18 @@ func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "digisac",
 		Short:         "digisac is a CLI for the Digisac API.",
-		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Args:          usageArgs(cobra.NoArgs),
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	// When run as an mf plugin (`mf digisac ...`), show that in help/usage.
 	if os.Getenv("MF_PLUGIN_NAME") != "" {
 		cmd.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: "mf digisac"}
 	}
-	cmd.PersistentFlags().StringP("output", "o", "table", "Output format: table or json")
+	// Only JSON is built for now, so --json changes nothing (ADR 0002).
+	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
+	cmd.SetFlagErrorFunc(flagError)
 	cmd.AddCommand(newVersionCmd(), newAuthCmd())
 	return cmd
 }
@@ -35,11 +35,16 @@ func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the plugin version",
-		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintln(cmd.OutOrStdout(), "mf-digisac "+Version)
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return printJSON(cmd.OutOrStdout(), versionInfo{Version: Version})
 		},
 	}
+}
+
+// versionInfo is what version prints.
+type versionInfo struct {
+	Version string `json:"version"`
 }
 
 // debugWriter is where the API trace goes: the command's stderr when
@@ -47,20 +52,6 @@ func newVersionCmd() *cobra.Command {
 func debugWriter(cmd *cobra.Command) io.Writer {
 	if os.Getenv("DIGISAC_DEBUG") == "api" {
 		return cmd.ErrOrStderr()
-	}
-	return nil
-}
-
-func isJSONOutput(cmd *cobra.Command) bool {
-	out, err := cmd.Flags().GetString("output")
-	return err == nil && out == "json"
-}
-
-func printJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("write JSON: %w", err)
 	}
 	return nil
 }
