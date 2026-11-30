@@ -15,7 +15,6 @@ func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "digisac",
 		Short:         "digisac is a CLI for the Digisac API.",
-		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
