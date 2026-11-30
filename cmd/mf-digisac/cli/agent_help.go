@@ -213,6 +213,17 @@ func (t agentHelpTables) renderTop(root *cobra.Command) string {
 			}
 		}
 	}
+	b.WriteString("\nErrors: one JSON line on stderr, {\"error\":{\"code\",\"message\",\"hint\"}}.\n")
+	b.WriteString("Branch on code, never on message:\n")
+	width = 0
+	for _, c := range codes {
+		width = max(width, len(c.Code))
+	}
+	for _, c := range codes {
+		fmt.Fprintf(&b, "  %-*s  exit %d  %s\n", width, c.Code, c.Exit, c.Meaning)
+	}
+	fmt.Fprintf(&b, "\nDrill in for one command's flags and examples: %s agent-help <noun> [verb]\n", name)
+	b.WriteString("Add --json for the structured form.\n")
 	return b.String()
 }
 

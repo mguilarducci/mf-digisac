@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -168,5 +169,27 @@ func TestAMixedNounShowsItsAudienceOnOneLine(t *testing.T) {
 	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "messages")
 	if want := "Audience: read-only except: download\n"; !strings.Contains(got, want) {
 		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+func TestAgentHelpListsTheErrorCodesWithTheirExitCodes(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help")
+	if err != nil {
+		t.Fatalf("agent-help: %v", err)
+	}
+	for code, exit := range map[string]string{
+		"usage_error":         "2",
+		"not_authenticated":   "4",
+		"token_rejected":      "1",
+		"not_found":           "1",
+		"api_error":           "1",
+		"network_error":       "1",
+		"unexpected_response": "1",
+		"error":               "1",
+	} {
+		line := regexp.MustCompile(`(?m)^  ` + code + ` +exit ` + exit + `  \S`)
+		if !line.MatchString(stdout) {
+			t.Errorf("stdout lacks a line for %s, exit %s:\n%s", code, exit, stdout)
+		}
 	}
 }
