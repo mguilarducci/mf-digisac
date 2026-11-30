@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -147,5 +148,17 @@ func TestUnexpectedResponseExits1(t *testing.T) {
 	got, exit := failure(t, envCredentials(srv), "auth", "status")
 	if got.Error.Code != "unexpected_response" || exit != 1 {
 		t.Errorf("code = %q, exit = %d, want unexpected_response, 1", got.Error.Code, exit)
+	}
+}
+
+func TestFailureWithoutACodeOfItsOwnExits1(t *testing.T) {
+	env, path := savedConfig(t)
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, exit := failure(t, env, "auth", "status")
+	if got.Error.Code != "error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want error, 1", got.Error.Code, exit)
 	}
 }
