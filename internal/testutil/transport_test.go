@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,8 +50,10 @@ func TestLocalOnlyTransportAllowsLoopback(t *testing.T) {
 }
 
 func TestGuardDefaultTransportRefusesOtherHosts(t *testing.T) {
-	restore := GuardDefaultTransport()
-	t.Cleanup(restore)
+	prev := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = prev })
+	http.DefaultTransport = failTransport{t}
+	GuardDefaultTransport()
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.digisac.io/api/v1/me", nil)
 	if err != nil {
@@ -61,4 +64,12 @@ func TestGuardDefaultTransportRefusesOtherHosts(t *testing.T) {
 		_ = resp.Body.Close()
 		t.Fatal("http.DefaultClient reached a non-loopback host, want it refused")
 	}
+}
+
+// failTransport fails the test if a request ever reaches it.
+type failTransport struct{ t *testing.T }
+
+func (f failTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.t.Errorf("request to %s reached the unguarded transport", req.URL)
+	return nil, errors.New("unguarded transport")
 }
