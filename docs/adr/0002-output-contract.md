@@ -4,7 +4,7 @@
 
 > **Amended by [Design the message commands](https://github.com/mguilarducci/mf-digisac/issues/64):**
 > - **References are objects, never `_id` fields.** A reference to another resource is an object named after the relation, holding the `id` and the resource's human label when the same call returns it: `contact {id, name}`, `user {id, name}`, `department {id, name}`, `ticket {id, protocol}`, a message `{id}`. A label that isn't free is `null`; a missing relation is the whole object as `null`. This replaces the `contact_id` plus `contact_name` rule below. Still no extra call just for a label.
-> - **Enums are closed.** Every value is listed. A value the CLI doesn't know fails the command with exit `1` and `error.code` `unexpected_response`, naming the field and the value. This replaces "an unknown value passes through". We prefer a CLI that breaks loudly on an API change over one that prints a value no agent was told about.
+> - **Enums are closed, with an `unknown` member.** Every known value is listed. A value the CLI doesn't know never fails the command: the field prints `"unknown"`, and the object's `unknown_values` (`[{field, value}]`, always present, `[]` when empty) keeps the raw value. The rest of the object, and the rest of the list, print as usual. This replaces "an unknown value passes through". It keeps the Go types strict without letting one rare stored value break a whole page. `unexpected_response` (exit `1`) is kept for a response whose shape breaks, such as a missing required field.
 > - **`kind` names which resource, `type` names the subtype within it.**
 
 The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
