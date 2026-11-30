@@ -79,22 +79,12 @@ type errorJSON struct {
 }
 
 // AsError turns what the root command returned into the Error main
-// reports. A command's own failures are already Errors (see
-// reportRunErrors); anything else came from cobra before a command ran (an
-// unknown command or flag, a bad flag value, a wrong number of arguments)
-// and is a usage error.
+// reports. It is the one place that maps errors to codes: a usageError (a
+// command line cobra rejected), then the sentinels of internal/, with
+// errors.Is.
 func AsError(err error) *Error {
-	if e, ok := errors.AsType[*Error](err); ok {
-		return e
-	}
-	return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
-}
-
-// runError is the one place that maps the sentinels of internal/ to codes,
-// for an error a command returned.
-func runError(err error) *Error {
-	if e, ok := errors.AsType[*Error](err); ok {
-		return e
+	if _, ok := errors.AsType[*usageError](err); ok {
+		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
 	}
 	switch {
 	case errors.Is(err, auth.ErrInvalidLogin):
@@ -116,19 +106,29 @@ func runError(err error) *Error {
 	}
 }
 
-// reportRunErrors makes every command in the tree return its failures as
-// Errors, so AsError can tell them from cobra's usage errors.
-func reportRunErrors(cmd *cobra.Command) {
-	if run := cmd.RunE; run != nil {
-		cmd.RunE = func(cmd *cobra.Command, args []string) error {
-			if err := run(cmd, args); err != nil {
-				return runError(err)
-			}
-			return nil
+// usageError is a command line cobra rejected before a command ran: a bad
+// flag (through the root's FlagErrorFunc) or wrong arguments (through
+// usageArgs). It is gh's cmdutil.FlagError.
+type usageError struct {
+	err error
+}
+
+func (e *usageError) Error() string { return e.err.Error() }
+func (e *usageError) Unwrap() error { return e.err }
+
+// flagError is the root's FlagErrorFunc, which every subcommand inherits.
+func flagError(_ *cobra.Command, err error) error {
+	return &usageError{err: err}
+}
+
+// usageArgs makes validate's errors usage errors. Every command's Args goes
+// through it; the root's also rejects an unknown command.
+func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := validate(cmd, args); err != nil {
+			return &usageError{err: err}
 		}
-	}
-	for _, sub := range cmd.Commands() {
-		reportRunErrors(sub)
+		return nil
 	}
 }
 

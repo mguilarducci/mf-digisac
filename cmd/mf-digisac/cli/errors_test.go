@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
@@ -193,5 +197,32 @@ func TestAnAbsentHintPrintsNull(t *testing.T) {
 	hint, ok := got["error"]["hint"]
 	if !ok || hint != nil {
 		t.Errorf("error line = %s, want \"hint\": null", line)
+	}
+}
+
+func TestRuntimeFailureOfACommandAddedLateIsNotAUsageError(t *testing.T) {
+	root := NewRootCmd()
+	root.AddCommand(&cobra.Command{
+		Use:  "late",
+		RunE: func(*cobra.Command, []string) error { return errors.New("boom") },
+	})
+	root.SetArgs([]string{"late"})
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+
+	err := root.Execute()
+	if e := AsError(err); e.Code != CodeError || e.ExitCode() != 1 {
+		t.Errorf("code = %q, exit = %d, want error, 1", e.Code, e.ExitCode())
+	}
+}
+
+func TestTooManyArgumentsIsAUsageErrorOnEveryCommand(t *testing.T) {
+	for _, path := range append(commandPaths(NewRootCmd(), nil), []string{}) {
+		t.Run(strings.Join(path, " "), func(t *testing.T) {
+			got, exit := failure(t, nil, append(path, "x1", "x2", "x3", "x4", "x5")...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+		})
 	}
 }

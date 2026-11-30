@@ -22,7 +22,7 @@ func newAuthCmd() *cobra.Command {
 		Use:   "auth",
 		Short: "Manage Digisac credentials",
 		Long:  `Commands for saving, checking, and removing the Digisac URL and API token.`,
-		Args:  cobra.NoArgs,
+		Args:  usageArgs(cobra.NoArgs),
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(newAuthLoginCmd(), newAuthStatusCmd(), newAuthLogoutCmd())
@@ -33,6 +33,7 @@ func newAuthLoginCmd() *cobra.Command {
 	var url string
 	cmd := &cobra.Command{
 		Use:   "login",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Save the Digisac URL and API token",
 		Long: `Save the Digisac URL and API token to the config file.
 The token is always prompted for and read without echo, so it never lands in
@@ -105,6 +106,7 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stdout, stderr, debug io
 func newAuthStatusCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Show which account the current credentials belong to",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd))
@@ -149,6 +151,7 @@ func newAuthStatus(creds auth.Credentials, me user.User) authStatus {
 func newAuthLogoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Remove the saved credentials",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthLogout(cmd.OutOrStdout())

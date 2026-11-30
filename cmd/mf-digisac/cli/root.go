@@ -17,6 +17,7 @@ func NewRootCmd() *cobra.Command {
 		Short:         "digisac is a CLI for the Digisac API.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Args:          usageArgs(cobra.NoArgs),
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	// When run as an mf plugin (`mf digisac ...`), show that in help/usage.
@@ -25,8 +26,8 @@ func NewRootCmd() *cobra.Command {
 	}
 	// Only JSON is built for now, so --json changes nothing (ADR 0002).
 	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
+	cmd.SetFlagErrorFunc(flagError)
 	cmd.AddCommand(newVersionCmd(), newAuthCmd())
-	reportRunErrors(cmd)
 	return cmd
 }
 
@@ -34,7 +35,7 @@ func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the plugin version",
-		Args:  cobra.NoArgs,
+		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return printJSON(cmd.OutOrStdout(), versionInfo{Version: Version})
 		},
