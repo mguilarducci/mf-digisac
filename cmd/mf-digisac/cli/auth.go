@@ -46,14 +46,22 @@ shell history. When stdin is not a terminal, the token is read from stdin.`,
   # Token from a secret manager, via stdin
   op read op://vault/digisac/token | digisac auth login --url https://acme.digisac.io/api/v1`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuthLogin(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), debugWriter(cmd), url)
+			return runAuthLogin(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), debugWriter(cmd), url)
 		},
 	}
 	cmd.Flags().StringVar(&url, "url", "", "Digisac URL, with or without /api/v1")
 	return cmd
 }
 
-func runAuthLogin(ctx context.Context, stdin io.Reader, stderr, debug io.Writer, url string) error {
+// loginResult is what auth login prints.
+type loginResult struct {
+	URL        string `json:"url"`
+	ConfigPath string `json:"config_path"`
+}
+
+// runAuthLogin prompts on stderr, which carries only the interactive
+// prompts, and prints the result on stdout.
+func runAuthLogin(ctx context.Context, stdin io.Reader, stdout, stderr, debug io.Writer, url string) error {
 	in := bufio.NewReader(stdin)
 
 	if url == "" {
@@ -91,8 +99,7 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stderr, debug io.Writer,
 	if err != nil {
 		return fmt.Errorf("token verified but not saved: %w", err)
 	}
-	fmt.Fprintf(stderr, "Logged in to %s (saved to %s)\n", creds.URL, path)
-	return nil
+	return printJSON(stdout, loginResult{URL: creds.URL, ConfigPath: path})
 }
 
 func newAuthStatusCmd() *cobra.Command {
@@ -144,18 +151,21 @@ func newAuthLogoutCmd() *cobra.Command {
 		Use:   "logout",
 		Short: "Remove the saved credentials",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuthLogout(cmd.ErrOrStderr())
+			return runAuthLogout(cmd.OutOrStdout())
 		},
 	}
 }
 
-func runAuthLogout(stderr io.Writer) error {
+// logoutResult is what auth logout prints. TokenInEnv tells that
+// DIGISAC_TOKEN is still set, so a token stays in effect.
+type logoutResult struct {
+	LoggedOut  bool `json:"logged_out"`
+	TokenInEnv bool `json:"token_in_env"`
+}
+
+func runAuthLogout(stdout io.Writer) error {
 	if err := auth.RemoveLogin(); err != nil {
 		return fmt.Errorf("log out: %w", err)
 	}
-	fmt.Fprintln(stderr, "Logged out.")
-	if auth.TokenInEnv() {
-		fmt.Fprintln(stderr, "Note: DIGISAC_TOKEN is still set in your environment.")
-	}
-	return nil
+	return printJSON(stdout, logoutResult{LoggedOut: true, TokenInEnv: auth.TokenInEnv()})
 }
