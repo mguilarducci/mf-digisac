@@ -90,7 +90,7 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stdout, stderr, debug io
 	}
 	creds, err := auth.ParseLogin(url, strings.TrimSpace(token))
 	if err != nil {
-		return fmt.Errorf("invalid login: %w", err)
+		return fmt.Errorf("read login: %w", err)
 	}
 	if _, err := app.New(creds, debug).Users.Me(ctx); err != nil {
 		return fmt.Errorf("token check failed: %w", err)

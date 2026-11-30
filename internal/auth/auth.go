@@ -68,12 +68,16 @@ func Current() (Credentials, error) {
 	return c, nil
 }
 
+// ErrInvalidLogin is a URL or token given to auth login that is missing or
+// invalid.
+var ErrInvalidLogin = errors.New("invalid login")
+
 // ParseLogin turns the raw URL and token given to auth login into
 // credentials: both are required, and the URL is normalized. Trimming
-// whitespace is left to the caller.
+// whitespace is left to the caller. It fails with ErrInvalidLogin.
 func ParseLogin(url, token string) (Credentials, error) {
 	if url == "" || token == "" {
-		return Credentials{}, errors.New("url and token are required")
+		return Credentials{}, fmt.Errorf("%w: url and token are required", ErrInvalidLogin)
 	}
 	return Credentials{URL: normalizeURL(url), Token: token}, nil
 }

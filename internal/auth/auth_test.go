@@ -138,18 +138,18 @@ func TestParseLogin(t *testing.T) {
 	cases := []struct {
 		name, url, token string
 		want             Credentials
-		wantErr          string
+		wantErr          bool
 	}{
-		{"normalizes url", "https://acme.digisac.io/api/v1/", "tok", Credentials{URL: "https://acme.digisac.io", Token: "tok"}, ""},
-		{"empty url", "", "tok", Credentials{}, "url and token are required"},
-		{"empty token", "https://acme.digisac.io", "", Credentials{}, "url and token are required"},
+		{"normalizes url", "https://acme.digisac.io/api/v1/", "tok", Credentials{URL: "https://acme.digisac.io", Token: "tok"}, false},
+		{"empty url", "", "tok", Credentials{}, true},
+		{"empty token", "https://acme.digisac.io", "", Credentials{}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := ParseLogin(c.url, c.token)
-			if c.wantErr != "" {
-				if err == nil || err.Error() != c.wantErr {
-					t.Errorf("ParseLogin(%q, %q) error = %v, want %q", c.url, c.token, err, c.wantErr)
+			if c.wantErr {
+				if !errors.Is(err, ErrInvalidLogin) {
+					t.Errorf("ParseLogin(%q, %q) error = %v, want ErrInvalidLogin", c.url, c.token, err)
 				}
 				return
 			}

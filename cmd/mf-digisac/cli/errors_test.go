@@ -163,3 +163,16 @@ func TestFailureWithoutACodeOfItsOwnExits1(t *testing.T) {
 		t.Errorf("code = %q, exit = %d, want error, 1", got.Error.Code, exit)
 	}
 }
+
+func TestInvalidLoginIsAUsageError(t *testing.T) {
+	stdout, stderr, err := run(t, nil, "\n", "auth", "login", "--url", "https://acme.digisac.io")
+	if err == nil {
+		t.Fatal("auth login without a token succeeded, want an error")
+	}
+	if stdout != "" || stderr != "" {
+		t.Errorf("stdout = %q, stderr = %q, want both empty", stdout, stderr)
+	}
+	if e := AsError(err); e.Code != CodeUsage || e.ExitCode() != 2 {
+		t.Errorf("code = %q, exit = %d, want usage_error, 2", e.Code, e.ExitCode())
+	}
+}

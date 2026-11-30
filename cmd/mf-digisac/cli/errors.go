@@ -97,6 +97,8 @@ func runError(err error) *Error {
 		return e
 	}
 	switch {
+	case errors.Is(err, auth.ErrInvalidLogin):
+		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
 	case errors.Is(err, digisac.ErrUnauthorized):
