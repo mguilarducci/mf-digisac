@@ -12,8 +12,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli/api"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli/auth"
 )
 
 func newAuthCmd() *cobra.Command {
@@ -82,7 +82,7 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stderr io.Writer, url st
 	if err != nil {
 		return fmt.Errorf("invalid login: %w", err)
 	}
-	if _, err := digisac.NewWithCredentials(creds.URL, creds.Token).Me(ctx); err != nil {
+	if _, err := api.NewWithCredentials(creds.URL, creds.Token).Me(ctx); err != nil {
 		return fmt.Errorf("token check failed: %w", err)
 	}
 	path, err := auth.RecordLogin(creds)
@@ -108,7 +108,7 @@ func runAuthStatus(ctx context.Context, stdout io.Writer, jsonOut bool) error {
 	if err != nil {
 		return err //nolint:wrapcheck // auth.Current's error is already the user-facing message ("not authenticated: run ...")
 	}
-	me, err := digisac.NewWithCredentials(creds.URL, creds.Token).Me(ctx)
+	me, err := api.NewWithCredentials(creds.URL, creds.Token).Me(ctx)
 	if err != nil {
 		return fmt.Errorf("check token: %w", err)
 	}

@@ -1,5 +1,5 @@
-// Package digisac is a minimal HTTP client for the Digisac REST API.
-package digisac
+// Package api is a minimal HTTP client for the Digisac REST API.
+package api
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli/auth"
 )
 
 type Client struct {

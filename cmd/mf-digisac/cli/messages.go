@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli/api"
 )
 
 func newMessagesCmd() *cobra.Command {
@@ -27,7 +27,7 @@ func newMessagesCmd() *cobra.Command {
 }
 
 func newMessagesListCmd() *cobra.Command {
-	var p digisac.ListMessagesParams
+	var p api.ListMessagesParams
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List one contact's messages, newest first",
@@ -56,13 +56,13 @@ func newMessagesListCmd() *cobra.Command {
 }
 
 // messagesView shows one message per row and its raw API object as JSON.
-var messagesView = listView[digisac.Message]{
+var messagesView = listView[api.Message]{
 	noun:    "messages",
 	headers: []string{"ID", "TIME", "FROM", "TYPE", "TEXT"},
-	row: func(m digisac.Message) []string {
+	row: func(m api.Message) []string {
 		return []string{m.ID, m.Timestamp, string(m.Sender()), string(m.Type), messageText(m)}
 	},
-	raw: func(m digisac.Message) json.RawMessage { return m.Raw },
+	raw: func(m api.Message) json.RawMessage { return m.Raw },
 }
 
 // oneLine returns s with each CRLF and each other control character (line
@@ -80,7 +80,7 @@ func oneLine(s string) string {
 // messageText is what the TEXT column shows for m: [deleted] for a deleted
 // message, [<type>] for one whose text is empty or only whitespace, otherwise
 // its full text on one line (see oneLine).
-func messageText(m digisac.Message) string {
+func messageText(m api.Message) string {
 	if m.IsDeleted() {
 		return "[deleted]"
 	}
@@ -90,10 +90,10 @@ func messageText(m digisac.Message) string {
 	return "[" + string(m.Type) + "]"
 }
 
-func runMessagesList(ctx context.Context, stdout, stderr io.Writer, format outputFormat, p digisac.ListMessagesParams) error {
-	c, err := digisac.New()
+func runMessagesList(ctx context.Context, stdout, stderr io.Writer, format outputFormat, p api.ListMessagesParams) error {
+	c, err := api.New()
 	if err != nil {
-		return err //nolint:wrapcheck // digisac.New's error is already the user-facing message ("not authenticated: run ...")
+		return err //nolint:wrapcheck // api.New's error is already the user-facing message ("not authenticated: run ...")
 	}
 
 	messages, err := c.ListMessages(ctx, p)

@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli/api"
 )
 
 func newContactsCmd() *cobra.Command {
@@ -24,7 +24,7 @@ func newContactsCmd() *cobra.Command {
 }
 
 func newContactsListCmd() *cobra.Command {
-	var p digisac.ListContactsParams
+	var p api.ListContactsParams
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List contacts",
@@ -46,19 +46,19 @@ func newContactsListCmd() *cobra.Command {
 }
 
 // contactsView shows one contact per row and its raw API object as JSON.
-var contactsView = listView[digisac.Contact]{
+var contactsView = listView[api.Contact]{
 	noun:    "contacts",
 	headers: []string{"ID", "NAME", "NUMBER", "SERVICE"},
-	row: func(ct digisac.Contact) []string {
+	row: func(ct api.Contact) []string {
 		return []string{ct.ID, ct.Name, ct.Data.Number, ct.ServiceID}
 	},
-	raw: func(ct digisac.Contact) json.RawMessage { return ct.Raw },
+	raw: func(ct api.Contact) json.RawMessage { return ct.Raw },
 }
 
-func runContactsList(ctx context.Context, stdout, stderr io.Writer, format outputFormat, p digisac.ListContactsParams) error {
-	c, err := digisac.New()
+func runContactsList(ctx context.Context, stdout, stderr io.Writer, format outputFormat, p api.ListContactsParams) error {
+	c, err := api.New()
 	if err != nil {
-		return err //nolint:wrapcheck // digisac.New's error is already the user-facing message ("not authenticated: run ...")
+		return err //nolint:wrapcheck // api.New's error is already the user-facing message ("not authenticated: run ...")
 	}
 
 	contacts, err := c.ListContacts(ctx, p)

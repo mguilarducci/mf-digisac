@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mguilarducci/mf-digisac/internal/config"
+	"github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli/config"
 )
 
 // Credentials are a Digisac URL (without /api/v1) and an API token.
