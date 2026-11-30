@@ -63,14 +63,41 @@ func newAgentHelpCmdWith(tables agentHelpTables) *cobra.Command {
 		Use:   "agent-help [<noun> [verb]]",
 		Short: "Print how to use this CLI, for AI agents",
 		Args:  usageArgs(cobra.MaximumNArgs(2)),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprint(cmd.OutOrStdout(), tables.renderTop(cmd.Root()))
+		RunE: func(cmd *cobra.Command, args []string) error {
+			target, err := resolve(cmd.Root(), args)
 			if err != nil {
+				return err
+			}
+			out := tables.renderTop(target)
+			if target.HasParent() {
+				out = tables.renderCommand(target)
+			}
+			if _, err := fmt.Fprint(cmd.OutOrStdout(), out); err != nil {
 				return fmt.Errorf("write agent-help: %w", err)
 			}
 			return nil
 		},
 	}
+}
+
+// resolve finds the command args name below root, among the ones agent-help
+// advertises. An unknown name is a usage error.
+func resolve(root *cobra.Command, args []string) (*cobra.Command, error) {
+	target := root
+	for _, name := range args {
+		var next *cobra.Command
+		for _, sub := range advertised(target) {
+			if sub.Name() == name {
+				next = sub
+			}
+		}
+		if next == nil {
+			return nil, &usageError{err: fmt.Errorf(
+				"unknown command %q; run `%s agent-help` for the list of commands", name, root.DisplayName())}
+		}
+		target = next
+	}
+	return target, nil
 }
 
 // commandPath is cmd's path below the root, the key of the tables.
@@ -131,6 +158,33 @@ func (t agentHelpTables) renderTop(root *cobra.Command) string {
 				fmt.Fprintf(&b, "  %s\n    %s\n", s.label, strings.Join(names, " · "))
 			}
 		}
+	}
+	return b.String()
+}
+
+func (t agentHelpTables) renderCommand(cmd *cobra.Command) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: %s\n", cmd.CommandPath(), cmd.Short)
+	fmt.Fprintf(&b, "Audience: %s\n", t.classify(cmd).audience)
+	if long := strings.TrimSpace(cmd.Long); long != "" {
+		fmt.Fprintf(&b, "\n%s\n", long)
+	}
+	if example := strings.TrimRight(cmd.Example, "\n"); example != "" {
+		fmt.Fprintf(&b, "\nExamples:\n%s\n", example)
+	}
+	if usages := strings.TrimRight(cmd.LocalFlags().FlagUsages(), "\n"); usages != "" {
+		fmt.Fprintf(&b, "\nFlags:\n%s\n", usages)
+	}
+	if usages := strings.TrimRight(cmd.InheritedFlags().FlagUsages(), "\n"); usages != "" {
+		fmt.Fprintf(&b, "\nInherited flags:\n%s\n", usages)
+	}
+	if subs := advertised(cmd); len(subs) > 0 {
+		names := make([]string, 0, len(subs))
+		for _, sub := range subs {
+			names = append(names, sub.Name())
+		}
+		fmt.Fprintf(&b, "\nSubcommands: %s\n", strings.Join(names, " · "))
+		fmt.Fprintf(&b, "Next: %s agent-help %s <verb>\n", cmd.Root().DisplayName(), commandPath(cmd))
 	}
 	return b.String()
 }

@@ -34,3 +34,42 @@ func TestEveryCommandIsClassified(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentHelpForOneCommandPrintsItsFlagsAndExamples(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "login")
+	if err != nil {
+		t.Fatalf("agent-help auth login: %v", err)
+	}
+	for _, want := range []string{
+		"digisac auth login: Save the Digisac URL and API token",
+		"Audience: user-owned",
+		"Examples:\n",
+		"digisac auth login --url https://acme.digisac.io/api/v1",
+		"Flags:\n",
+		"--url string",
+		"Inherited flags:\n",
+		"--json",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestAgentHelpForAnUnknownCommandIsAUsageError(t *testing.T) {
+	cases := map[string][]string{
+		"unknown noun":       {"agent-help", "nope"},
+		"unknown verb":       {"agent-help", "auth", "nope"},
+		"cobra help":         {"agent-help", "help"},
+		"verb under a leaf":  {"agent-help", "version", "nope"},
+		"too many arguments": {"agent-help", "auth", "login", "nope"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+		})
+	}
+}
