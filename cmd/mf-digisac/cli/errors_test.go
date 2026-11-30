@@ -176,3 +176,22 @@ func TestInvalidLoginIsAUsageError(t *testing.T) {
 		t.Errorf("code = %q, exit = %d, want usage_error, 2", e.Code, e.ExitCode())
 	}
 }
+
+func TestAnAbsentHintPrintsNull(t *testing.T) {
+	srv := fakeDigisac(t)
+	env := map[string]string{"DIGISAC_URL": srv.URL + "/elsewhere", "DIGISAC_TOKEN": testutil.FakeToken}
+	_, _, err := run(t, env, "", "auth", "status")
+	if err == nil {
+		t.Fatal("auth status succeeded, want not_found")
+	}
+
+	line := AsError(err).JSON()
+	var got map[string]map[string]any
+	if err := json.Unmarshal([]byte(line), &got); err != nil {
+		t.Fatalf("decode error line %q: %v", line, err)
+	}
+	hint, ok := got["error"]["hint"]
+	if !ok || hint != nil {
+		t.Errorf("error line = %s, want \"hint\": null", line)
+	}
+}

@@ -60,22 +60,22 @@ func (e *Error) ExitCode() int {
 }
 
 // JSON is the one line main prints on stderr:
-// {"error":{"code","message","hint"}}.
+// {"error":{"code","message","hint"}}, with hint null when e has none.
 func (e *Error) JSON() string {
-	b, err := json.Marshal(struct {
-		Error errorJSON `json:"error"`
-	}{errorJSON{Code: e.Code, Message: e.Message, Hint: e.Hint}})
-	if err != nil {
-		// Three strings always marshal; keep the contract anyway.
-		return `{"error":{"code":"error","message":"marshal error","hint":""}}`
+	var hint *string
+	if e.Hint != "" {
+		hint = &e.Hint
 	}
+	b, _ := json.Marshal(struct { //nolint:errcheck,errchkjson // strings only: Marshal cannot fail
+		Error errorJSON `json:"error"`
+	}{errorJSON{Code: e.Code, Message: e.Message, Hint: hint}})
 	return string(b)
 }
 
 type errorJSON struct {
-	Code    Code   `json:"code"`
-	Message string `json:"message"`
-	Hint    string `json:"hint"`
+	Code    Code    `json:"code"`
+	Message string  `json:"message"`
+	Hint    *string `json:"hint"`
 }
 
 // AsError turns what the root command returned into the Error main
