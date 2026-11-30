@@ -99,8 +99,8 @@ func TestAgentHelpGuidanceIsInheritedAndKeptOutOfHelp(t *testing.T) {
 }
 
 // runAgentHelpOn runs agent-help with tables on a made-up tree: contacts
-// (read-only), messages (read-only except download), and an unclassified
-// noun named secret.
+// (read-only, plus an unclassified verb named purge), messages (read-only
+// except download), and an unclassified noun named secret.
 func runAgentHelpOn(t *testing.T, tables agentHelpTables, args ...string) string {
 	t.Helper()
 	leaf := func(name string) *cobra.Command {
@@ -109,7 +109,7 @@ func runAgentHelpOn(t *testing.T, tables agentHelpTables, args ...string) string
 	root := &cobra.Command{Use: "digisac", SilenceErrors: true, SilenceUsage: true}
 	root.SetFlagErrorFunc(flagError)
 	contacts := &cobra.Command{Use: "contacts", Short: "Read Contacts"}
-	contacts.AddCommand(leaf("list"), leaf("get"))
+	contacts.AddCommand(leaf("list"), leaf("get"), leaf("purge"))
 	messages := &cobra.Command{Use: "messages", Short: "Read Messages"}
 	messages.AddCommand(leaf("list"), leaf("get"), leaf("download"))
 	root.AddCommand(contacts, messages, leaf("secret"), newAgentHelpCmdWith(tables))
@@ -137,7 +137,7 @@ func TestAgentHelpListsTheListedCommandsWithTheirAudience(t *testing.T) {
 	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses})
 	want := "\nCommands:\n" +
 		"  contacts  Read Contacts\n" +
-		"            read-only\n" +
+		"            read-only except: purge\n" +
 		"  messages  Read Messages\n" +
 		"            read-only except: download\n"
 	if !strings.Contains(got, want) {
@@ -285,5 +285,12 @@ func TestAgentHelpIsTextOffATTY(t *testing.T) {
 				t.Errorf("stdout = %q, want text", stdout)
 			}
 		})
+	}
+}
+
+func TestAnUnclassifiedVerbCountsAsUserOwnedInItsNounsAudience(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "contacts")
+	if want := "Audience: read-only except: purge\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
 	}
 }

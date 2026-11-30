@@ -154,17 +154,19 @@ func (t agentHelpTables) guidanceFor(cmd *cobra.Command) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// audienceNote is cmd's audience in one clause. A noun whose classified
-// verbs disagree names only the ones that write: "read-only except:
-// download", so it stays on one line however many verbs it has.
+// audienceNote is cmd's audience in one clause. A noun with both read-only
+// verbs and verbs that are not names only the latter: "read-only except:
+// download", so it stays on one line however many verbs it has. An
+// unclassified verb counts as user-owned, so it is never shown as safe.
+//
+// A noun with no read-only verb shows its own audience, even when its verbs
+// are a mix of task-driven and user-owned: the question the note answers is
+// "may I run it unprompted?", and the answer is no for all of them either
+// way. The drill-down into each verb gives its own audience.
 func (t agentHelpTables) audienceNote(cmd *cobra.Command) string {
 	var readOnly, writes []string
 	for _, sub := range advertised(cmd) {
-		c, ok := t.classes[commandPath(sub)]
-		if !ok {
-			continue
-		}
-		if c.audience == audienceReadOnly {
+		if t.classify(sub).audience == audienceReadOnly {
 			readOnly = append(readOnly, sub.Name())
 		} else {
 			writes = append(writes, sub.Name())
