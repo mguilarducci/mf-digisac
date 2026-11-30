@@ -25,7 +25,7 @@ func (LocalOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if host := req.URL.Hostname(); host != loopback {
 		return nil, fmt.Errorf("testutil: request to %q refused: tests may only reach %s", host, loopback)
 	}
-	return baseTransport.RoundTrip(req)
+	return baseTransport.RoundTrip(req) //nolint:wrapcheck // a RoundTripper passes the standard transport's error through unchanged
 }
 
 // GuardDefaultTransport replaces http.DefaultTransport with LocalOnlyTransport
