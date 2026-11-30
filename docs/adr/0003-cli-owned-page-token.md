@@ -1,0 +1,21 @@
+# A CLI-owned page token over the API's page numbers, inside a frozen time window
+
+The Digisac API pages only by offset (`page`, `perPage`) and has no cursor, yet every `list` command pages the AIP-158 way: `--limit` (page size) and an opaque `--page-token`, with `{"items": [...], "next_page_token": "…" | null}` as the envelope. The CLI makes the token itself. It is an internal structure, serialized and base64url-encoded, that holds the position and the time window already resolved to absolute dates, and `null` is the only end-of-list signal. We chose this because the primary user is an AI agent: it repeats its last call plus one flag and never does offset arithmetic. Freezing the window keeps offset pages stable while new items arrive, and the page size can change between calls without breaking the position. Don't "simplify" it back to `--page`/`--per-page` because the API has them.
+
+The rules:
+
+- **Time window.** Every `list` takes `--since` (default `24h`) and `--until` (default now). Each accepts a duration (`30m`, `24h`, `7d`), RFC 3339, or a bare date (`2026-11-01`, midnight UTC). A duration becomes an absolute date on the first call.
+- **Order.** Always ascending by the resource's time column, one key only, as the first-party SDK does. There is no `--order` flag.
+- **Page size.** `--limit` defaults to 15, the Digisac server's documented default. The maximum is 50 on every route: the CLI coerces a larger value down to 50. `0` or no value means 15. A negative value is a usage error (exit 2).
+- **Continuing.** As AIP-158 says, the caller repeats the same call and adds `--page-token`. A different filter or window with a token is a usage error (exit 2). Only `--limit` may change.
+- **No `--all`** for now. No `total` in the envelope.
+
+Full decision: [Decide the pagination contract](https://github.com/mguilarducci/mf-digisac/issues/62).
+
+## Considered Options
+
+- **`--page`/`--per-page` (the API's own terms):** rejected. The agent would have to repeat the window and do page arithmetic, and an open window shifts offset pages.
+- **`--limit` as a total item count (gh) or `--limit` + `--offset` (hatchet):** rejected. Neither gives a value the agent can pass on, and hatchet's offset shifts as data arrives.
+- **A token that holds the whole query, so `--page-token` stands alone:** rejected in favour of AIP-158's "repeat the call", which keeps each call readable.
+- **A keyset cursor (`--since <last item's time>`):** rejected. Items with equal timestamps are duplicated or skipped across pages.
+- **Explicit `total`, `page` and `last_page` fields (hatchet's raw envelope):** rejected in favour of AIP-158's single `next_page_token`.
