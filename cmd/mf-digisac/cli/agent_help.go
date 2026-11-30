@@ -83,7 +83,7 @@ Text by default, on a terminal or not; --json prints the structured form.`,
 
   # The same, structured
   digisac agent-help auth login --json`,
-		Args:  usageArgs(cobra.MaximumNArgs(2)),
+		Args: usageArgs(cobra.MaximumNArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, err := resolve(cmd.Root(), args)
 			if err != nil {
