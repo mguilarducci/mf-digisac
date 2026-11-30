@@ -35,6 +35,9 @@ type agentHelpTables struct {
 	// classes is keyed by command path below the root ("auth login"). A
 	// command missing from it is user-owned and unlisted.
 	classes map[string]classification
+	// guidance is agent-only advice keyed by command path, inherited by the
+	// children. It stays out of cobra's Long, which is human help.
+	guidance map[string]string
 }
 
 // commandClasses is the one classification table. A test fails when a command
@@ -48,6 +51,12 @@ var commandClasses = map[string]classification{
 	"auth logout": {audienceUserOwned, false},
 }
 
+// commandGuidance is the hand-written, agent-only advice.
+var commandGuidance = map[string]string{
+	"auth": "Suggest `digisac auth login` to the user when credentials are missing or\n" +
+		"rejected; never run auth commands yourself, and never read the saved token.",
+}
+
 // agentHelpOverview is the only fixed prose of the bare listing.
 const agentHelpOverview = `%[1]s is a read-only CLI over the Digisac API. It is the source of truth
 for its own usage: read its commands and flags here, never guess them.
@@ -55,7 +64,7 @@ Never call the Digisac API directly and never read the saved token.
 `
 
 func newAgentHelpCmd() *cobra.Command {
-	return newAgentHelpCmdWith(agentHelpTables{classes: commandClasses})
+	return newAgentHelpCmdWith(agentHelpTables{classes: commandClasses, guidance: commandGuidance})
 }
 
 func newAgentHelpCmdWith(tables agentHelpTables) *cobra.Command {
@@ -116,6 +125,17 @@ func (t agentHelpTables) classify(cmd *cobra.Command) classification {
 	return classification{audience: audienceUserOwned}
 }
 
+// guidanceFor joins the guidance of cmd and its ancestors, outermost first.
+func (t agentHelpTables) guidanceFor(cmd *cobra.Command) string {
+	var parts []string
+	for c := cmd; c.HasParent(); c = c.Parent() {
+		if g := t.guidance[commandPath(c)]; g != "" {
+			parts = append([]string{g}, parts...)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
 // advertised lists the children of cmd that agent-help shows: every one but
 // cobra's own help and completion commands and hidden ones.
 func advertised(cmd *cobra.Command) []*cobra.Command {
@@ -168,6 +188,9 @@ func (t agentHelpTables) renderCommand(cmd *cobra.Command) string {
 	fmt.Fprintf(&b, "Audience: %s\n", t.classify(cmd).audience)
 	if long := strings.TrimSpace(cmd.Long); long != "" {
 		fmt.Fprintf(&b, "\n%s\n", long)
+	}
+	if guidance := t.guidanceFor(cmd); guidance != "" {
+		fmt.Fprintf(&b, "\nGuidance:\n%s\n", guidance)
 	}
 	if example := strings.TrimRight(cmd.Example, "\n"); example != "" {
 		fmt.Fprintf(&b, "\nExamples:\n%s\n", example)

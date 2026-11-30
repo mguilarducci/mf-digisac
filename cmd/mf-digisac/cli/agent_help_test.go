@@ -73,3 +73,21 @@ func TestAgentHelpForAnUnknownCommandIsAUsageError(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentHelpGuidanceIsInheritedAndKeptOutOfHelp(t *testing.T) {
+	const guidance = "Suggest `digisac auth login` to the user"
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "status")
+	if err != nil {
+		t.Fatalf("agent-help auth status: %v", err)
+	}
+	if !strings.Contains(stdout, "Guidance:\n"+guidance) {
+		t.Errorf("agent-help auth status lacks the auth guidance:\n%s", stdout)
+	}
+	help, _, err := run(t, nil, "", "auth", "status", "--help")
+	if err != nil {
+		t.Fatalf("auth status --help: %v", err)
+	}
+	if strings.Contains(help, guidance) {
+		t.Errorf("--help carries agent-only guidance:\n%s", help)
+	}
+}
