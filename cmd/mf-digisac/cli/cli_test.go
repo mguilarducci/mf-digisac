@@ -45,17 +45,16 @@ const mePath = "/api/v1/me"
 const meBody = `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com",` +
 	`"accountId":"acc_should_not_print","isSuperAdmin":true,"permissions":["x_should_not_print"]}`
 
-// defaultRoutes are the endpoints the fake API serves unless a test overrides
-// them. Adding an endpoint is one entry here.
+// defaultRoutes are the endpoints the fake API serves. Adding an endpoint is
+// one entry here.
 var defaultRoutes = testutil.Routes{
 	mePath: {"": meBody},
 }
 
-// fakeDigisac serves defaultRoutes, with each path in overrides replacing the
-// default one.
-func fakeDigisac(t *testing.T, overrides ...testutil.Routes) *testutil.FakeServer {
+// fakeDigisac serves defaultRoutes.
+func fakeDigisac(t *testing.T) *testutil.FakeServer {
 	t.Helper()
-	return testutil.NewFakeDigisac(t, append([]testutil.Routes{defaultRoutes}, overrides...)...)
+	return testutil.NewFakeDigisac(t, defaultRoutes)
 }
 
 // envCredentials points DIGISAC_URL and DIGISAC_TOKEN at srv.
