@@ -15,14 +15,15 @@ import (
 
 // run builds a fresh root command, executes it with argv and stdin, and
 // returns what it wrote to stdout and stderr plus the returned error. It points
-// XDG_CONFIG_HOME at a temp dir and empties DIGISAC_URL, DIGISAC_TOKEN and
-// MF_PLUGIN_NAME, then applies env on top. Callers must not use t.Parallel.
+// XDG_CONFIG_HOME at a temp dir and empties DIGISAC_URL, DIGISAC_TOKEN,
+// DIGISAC_DEBUG and MF_PLUGIN_NAME, then applies env on top. Callers must not use t.Parallel.
 func run(t *testing.T, env map[string]string, stdin string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("DIGISAC_URL", "")
 	t.Setenv("DIGISAC_TOKEN", "")
 	t.Setenv("MF_PLUGIN_NAME", "")
+	t.Setenv("DIGISAC_DEBUG", "")
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
@@ -37,43 +38,17 @@ func run(t *testing.T, env map[string]string, stdin string, args ...string) (std
 	return out.String(), errOut.String(), err
 }
 
-// Paths of the fake API's endpoints.
-const (
-	mePath       = "/api/v1/me"
-	contactsPath = "/api/v1/contacts"
-	messagesPath = "/api/v1/messages"
-)
+const mePath = "/api/v1/me"
 
-// contactPages are the fake API's contacts responses, keyed by the page query
-// parameter. The listing spans two pages.
-var contactPages = map[string]string{
-	"1": `{"data":[` +
-		`{"id":"c1","name":"Ada Lovelace","serviceId":"s1","data":{"number":"5511999990001"}},` +
-		`{"id":"c2","name":"Alan Turing","serviceId":"s1","data":{"number":"5511999990002"}}` +
-		`],"total":3,"lastPage":2}`,
-	"2": `{"data":[` +
-		`{"id":"c3","name":"Grace Hopper","serviceId":"s2","data":{"number":"5511999990003"}}` +
-		`],"total":3,"lastPage":2}`,
-}
-
-// messagePages are the fake API's messages responses, keyed by the page query
-// parameter. The listing spans two pages, newest first.
-var messagePages = map[string]string{
-	"1": `{"data":[` +
-		`{"id":"m2","timestamp":"2026-11-20T10:05:00.000Z","isFromMe":true,"type":"chat","text":"Hi Ada, how can I help?"},` +
-		`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":false,"type":"chat","text":"Hello"}` +
-		`],"total":3,"lastPage":2}`,
-	"2": `{"data":[` +
-		`{"id":"m0","timestamp":"2026-11-19T18:30:00.000Z","isFromMe":false,"type":"image","text":""}` +
-		`],"total":3,"lastPage":2}`,
-}
+// meBody is the fake API's /me object. Beyond the three fields the CLI
+// prints, it carries fields that must never reach stdout.
+const meBody = `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com",` +
+	`"accountId":"acc_should_not_print","isSuperAdmin":true,"permissions":["x_should_not_print"]}`
 
 // defaultRoutes are the endpoints the fake API serves unless a test overrides
 // them. Adding an endpoint is one entry here.
 var defaultRoutes = testutil.Routes{
-	mePath:       {"": `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com"}`},
-	contactsPath: contactPages,
-	messagesPath: messagePages,
+	mePath: {"": meBody},
 }
 
 // fakeDigisac serves defaultRoutes, with each path in overrides replacing the
@@ -114,17 +89,83 @@ func TestAuthStatusJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("decode stdout %q: %v", stdout, err)
 	}
-	want := map[string]any{"id": "u1", "name": "Ada Lovelace", "email": "ada@example.com"}
+	want := map[string]any{
+		"url":   srv.URL,
+		"user":  map[string]any{"id": "u1", "name": "Ada Lovelace", "email": "ada@example.com"},
+		"token": "tok_************mnop",
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
+	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "-o", "json"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			srv := fakeDigisac(t)
+
+			stdout, stderr, err := run(t, envCredentials(srv), "", args...)
+			if err != nil {
+				t.Fatalf("%v: %v", args, err)
+			}
+			for _, leak := range []string{"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print", testutil.FakeToken} {
+				if strings.Contains(stdout+stderr, leak) {
+					t.Errorf("output contains %q:\nstdout=%s\nstderr=%s", leak, stdout, stderr)
+				}
+			}
+		})
+	}
+}
+
+func TestDebugAPITracesToStderrWithTheTokenMasked(t *testing.T) {
+	srv := fakeDigisac(t)
+	env := envCredentials(srv)
+	env["DIGISAC_DEBUG"] = "api"
+
+	stdout, stderr, err := run(t, env, "", "auth", "status", "-o", "json")
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	for _, want := range []string{"GET " + srv.URL + mePath, "Authorization: Bearer ***", meBody} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+		}
+	}
+	if strings.Contains(stderr, testutil.FakeToken) {
+		t.Errorf("stderr = %q, want the token masked", stderr)
+	}
+	if strings.Contains(stdout, "acc_should_not_print") {
+		t.Errorf("stdout = %q, want the trace only on stderr", stdout)
+	}
+}
+
+func TestWithoutDebugNothingExtraIsWritten(t *testing.T) {
+	srv := fakeDigisac(t)
+
+	_, stderr, err := run(t, envCredentials(srv), "", "auth", "status")
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+}
+
+func TestDebugTracesTheLoginCheck(t *testing.T) {
+	srv := fakeDigisac(t)
+
+	_, stderr, err := run(t, map[string]string{"DIGISAC_DEBUG": "api"}, testutil.FakeToken+"\n", "auth", "login", "--url", srv.URL+"/api/v1")
+	if err != nil {
+		t.Fatalf("auth login: %v", err)
+	}
+	if !strings.Contains(stderr, "Authorization: Bearer ***") || strings.Contains(stderr, testutil.FakeToken) {
+		t.Errorf("stderr = %q, want a trace with the token masked", stderr)
 	}
 }
 
 func TestNotAuthenticated(t *testing.T) {
 	cases := [][]string{
 		{"auth", "status"},
-		{"contacts", "list"},
-		{"messages", "list", "--contact", "c1"},
 	}
 	for _, args := range cases {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

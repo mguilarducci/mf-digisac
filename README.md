@@ -23,11 +23,11 @@ From a checkout: `mise run install`.
 
 ```sh
 mf digisac auth login
-mf digisac contacts list
-mf digisac messages list --contact <id>
+mf digisac auth status
 ```
 
 Credentials come from `mf digisac auth login` or the `DIGISAC_URL` / `DIGISAC_TOKEN` env vars.
+`DIGISAC_DEBUG=api` writes each API request (token masked) and response body to stderr.
 
 ## Release
 
