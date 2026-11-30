@@ -77,7 +77,7 @@ Only these edges between our packages are allowed. The table is the target: toda
 |---|---|
 | `cmd/mf-digisac` | `cli` |
 | `cmd/mf-digisac/cli` | `app`, `auth`, `contact`, `activity`, `user`, `paging`, `digisac` (its error sentinels only) |
-| `internal/app` | `digisac`, `contact`, `activity`, `user` |
+| `internal/app` | `auth` (its `Credentials`), `digisac`, `contact`, `activity`, `user` |
 | `internal/contact`, `internal/activity` | `digisac`, `paging`, `enum` |
 | `internal/user` | `digisac` |
 | `internal/auth` | `config` |

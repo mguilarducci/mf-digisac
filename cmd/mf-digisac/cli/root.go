@@ -44,10 +44,7 @@ func NewRootCmd() *cobra.Command {
 		cmd.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: name}
 	}
 	cmd.PersistentFlags().StringP("output", "o", "table", "Output format: table or json")
-	cmd.AddCommand(newVersionCmd(), newAuthCmd(), newContactsCmd(), newMessagesCmd())
-	// --help prints each example as written: make it run the name the user
-	// runs.
-	runExamplesAs(cmd, cmd.DisplayName())
+	cmd.AddCommand(newVersionCmd(), newAuthCmd())
 	return cmd
 }
 
@@ -60,6 +57,15 @@ func newVersionCmd() *cobra.Command {
 			fmt.Fprintln(cmd.OutOrStdout(), "mf-digisac "+Version)
 		},
 	}
+}
+
+// debugWriter is where the API trace goes: the command's stderr when
+// DIGISAC_DEBUG=api, else nil (no trace).
+func debugWriter(cmd *cobra.Command) io.Writer {
+	if os.Getenv("DIGISAC_DEBUG") == "api" {
+		return cmd.ErrOrStderr()
+	}
+	return nil
 }
 
 func isJSONOutput(cmd *cobra.Command) bool {

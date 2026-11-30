@@ -66,15 +66,237 @@ linters:
     - whitespace
     - wrapcheck
   settings:
-    # ADR 0005's import table. #100 tightens it to the full table.
+    # ADR 0005's import table: each rule denies every package of ours the
+    # table does not allow (a package may always import itself). The
+    # "testutil-only-in-tests" rule covers internal/testutil.
     depguard:
       rules:
-        internal-never-imports-cmd:
+        imports-main:
           files:
-            - "**/internal/**"
+            - "**/cmd/mf-digisac/*.go"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "main may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "main may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "main may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/digisac
+              desc: "main may not import digisac (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "main may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "main may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "main may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "main may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "main may not import enum (ADR 0005)"
+        imports-cli:
+          files:
+            - "**/cmd/mf-digisac/cli/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "cli may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "cli may not import enum (ADR 0005)"
+        imports-app:
+          files:
+            - "**/internal/app/**"
           deny:
             - pkg: github.com/mguilarducci/mf-digisac/cmd
               desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "app may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "app may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "app may not import enum (ADR 0005)"
+        imports-contact:
+          files:
+            - "**/internal/contact/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "contact may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "contact may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "contact may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "contact may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "contact may not import user (ADR 0005)"
+        imports-activity:
+          files:
+            - "**/internal/activity/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "activity may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "activity may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "activity may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "activity may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "activity may not import user (ADR 0005)"
+        imports-user:
+          files:
+            - "**/internal/user/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "user may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "user may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "user may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "user may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "user may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "user may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "user may not import enum (ADR 0005)"
+        imports-auth:
+          files:
+            - "**/internal/auth/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "auth may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/digisac
+              desc: "auth may not import digisac (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "auth may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "auth may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "auth may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "auth may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "auth may not import enum (ADR 0005)"
+        imports-digisac:
+          files:
+            - "**/internal/digisac/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "digisac may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "digisac may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "digisac may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "digisac may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "digisac may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "digisac may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "digisac may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "digisac may not import enum (ADR 0005)"
+        imports-paging:
+          files:
+            - "**/internal/paging/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "paging may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "paging may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "paging may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/digisac
+              desc: "paging may not import digisac (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "paging may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "paging may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "paging may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "paging may not import enum (ADR 0005)"
+        imports-enum:
+          files:
+            - "**/internal/enum/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "enum may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "enum may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "enum may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/digisac
+              desc: "enum may not import digisac (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "enum may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "enum may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "enum may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "enum may not import paging (ADR 0005)"
+        imports-config:
+          files:
+            - "**/internal/config/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "config may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "config may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/digisac
+              desc: "config may not import digisac (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "config may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "config may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "config may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "config may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "config may not import enum (ADR 0005)"
+        imports-testutil:
+          files:
+            - "**/internal/testutil/**"
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac/cmd
+              desc: "internal/ never imports cmd/ (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/app
+              desc: "testutil may not import app (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
+              desc: "testutil may not import auth (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/config
+              desc: "testutil may not import config (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/digisac
+              desc: "testutil may not import digisac (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/contact
+              desc: "testutil may not import contact (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/activity
+              desc: "testutil may not import activity (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/user
+              desc: "testutil may not import user (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/paging
+              desc: "testutil may not import paging (ADR 0005)"
+            - pkg: github.com/mguilarducci/mf-digisac/internal/enum
+              desc: "testutil may not import enum (ADR 0005)"
         testutil-only-in-tests:
           files:
             - $all
