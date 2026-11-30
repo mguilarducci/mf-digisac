@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -31,8 +32,6 @@ func writeSavedLogin(t *testing.T, dir, raw string) {
 	}
 }
 
-const notAuthenticated = "not authenticated: run `digisac auth login` or set DIGISAC_URL and DIGISAC_TOKEN"
-
 func TestCurrentNotAuthenticated(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -49,8 +48,8 @@ func TestCurrentNotAuthenticated(t *testing.T) {
 			t.Setenv("DIGISAC_TOKEN", c.envTok)
 
 			_, err := Current()
-			if err == nil || err.Error() != notAuthenticated {
-				t.Errorf("Current() error = %v, want %q", err, notAuthenticated)
+			if !errors.Is(err, ErrNotAuthenticated) {
+				t.Errorf("Current() error = %v, want ErrNotAuthenticated", err)
 			}
 		})
 	}
@@ -105,7 +104,7 @@ func TestCurrentInvalidJSON(t *testing.T) {
 	t.Setenv("DIGISAC_TOKEN", "env-tok")
 
 	_, err := Current()
-	if err == nil || err.Error() == notAuthenticated {
+	if err == nil || errors.Is(err, ErrNotAuthenticated) {
 		t.Errorf("Current() with invalid JSON: error = %v, want a parse error", err)
 	}
 }

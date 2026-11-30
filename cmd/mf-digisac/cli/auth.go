@@ -121,7 +121,7 @@ type authStatusUser struct {
 func runAuthStatus(ctx context.Context, stdout, debug io.Writer, jsonOut bool) error {
 	creds, err := auth.Current()
 	if err != nil {
-		return err //nolint:wrapcheck // auth.Current's error is already the user-facing message ("not authenticated: run ...")
+		return fmt.Errorf("read credentials: %w", err)
 	}
 	me, err := app.New(creds, debug).Users.Me(ctx)
 	if err != nil {

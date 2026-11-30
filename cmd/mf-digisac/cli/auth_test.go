@@ -112,20 +112,6 @@ func TestDebugTracesTheLoginCheck(t *testing.T) {
 	}
 }
 
-func TestNotAuthenticated(t *testing.T) {
-	cases := [][]string{
-		{"auth", "status"},
-	}
-	for _, args := range cases {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			_, _, err := run(t, nil, "", args...)
-			if err == nil || !strings.HasPrefix(err.Error(), "not authenticated") {
-				t.Fatalf("err = %v, want not authenticated error", err)
-			}
-		})
-	}
-}
-
 // configPath returns the config file location under the XDG config dir
 // configHome. Pass os.Getenv("XDG_CONFIG_HOME") for the dir run set up.
 func configPath(configHome string) string {

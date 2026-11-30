@@ -41,11 +41,13 @@ func TokenInEnv() bool {
 	return os.Getenv(envToken) != ""
 }
 
-var errNotAuthenticated = errors.New("not authenticated: run `digisac auth login` or set DIGISAC_URL and DIGISAC_TOKEN")
+// ErrNotAuthenticated is the credentials in effect missing the URL or the
+// token.
+var ErrNotAuthenticated = errors.New("not authenticated")
 
 // Current returns the credentials in effect: the saved login with any
 // non-empty DIGISAC_URL or DIGISAC_TOKEN applied on top, URL normalized.
-// It fails with "not authenticated" when either field ends up empty, and
+// It fails with ErrNotAuthenticated when either field ends up empty, and
 // wraps errors from reading or parsing the saved file.
 func Current() (Credentials, error) {
 	cfg, err := config.Read()
@@ -61,7 +63,7 @@ func Current() (Credentials, error) {
 	}
 	c.URL = normalizeURL(c.URL)
 	if c.URL == "" || c.Token == "" {
-		return Credentials{}, errNotAuthenticated
+		return Credentials{}, ErrNotAuthenticated
 	}
 	return c, nil
 }
