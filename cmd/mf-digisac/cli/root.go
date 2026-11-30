@@ -42,6 +42,15 @@ func newVersionCmd() *cobra.Command {
 	}
 }
 
+// debugWriter is where the API trace goes: the command's stderr when
+// DIGISAC_DEBUG=api, else nil (no trace).
+func debugWriter(cmd *cobra.Command) io.Writer {
+	if os.Getenv("DIGISAC_DEBUG") == "api" {
+		return cmd.ErrOrStderr()
+	}
+	return nil
+}
+
 func isJSONOutput(cmd *cobra.Command) bool {
 	out, err := cmd.Flags().GetString("output")
 	return err == nil && out == "json"
