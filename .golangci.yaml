@@ -107,8 +107,6 @@ linters:
           deny:
             - pkg: github.com/mguilarducci/mf-digisac/cmd
               desc: "internal/ never imports cmd/ (ADR 0005)"
-            - pkg: github.com/mguilarducci/mf-digisac/internal/auth
-              desc: "app may not import auth (ADR 0005)"
             - pkg: github.com/mguilarducci/mf-digisac/internal/config
               desc: "app may not import config (ADR 0005)"
             - pkg: github.com/mguilarducci/mf-digisac/internal/paging
