@@ -1,6 +1,6 @@
 # One output contract: JSON off a TTY, snake_case, concise by default
 
-> **Amended by [Decide the pagination contract](https://github.com/mguilarducci/mf-digisac/issues/62):** for now, only the agent's output is built. A TTY gets the same JSON as a pipe, so the table, the table-mode stderr line and the TTY error form below are deferred to [Design the human (TTY) output](https://github.com/mguilarducci/mf-digisac/issues/76). The list envelope's pagination field is in ADR 0003.
+> **Amended by [Decide the pagination contract](https://github.com/mguilarducci/mf-digisac/issues/62):** for now, only the agent's output is built. A TTY gets the same JSON as a pipe, so the table, the table-mode stderr line and the TTY error form below are deferred to [Design the human (TTY) output](https://github.com/mguilarducci/mf-digisac/issues/76). The list envelope's pagination and time-window fields are in ADR 0003.
 
 The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
 
@@ -9,7 +9,7 @@ The rules below apply to every command that prints data, including the utilities
 - **Values follow fixed rules.** Timestamps are RFC 3339 UTC with `Z`. Every documented key is always present: `null` when absent, `[]` when empty. Enums are strings, and an unknown value passes through without failing.
 - **Output is concise by default.** A command prints its resource's **concise view**, a small set of fields. `--detailed` prints the **detailed view**, which has every field. `--fields a,b` picks exact top-level fields, implies JSON, and can't be combined with `--detailed`. An unknown field is a usage error that lists the valid fields.
 - **A referenced entity's name sits next to its ID** (`contact_id` plus `contact_name`) when the same API call already returns it. Never make an extra call just to fetch a name.
-- **Shapes.** `get` prints the bare object. `list` prints an envelope `{"items": [...], ...}`, with the same `items` key for every resource. The only pagination field is `next_page_token` (ADR 0003). There is no NDJSON.
+- **Shapes.** `get` prints the bare object. `list` prints an envelope `{"items": [...], ...}`, with the same `items` key for every resource. Its other fields are `next_page_token`, `since` and `until` (ADR 0003). There is no NDJSON.
 - **stderr.** In JSON mode, a successful run writes nothing to stderr. Warnings that matter, such as partial or truncated results, go in the JSON body. In table mode, a count line goes to stderr. There is no colour for now. Colour added later appears only on a TTY and respects `NO_COLOR` and `TERM=dumb`.
 - **Errors go to stderr, and a failed run writes nothing to stdout.** In JSON mode the error is one line, `{"error":{"code":"not_found","message":"…","hint":"…"}}`. `code` is snake_case and comes from a closed, documented list. Scripts and agents branch on `code`, never on `message`. On a TTY the error is `error: <message>`, followed by `hint: …` when there is a hint.
 - **Exit codes are a closed list.** `0` is success, including an empty list. `1` is a runtime failure: an API or network error, or not found. `2` is invalid usage. `4` is not authenticated. Any finer detail lives in `error.code`.
