@@ -22,7 +22,7 @@ type Credentials struct {
 // The environment variables that override the saved login, field by field.
 const (
 	envURL   = "DIGISAC_URL"
-	envToken = "DIGISAC_TOKEN"
+	envToken = "DIGISAC_TOKEN" //nolint:gosec // G101: the name of an env var, not a credential
 )
 
 // MaskedToken returns the token with all but its first and last four
