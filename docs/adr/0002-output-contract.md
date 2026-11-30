@@ -2,6 +2,11 @@
 
 > **Amended by [Decide the pagination contract](https://github.com/mguilarducci/mf-digisac/issues/62):** for now, only the agent's output is built. A TTY gets the same JSON as a pipe, so the table, the table-mode stderr line and the TTY error form below are deferred to [Design the human (TTY) output](https://github.com/mguilarducci/mf-digisac/issues/76). The list envelope's pagination and time-window fields are in ADR 0003.
 
+> **Amended by [Design the message commands](https://github.com/mguilarducci/mf-digisac/issues/64):**
+> - **References are objects, never `_id` fields.** A reference to another resource is an object named after the relation, holding the `id` and the resource's human label when the same call returns it: `contact {id, name}`, `user {id, name}`, `department {id, name}`, `ticket {id, protocol}`, a message `{id}`. A label that isn't free is `null`; a missing relation is the whole object as `null`. This replaces the `contact_id` plus `contact_name` rule below. Still no extra call just for a label.
+> - **Enums are closed.** Every value is listed. A value the CLI doesn't know fails the command with exit `1` and `error.code` `unexpected_response`, naming the field and the value. This replaces "an unknown value passes through". We prefer a CLI that breaks loudly on an API change over one that prints a value no agent was told about.
+> - **`kind` names which resource, `type` names the subtype within it.**
+
 The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
 
 - **When stdout is not a TTY, it gets JSON.** A TTY gets a table, and `--json` forces JSON on a TTY. The primary user is an AI agent, and it runs without a TTY, so it gets JSON without having to remember a flag.

@@ -34,15 +34,23 @@ _Avoid_: queue, fila, sector, setor, team
 One service case for a **Contact**, from opening to closing. It always sits in a **Department** and is sometimes held by a **User**. A **Contact** has at most one open **Ticket** at a time.
 _Avoid_: chamado, atendimento, conversation
 
+**Timeline**:
+Every **Activity** of one **Contact**, in time order. A **Ticket**'s **Activities** are a slice of its **Contact**'s **Timeline**. The Digisac API has no such record: it is the CLI's own view over the API's messages.
+_Avoid_: conversation, history, chat
+
+**Activity**:
+One item of a **Timeline**: a **Message**, a **Comment** or an **Event**. Digisac stores all three as messages.
+_Avoid_: entry, timeline item
+
 **Message**:
-Any entry on a **Contact**'s timeline: what was sent either way, a **Comment** or an **Event**.
+What an **Account** and a **Contact** send each other, in either direction: a text, a photo, a voice note, a reaction. It has an author: the **Contact**, a **User** or a bot.
 
 **Comment**:
-An internal note a **User** writes on a **Contact**'s timeline, which the **Contact** never sees.
+An internal note a **User** writes on a **Contact**'s **Timeline**, which the **Contact** never sees.
 _Avoid_: note, nota interna
 
 **Event**:
-An entry Digisac itself writes on a **Contact**'s timeline, such as a **Ticket** being opened, transferred or closed. It has no human author.
+An **Activity** that Digisac itself writes, such as a **Ticket** being opened, transferred or closed, or a ticket summary. A **User** may have caused it, but nobody wrote it, and the **Contact** never sees it.
 _Avoid_: system message
 
 **File**:
