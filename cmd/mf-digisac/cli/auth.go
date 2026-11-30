@@ -22,6 +22,7 @@ func newAuthCmd() *cobra.Command {
 		Use:   "auth",
 		Short: "Manage Digisac credentials",
 		Long:  `Commands for saving, checking, and removing the Digisac URL and API token.`,
+		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(newAuthLoginCmd(), newAuthStatusCmd(), newAuthLogoutCmd())
@@ -99,7 +100,7 @@ func newAuthStatusCmd() *cobra.Command {
 		Use:   "status",
 		Short: "Show which account the current credentials belong to",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), isJSONOutput(cmd))
+			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd))
 		},
 	}
 }
@@ -118,7 +119,7 @@ type authStatusUser struct {
 	Email string `json:"email"`
 }
 
-func runAuthStatus(ctx context.Context, stdout, debug io.Writer, jsonOut bool) error {
+func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)
@@ -127,11 +128,7 @@ func runAuthStatus(ctx context.Context, stdout, debug io.Writer, jsonOut bool) e
 	if err != nil {
 		return fmt.Errorf("check token: %w", err)
 	}
-	if jsonOut {
-		return printJSON(stdout, newAuthStatus(creds, me))
-	}
-	fmt.Fprintf(stdout, "URL:   %s\nUser:  %s <%s>\nToken: %s\n", creds.URL, me.Name, me.Email, creds.MaskedToken())
-	return nil
+	return printJSON(stdout, newAuthStatus(creds, me))
 }
 
 func newAuthStatus(creds auth.Credentials, me user.User) authStatus {

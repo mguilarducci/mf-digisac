@@ -12,27 +12,12 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-func TestAuthStatusTable(t *testing.T) {
+func TestAuthStatusJSON(t *testing.T) {
 	srv := fakeDigisac(t)
 
 	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status")
 	if err != nil {
 		t.Fatalf("auth status: %v", err)
-	}
-	want := "URL:   " + srv.URL + "\n" +
-		"User:  Ada Lovelace <ada@example.com>\n" +
-		"Token: tok_************mnop\n"
-	if stdout != want {
-		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
-	}
-}
-
-func TestAuthStatusJSON(t *testing.T) {
-	srv := fakeDigisac(t)
-
-	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status", "-o", "json")
-	if err != nil {
-		t.Fatalf("auth status -o json: %v", err)
 	}
 	var got map[string]any
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
@@ -49,7 +34,7 @@ func TestAuthStatusJSON(t *testing.T) {
 }
 
 func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
-	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "-o", "json"}} {
+	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "--json"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			srv := fakeDigisac(t)
 
@@ -71,7 +56,7 @@ func TestDebugAPITracesToStderrWithTheTokenMasked(t *testing.T) {
 	env := envCredentials(srv)
 	env["DIGISAC_DEBUG"] = "api"
 
-	stdout, stderr, err := run(t, env, "", "auth", "status", "-o", "json")
+	stdout, stderr, err := run(t, env, "", "auth", "status")
 	if err != nil {
 		t.Fatalf("auth status: %v", err)
 	}

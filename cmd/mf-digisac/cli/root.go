@@ -24,8 +24,10 @@ func NewRootCmd() *cobra.Command {
 	if os.Getenv("MF_PLUGIN_NAME") != "" {
 		cmd.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: "mf digisac"}
 	}
-	cmd.PersistentFlags().StringP("output", "o", "table", "Output format: table or json")
+	// Only JSON is built for now, so --json changes nothing (ADR 0002).
+	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
 	cmd.AddCommand(newVersionCmd(), newAuthCmd())
+	reportRunErrors(cmd)
 	return cmd
 }
 
@@ -52,9 +54,4 @@ func debugWriter(cmd *cobra.Command) io.Writer {
 		return cmd.ErrOrStderr()
 	}
 	return nil
-}
-
-func isJSONOutput(cmd *cobra.Command) bool {
-	out, err := cmd.Flags().GetString("output")
-	return err == nil && out == "json"
 }

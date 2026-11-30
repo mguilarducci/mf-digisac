@@ -61,3 +61,26 @@ func TestNotAuthenticatedExits4WithAHintToLogIn(t *testing.T) {
 		t.Error("message is empty")
 	}
 }
+
+func TestCobraUsageErrorsExit2(t *testing.T) {
+	cases := map[string][]string{
+		"unknown flag":             {"version", "--nope"},
+		"unknown command":          {"nope"},
+		"unexpected argument":      {"version", "extra"},
+		"unknown auth subcommand":  {"auth", "nope"},
+		"bad flag value":           {"version", "--json=maybe"},
+		"removed output flag":      {"version", "-o", "json"},
+		"removed long output flag": {"auth", "status", "--output", "json"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+			if got.Error.Message == "" {
+				t.Error("message is empty")
+			}
+		})
+	}
+}

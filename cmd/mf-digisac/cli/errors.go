@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/spf13/cobra"
+
 	"github.com/mguilarducci/mf-digisac/internal/auth"
 )
 
@@ -14,6 +16,8 @@ type Code string
 
 // The codes the CLI prints.
 const (
+	// CodeUsage is a command line the CLI does not accept.
+	CodeUsage Code = "usage_error"
 	// CodeNotAuthenticated is missing credentials, the only code that exits 4.
 	CodeNotAuthenticated Code = "not_authenticated"
 	// CodeError is a runtime failure no other code names.
@@ -33,6 +37,8 @@ func (e *Error) Error() string { return e.Message }
 // ExitCode is the process exit code for e.
 func (e *Error) ExitCode() int {
 	switch e.Code {
+	case CodeUsage:
+		return 2
 	case CodeNotAuthenticated:
 		return 4
 	case CodeError:
@@ -60,9 +66,21 @@ type errorJSON struct {
 	Hint    string `json:"hint"`
 }
 
-// AsError turns what the root command returned into the Error main reports.
-// It is the one place that maps the sentinels of internal/ to codes.
+// AsError turns what the root command returned into the Error main
+// reports. A command's own failures are already Errors (see
+// reportRunErrors); anything else came from cobra before a command ran (an
+// unknown command or flag, a bad flag value, a wrong number of arguments)
+// and is a usage error.
 func AsError(err error) *Error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e
+	}
+	return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
+}
+
+// runError is the one place that maps the sentinels of internal/ to codes,
+// for an error a command returned.
+func runError(err error) *Error {
 	if e, ok := errors.AsType[*Error](err); ok {
 		return e
 	}
@@ -74,4 +92,23 @@ func AsError(err error) *Error {
 	}
 }
 
-const loginHint = "Run `digisac auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
+// reportRunErrors makes every command in the tree return its failures as
+// Errors, so AsError can tell them from cobra's usage errors.
+func reportRunErrors(cmd *cobra.Command) {
+	if run := cmd.RunE; run != nil {
+		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			if err := run(cmd, args); err != nil {
+				return runError(err)
+			}
+			return nil
+		}
+	}
+	for _, sub := range cmd.Commands() {
+		reportRunErrors(sub)
+	}
+}
+
+const (
+	loginHint = "Run `digisac auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
+	usageHint = "Run `digisac --help` for usage."
+)
