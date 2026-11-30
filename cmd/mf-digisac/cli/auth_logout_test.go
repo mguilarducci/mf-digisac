@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
 // savedConfig writes a config file into a fresh XDG config dir and returns the
@@ -16,7 +18,7 @@ func savedConfig(t *testing.T) (env map[string]string, path string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	raw := `{"url":"https://acme.digisac.io","token":"` + fakeToken + `"}`
+	raw := `{"url":"https://acme.digisac.io","token":"` + testutil.FakeToken + `"}`
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +45,7 @@ func TestAuthLogoutRemovesSavedConfig(t *testing.T) {
 
 func TestAuthLogoutNotesTokenStillInEnv(t *testing.T) {
 	env, path := savedConfig(t)
-	env["DIGISAC_TOKEN"] = fakeToken
+	env["DIGISAC_TOKEN"] = testutil.FakeToken
 
 	_, stderr, err := run(t, env, "", "auth", "logout")
 	if err != nil {
