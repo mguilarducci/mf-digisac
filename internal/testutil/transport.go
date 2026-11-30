@@ -28,16 +28,14 @@ func (LocalOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return baseTransport.RoundTrip(req) //nolint:wrapcheck // a RoundTripper passes the standard transport's error through unchanged
 }
 
-// GuardDefaultTransport replaces http.DefaultTransport with LocalOnlyTransport
-// and returns a function that restores it. Call it from the TestMain of every
-// package that does HTTP:
+// GuardDefaultTransport replaces http.DefaultTransport with
+// LocalOnlyTransport. Call it from the TestMain of every package that does
+// HTTP:
 //
 //	func TestMain(m *testing.M) {
 //		testutil.GuardDefaultTransport()
 //		os.Exit(m.Run())
 //	}
-func GuardDefaultTransport() (restore func()) {
-	prev := http.DefaultTransport
+func GuardDefaultTransport() {
 	http.DefaultTransport = LocalOnlyTransport{}
-	return func() { http.DefaultTransport = prev }
 }
