@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 
@@ -36,10 +34,15 @@ func newVersionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print the plugin version",
 		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintln(cmd.OutOrStdout(), "mf-digisac "+Version)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return printJSON(cmd.OutOrStdout(), versionInfo{Version: Version})
 		},
 	}
+}
+
+// versionInfo is what version prints.
+type versionInfo struct {
+	Version string `json:"version"`
 }
 
 // debugWriter is where the API trace goes: the command's stderr when
@@ -54,13 +57,4 @@ func debugWriter(cmd *cobra.Command) io.Writer {
 func isJSONOutput(cmd *cobra.Command) bool {
 	out, err := cmd.Flags().GetString("output")
 	return err == nil && out == "json"
-}
-
-func printJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("write JSON: %w", err)
-	}
-	return nil
 }
