@@ -11,29 +11,41 @@ import (
 )
 
 // Code names a kind of failure. Scripts and agents branch on it, never on
-// the message. The list is closed: every code the CLI prints is a constant
-// here, with its exit code in ExitCode.
+// the message. The list is closed: every code the CLI prints is in codes,
+// with its exit code.
 type Code string
 
 // The codes the CLI prints.
 const (
-	// CodeUsage is a command line the CLI does not accept.
-	CodeUsage Code = "usage_error"
-	// CodeNotAuthenticated is missing credentials, the only code that exits 4.
-	CodeNotAuthenticated Code = "not_authenticated"
-	// CodeTokenRejected is a token the API rejected (401).
-	CodeTokenRejected Code = "token_rejected"
-	// CodeNotFound is a resource the API does not have.
-	CodeNotFound Code = "not_found"
-	// CodeAPIError is any other non-2xx answer from the API.
-	CodeAPIError Code = "api_error"
-	// CodeNetworkError is a request that got no answer.
-	CodeNetworkError Code = "network_error"
-	// CodeUnexpectedResponse is an answer whose shape the CLI cannot read.
+	CodeUsage              Code = "usage_error"
+	CodeNotAuthenticated   Code = "not_authenticated"
+	CodeTokenRejected      Code = "token_rejected"
+	CodeNotFound           Code = "not_found"
+	CodeAPIError           Code = "api_error"
+	CodeNetworkError       Code = "network_error"
 	CodeUnexpectedResponse Code = "unexpected_response"
-	// CodeError is a runtime failure no other code names.
-	CodeError Code = "error"
+	CodeError              Code = "error"
 )
+
+// codeInfo is one code of the closed list: its exit code and what it means.
+type codeInfo struct {
+	Code    Code
+	Exit    int
+	Meaning string
+}
+
+// codes is the closed list of codes, the one place an exit code is set.
+// agent-help prints it in this order.
+var codes = []codeInfo{
+	{CodeUsage, 2, "a command line the CLI does not accept"},
+	{CodeNotAuthenticated, 4, "no credentials: the user runs `digisac auth login`"},
+	{CodeTokenRejected, 1, "the API rejected the token (401)"},
+	{CodeNotFound, 1, "the API has no such resource"},
+	{CodeAPIError, 1, "any other non-2xx answer from the API"},
+	{CodeNetworkError, 1, "a request that got no answer"},
+	{CodeUnexpectedResponse, 1, "an answer whose shape the CLI cannot read"},
+	{CodeError, 1, "a runtime failure no other code names"},
+}
 
 // Error is how every failure is reported: one JSON line on stderr and an
 // exit code derived from Code.
@@ -47,14 +59,10 @@ func (e *Error) Error() string { return e.Message }
 
 // ExitCode is the process exit code for e.
 func (e *Error) ExitCode() int {
-	switch e.Code {
-	case CodeUsage:
-		return 2
-	case CodeNotAuthenticated:
-		return 4
-	case CodeTokenRejected, CodeNotFound, CodeAPIError, CodeNetworkError,
-		CodeUnexpectedResponse, CodeError:
-		return 1
+	for _, c := range codes {
+		if c.Code == e.Code {
+			return c.Exit
+		}
 	}
 	return 1
 }
