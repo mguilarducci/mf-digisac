@@ -74,3 +74,13 @@ _Avoid_: cursor, page number, offset
 **Time window**:
 The `--since`/`--until` range of a `list`, resolved to absolute dates on the first call and kept the same on every later page.
 _Avoid_: period, date range
+
+### Code
+
+**Wire**:
+The Digisac API's JSON as it arrives over the network, mirrored field by field by the structs in `internal/digisac`. The CLI never prints it: the domain packages turn it into their **model** with `fromWire`.
+_Avoid_: raw, DTO, API object
+
+**Model**:
+The CLI's own type for a resource (a **Contact**, an **Activity**, the current **User**), declared in its domain package. Its fields are the **Detailed view**; it is what the CLI prints.
+_Avoid_: view model, output type, schema struct
