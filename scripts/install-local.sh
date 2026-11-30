@@ -15,7 +15,7 @@ version=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || printf 
 
 mkdir -p bin
 CGO_ENABLED="${CGO_ENABLED:-0}" go build -trimpath \
-	-ldflags "-X github.com/mguilarducci/mf-digisac/internal/cli.Version=$version" \
+	-ldflags "-X github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli.Version=$version" \
 	-o bin/mf-digisac ./cmd/mf-digisac
 
 mf plugin install ./bin/mf-digisac --force
