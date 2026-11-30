@@ -7,13 +7,11 @@ Their full license texts are in third_party/licenses/.
 - entireio/entire-brain (https://github.com/entireio/entire-brain)
   Copyright (c) 2026 Entire Inc.
   MIT License: third_party/licenses/entireio-entire-brain.LICENSE
-  Used in: mise.toml, mise-tasks/lint/, .github/workflows/test.yml,
-  scripts/install-local.sh, scripts/get-digisac.sh
+  Used in: mise.toml, mise-tasks/lint/, scripts/install-local.sh,
+  scripts/get-digisac.sh
 
 - entireio/cli (https://github.com/entireio/cli)
   Copyright (c) 2026 Entire Inc.
   MIT License: third_party/licenses/entireio-cli.LICENSE
-  Used in: .goreleaser.yaml, .golangci.yaml, .github/workflows/release.yml,
-  .github/workflows/govulncheck.yml, the golangci-lint steps of
-  .github/workflows/test.yml, mise-tasks/release, mise-tasks/lint/go,
-  mise-tasks/lint/vuln
+  Used in: .goreleaser.yaml, .golangci.yaml, mise-tasks/release,
+  mise-tasks/lint/go, mise-tasks/lint/vuln
