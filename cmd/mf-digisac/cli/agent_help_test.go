@@ -25,3 +25,12 @@ func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryCommandIsClassified(t *testing.T) {
+	for _, path := range commandPaths(NewRootCmd(), nil) {
+		key := strings.Join(path, " ")
+		if _, ok := commandClasses[key]; !ok {
+			t.Errorf("%q is missing from commandClasses", key)
+		}
+	}
+}
