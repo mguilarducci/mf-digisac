@@ -21,12 +21,21 @@ From a checkout: `mise run install`.
 
 ## Use
 
-```sh
-mf digisac auth login
-mf digisac auth status
-```
+Every command prints JSON on stdout; a failure prints one JSON error line on
+stderr and exits non-zero (`2` usage, `4` no credentials, `1` otherwise).
+The examples run the standalone `mf-digisac`; through mf, run `mf digisac`
+instead.
 
-Credentials come from `mf digisac auth login` or the `DIGISAC_URL` / `DIGISAC_TOKEN` env vars.
+| Command | What it does | Example |
+|---|---|---|
+| `auth login` | Save the Digisac URL and API token, after checking the token | `mf-digisac auth login --url https://acme.digisac.io/api/v1` |
+| `auth status` | Show the URL, the current User and the masked token | `mf-digisac auth status` |
+| `auth logout` | Remove the saved credentials | `mf-digisac auth logout` |
+| `version` | Print the plugin version | `mf-digisac version` |
+
+`mf-digisac <command> --help` has the details.
+
+Credentials come from `mf-digisac auth login` or the `DIGISAC_URL` / `DIGISAC_TOKEN` env vars.
 `DIGISAC_DEBUG=api` writes each API request (token masked) and response body to stderr.
 
 ## Release

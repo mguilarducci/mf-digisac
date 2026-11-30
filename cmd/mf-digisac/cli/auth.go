@@ -22,6 +22,7 @@ func newAuthCmd() *cobra.Command {
 		Use:   "auth",
 		Short: "Manage Digisac credentials",
 		Long:  `Commands for saving, checking, and removing the Digisac URL and API token.`,
+		Args:  usageArgs(cobra.NoArgs),
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(newAuthLoginCmd(), newAuthStatusCmd(), newAuthLogoutCmd())
@@ -32,6 +33,7 @@ func newAuthLoginCmd() *cobra.Command {
 	var url string
 	cmd := &cobra.Command{
 		Use:   "login",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Save the Digisac URL and API token",
 		Long: `Save the Digisac URL and API token to the config file.
 The token is always prompted for and read without echo, so it never lands in
@@ -45,14 +47,22 @@ shell history. When stdin is not a terminal, the token is read from stdin.`,
   # Token from a secret manager, via stdin
   op read op://vault/digisac/token | mf-digisac auth login --url https://acme.digisac.io/api/v1`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuthLogin(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), debugWriter(cmd), url)
+			return runAuthLogin(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), debugWriter(cmd), url)
 		},
 	}
 	cmd.Flags().StringVar(&url, "url", "", "Digisac URL, with or without /api/v1")
 	return cmd
 }
 
-func runAuthLogin(ctx context.Context, stdin io.Reader, stderr, debug io.Writer, url string) error {
+// loginResult is what auth login prints.
+type loginResult struct {
+	URL        string `json:"url"`
+	ConfigPath string `json:"config_path"`
+}
+
+// runAuthLogin prompts on stderr, which carries only the interactive
+// prompts, and prints the result on stdout.
+func runAuthLogin(ctx context.Context, stdin io.Reader, stdout, stderr, debug io.Writer, url string) error {
 	in := bufio.NewReader(stdin)
 
 	if url == "" {
@@ -81,7 +91,7 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stderr, debug io.Writer,
 	}
 	creds, err := auth.ParseLogin(url, strings.TrimSpace(token))
 	if err != nil {
-		return fmt.Errorf("invalid login: %w", err)
+		return fmt.Errorf("read login: %w", err)
 	}
 	if _, err := app.New(creds, debug).Users.Me(ctx); err != nil {
 		return fmt.Errorf("token check failed: %w", err)
@@ -90,16 +100,16 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stderr, debug io.Writer,
 	if err != nil {
 		return fmt.Errorf("token verified but not saved: %w", err)
 	}
-	fmt.Fprintf(stderr, "Logged in to %s (saved to %s)\n", creds.URL, path)
-	return nil
+	return printJSON(stdout, loginResult{URL: creds.URL, ConfigPath: path})
 }
 
 func newAuthStatusCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Show which account the current credentials belong to",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), isJSONOutput(cmd))
+			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd))
 		},
 	}
 }
@@ -118,20 +128,16 @@ type authStatusUser struct {
 	Email string `json:"email"`
 }
 
-func runAuthStatus(ctx context.Context, stdout, debug io.Writer, jsonOut bool) error {
+func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	creds, err := auth.Current()
 	if err != nil {
-		return err //nolint:wrapcheck // auth.Current's error is already the user-facing message ("not authenticated: run ...")
+		return fmt.Errorf("read credentials: %w", err)
 	}
 	me, err := app.New(creds, debug).Users.Me(ctx)
 	if err != nil {
 		return fmt.Errorf("check token: %w", err)
 	}
-	if jsonOut {
-		return printJSON(stdout, newAuthStatus(creds, me))
-	}
-	fmt.Fprintf(stdout, "URL:   %s\nUser:  %s <%s>\nToken: %s\n", creds.URL, me.Name, me.Email, creds.MaskedToken())
-	return nil
+	return printJSON(stdout, newAuthStatus(creds, me))
 }
 
 func newAuthStatus(creds auth.Credentials, me user.User) authStatus {
@@ -145,20 +151,24 @@ func newAuthStatus(creds auth.Credentials, me user.User) authStatus {
 func newAuthLogoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Remove the saved credentials",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuthLogout(cmd.ErrOrStderr())
+			return runAuthLogout(cmd.OutOrStdout())
 		},
 	}
 }
 
-func runAuthLogout(stderr io.Writer) error {
+// logoutResult is what auth logout prints. TokenInEnv tells that
+// DIGISAC_TOKEN is still set, so a token stays in effect.
+type logoutResult struct {
+	LoggedOut  bool `json:"logged_out"`
+	TokenInEnv bool `json:"token_in_env"`
+}
+
+func runAuthLogout(stdout io.Writer) error {
 	if err := auth.RemoveLogin(); err != nil {
 		return fmt.Errorf("log out: %w", err)
 	}
-	fmt.Fprintln(stderr, "Logged out.")
-	if auth.TokenInEnv() {
-		fmt.Fprintln(stderr, "Note: DIGISAC_TOKEN is still set in your environment.")
-	}
-	return nil
+	return printJSON(stdout, logoutResult{LoggedOut: true, TokenInEnv: auth.TokenInEnv()})
 }

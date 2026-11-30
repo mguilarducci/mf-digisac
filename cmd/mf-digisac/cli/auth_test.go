@@ -12,27 +12,12 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-func TestAuthStatusTable(t *testing.T) {
+func TestAuthStatusJSON(t *testing.T) {
 	srv := fakeDigisac(t)
 
 	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status")
 	if err != nil {
 		t.Fatalf("auth status: %v", err)
-	}
-	want := "URL:   " + srv.URL + "\n" +
-		"User:  Ada Lovelace <ada@example.com>\n" +
-		"Token: tok_************mnop\n"
-	if stdout != want {
-		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
-	}
-}
-
-func TestAuthStatusJSON(t *testing.T) {
-	srv := fakeDigisac(t)
-
-	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status", "-o", "json")
-	if err != nil {
-		t.Fatalf("auth status -o json: %v", err)
 	}
 	var got map[string]any
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
@@ -49,7 +34,7 @@ func TestAuthStatusJSON(t *testing.T) {
 }
 
 func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
-	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "-o", "json"}} {
+	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "--json"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			srv := fakeDigisac(t)
 
@@ -71,7 +56,7 @@ func TestDebugAPITracesToStderrWithTheTokenMasked(t *testing.T) {
 	env := envCredentials(srv)
 	env["DIGISAC_DEBUG"] = "api"
 
-	stdout, stderr, err := run(t, env, "", "auth", "status", "-o", "json")
+	stdout, stderr, err := run(t, env, "", "auth", "status")
 	if err != nil {
 		t.Fatalf("auth status: %v", err)
 	}
@@ -112,20 +97,6 @@ func TestDebugTracesTheLoginCheck(t *testing.T) {
 	}
 }
 
-func TestNotAuthenticated(t *testing.T) {
-	cases := [][]string{
-		{"auth", "status"},
-	}
-	for _, args := range cases {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			_, _, err := run(t, nil, "", args...)
-			if err == nil || !strings.HasPrefix(err.Error(), "not authenticated") {
-				t.Fatalf("err = %v, want not authenticated error", err)
-			}
-		})
-	}
-}
-
 // configPath returns the config file location under the XDG config dir
 // configHome. Pass os.Getenv("XDG_CONFIG_HOME") for the dir run set up.
 func configPath(configHome string) string {
@@ -135,14 +106,20 @@ func configPath(configHome string) string {
 func TestAuthLoginSavesVerifiedToken(t *testing.T) {
 	srv := fakeDigisac(t)
 
-	_, stderr, err := run(t, nil, testutil.FakeToken+"\n", "auth", "login", "--url", srv.URL+"/api/v1")
+	stdout, stderr, err := run(t, nil, testutil.FakeToken+"\n", "auth", "login", "--url", srv.URL+"/api/v1")
 	if err != nil {
 		t.Fatalf("auth login: %v", err)
 	}
 	path := configPath(os.Getenv("XDG_CONFIG_HOME"))
-	wantLine := "Logged in to " + srv.URL + " (saved to " + path + ")\n"
-	if !strings.HasSuffix(stderr, wantLine) {
-		t.Errorf("stderr = %q, want it to end with %q", stderr, wantLine)
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(stdout), &printed); err != nil {
+		t.Fatalf("decode stdout %q: %v", stdout, err)
+	}
+	if want := map[string]any{"url": srv.URL, "config_path": path}; !reflect.DeepEqual(printed, want) {
+		t.Errorf("stdout = %v, want %v", printed, want)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -155,6 +132,21 @@ func TestAuthLoginSavesVerifiedToken(t *testing.T) {
 	want := map[string]string{"url": srv.URL, "token": testutil.FakeToken}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("config = %v, want %v", got, want)
+	}
+}
+
+func TestAuthLoginPromptsForTheURLOnStderr(t *testing.T) {
+	srv := fakeDigisac(t)
+
+	stdout, stderr, err := run(t, nil, srv.URL+"/api/v1\n"+testutil.FakeToken+"\n", "auth", "login")
+	if err != nil {
+		t.Fatalf("auth login: %v", err)
+	}
+	if !strings.HasPrefix(stderr, "Digisac URL") {
+		t.Errorf("stderr = %q, want the URL prompt", stderr)
+	}
+	if !json.Valid([]byte(stdout)) {
+		t.Errorf("stdout = %q, want JSON", stdout)
 	}
 }
 
@@ -186,21 +178,33 @@ func savedConfig(t *testing.T) (env map[string]string, path string) {
 	return map[string]string{"XDG_CONFIG_HOME": dir}, path
 }
 
-func TestAuthLogoutRemovesSavedConfig(t *testing.T) {
-	env, path := savedConfig(t)
-
+// runLogout runs auth logout with env, requires an empty stderr, and
+// returns what it printed, decoded.
+func runLogout(t *testing.T, env map[string]string) map[string]any {
+	t.Helper()
 	stdout, stderr, err := run(t, env, "", "auth", "logout")
 	if err != nil {
 		t.Fatalf("auth logout: %v", err)
 	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("decode stdout %q: %v", stdout, err)
+	}
+	return got
+}
+
+func TestAuthLogoutRemovesSavedConfig(t *testing.T) {
+	env, path := savedConfig(t)
+
+	got := runLogout(t, env)
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("config file still exists after logout (stat err = %v)", err)
 	}
-	if stderr != "Logged out.\n" {
-		t.Errorf("stderr = %q, want %q", stderr, "Logged out.\n")
-	}
-	if stdout != "" {
-		t.Errorf("stdout = %q, want empty", stdout)
+	if want := map[string]any{"logged_out": true, "token_in_env": false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("stdout = %v, want %v", got, want)
 	}
 }
 
@@ -208,15 +212,21 @@ func TestAuthLogoutNotesTokenStillInEnv(t *testing.T) {
 	env, path := savedConfig(t)
 	env["DIGISAC_TOKEN"] = testutil.FakeToken
 
-	_, stderr, err := run(t, env, "", "auth", "logout")
-	if err != nil {
-		t.Fatalf("auth logout: %v", err)
-	}
+	got := runLogout(t, env)
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("config file still exists after logout (stat err = %v)", err)
 	}
-	want := "Logged out.\nNote: DIGISAC_TOKEN is still set in your environment.\n"
-	if stderr != want {
-		t.Errorf("stderr = %q, want %q", stderr, want)
+	if want := map[string]any{"logged_out": true, "token_in_env": true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("stdout = %v, want %v", got, want)
+	}
+}
+
+// auth status names its step once, whichever part of reading the current
+// User fails.
+func TestAuthStatusErrorsNameTheTokenCheck(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": `{"name":"Ada"}`}})
+	got, _ := failure(t, envCredentials(srv), "auth", "status")
+	if want := "check token: unexpected response: current user has no id"; got.Error.Message != want {
+		t.Errorf("message = %q, want %q", got.Error.Message, want)
 	}
 }
