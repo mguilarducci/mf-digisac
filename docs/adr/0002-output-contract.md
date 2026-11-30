@@ -9,6 +9,8 @@
 
 > **Amended by [Decide the code architecture](https://github.com/mguilarducci/mf-digisac/issues/66):** `timeline list` has no `--fields` and no `--detailed`. Each item is the Activity's kind plus its Concise view under a key named after that kind: `{"kind": "message", "message": {…}}`, `{"kind": "comment", "comment": {…}}`, `{"kind": "event", "event": {…}}`. `--json` is a global flag that changes nothing while only JSON is built.
 
+> **Amended by [Decide how agents learn the CLI](https://github.com/mguilarducci/mf-digisac/issues/67):** help is not data. `digisac agent-help` and `--help` print text by default, on a TTY or off it, and `agent-help --json` prints the structured form. Every other command keeps JSON off a TTY. Agents read help to learn the surface once, and text is cheaper and easier for them to read than JSON there, as in entire's `agent-help`.
+
 The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
 
 - **When stdout is not a TTY, it gets JSON.** A TTY gets a table, and `--json` forces JSON on a TTY. The primary user is an AI agent, and it runs without a TTY, so it gets JSON without having to remember a flag.
