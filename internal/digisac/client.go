@@ -54,21 +54,6 @@ type PageParams struct {
 	PerPage int
 }
 
-// Contact is a contact as GET /contacts returns it.
-type Contact struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	ServiceID string `json:"serviceId"`
-	Data      struct {
-		Number string `json:"number"`
-	} `json:"data"`
-}
-
-// ListContacts returns one page of contacts (GET /api/v1/contacts).
-func (c *Client) ListContacts(ctx context.Context, p PageParams) ([]Contact, error) {
-	return getPage[Contact](ctx, c, "/api/v1/contacts", url.Values{}, p)
-}
-
 // Message is a message as GET /messages returns it.
 type Message struct {
 	ID        string `json:"id"`
@@ -136,10 +121,29 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 	return out, nil
 }
 
+// get fetches path and decodes the body into out.
 func (c *Client) get(ctx context.Context, path string, out any) error {
+	raw, err := c.fetch(ctx, path)
+	if err != nil {
+		return err
+	}
+	return decode(path, raw, out)
+}
+
+// decode reads raw, the body of path, into out.
+func decode(path string, raw []byte, out any) error {
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("%w: GET %s: %w", ErrUnexpectedResponse, path, err)
+	}
+	return nil
+}
+
+// fetch sends GET path with the token and returns the body of a 2xx
+// response.
+func (c *Client) fetch(ctx context.Context, path string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
-		return fmt.Errorf("GET %s: build request: %w", path, err)
+		return nil, fmt.Errorf("GET %s: build request: %w", path, err)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
@@ -147,24 +151,21 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// The *url.Error from Do already names the method and URL.
-		return fmt.Errorf("%w: %w", ErrNetwork, err)
+		return nil, fmt.Errorf("%w: %w", ErrNetwork, err)
 	}
 	defer resp.Body.Close()
 	raw, readErr := io.ReadAll(resp.Body)
 	c.tracef("< %s\n%s\n", resp.Status, c.redact(raw))
 	if err := checkStatus(resp, raw); err != nil {
 		if readErr != nil {
-			return fmt.Errorf("GET %s: %w (read response: %w)", path, err, readErr)
+			return nil, fmt.Errorf("GET %s: %w (read response: %w)", path, err, readErr)
 		}
-		return fmt.Errorf("GET %s: %w", path, err)
+		return nil, fmt.Errorf("GET %s: %w", path, err)
 	}
 	if readErr != nil {
-		return fmt.Errorf("%w: GET %s: read response: %w", ErrNetwork, path, readErr)
+		return nil, fmt.Errorf("%w: GET %s: read response: %w", ErrNetwork, path, readErr)
 	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("%w: GET %s: %w", ErrUnexpectedResponse, path, err)
-	}
-	return nil
+	return raw, nil
 }
 
 // redact returns body with every copy of the token replaced by ***, so a

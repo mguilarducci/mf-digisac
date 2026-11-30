@@ -26,8 +26,8 @@ func TestFromWireMapsANumericCode(t *testing.T) {
 
 func TestFromWirePrintsAnUnknownValueInline(t *testing.T) {
 	for raw, want := range map[string]color{
-		"chatgpt":  "unknown{chatgpt}",
-		"7":        "unknown{7}",
+		"chatgpt": "unknown{chatgpt}",
+		"7":       "unknown{7}",
 		"a\"b{c}": "unknown{a\"b{c}}",
 	} {
 		if got := enum.FromWire(raw, colors); got != want {
