@@ -294,3 +294,20 @@ func TestAnUnclassifiedVerbCountsAsUserOwnedInItsNounsAudience(t *testing.T) {
 		t.Errorf("stdout lacks %q:\n%s", want, got)
 	}
 }
+
+func TestEveryClassifiedOrGuidedPathIsACommand(t *testing.T) {
+	inTree := map[string]bool{}
+	for _, path := range commandPaths(NewRootCmd(), nil) {
+		inTree[strings.Join(path, " ")] = true
+	}
+	for key := range commandClasses {
+		if !inTree[key] {
+			t.Errorf("commandClasses has %q, which is not a command", key)
+		}
+	}
+	for key := range commandGuidance {
+		if !inTree[key] {
+			t.Errorf("commandGuidance has %q, which is not a command", key)
+		}
+	}
+}
