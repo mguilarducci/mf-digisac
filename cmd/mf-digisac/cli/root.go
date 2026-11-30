@@ -3,7 +3,6 @@ package cli
 import (
 	"io"
 	"os"
-	"regexp"
 
 	"github.com/spf13/cobra"
 )
@@ -42,8 +41,9 @@ func NewRootCmd() *cobra.Command {
 	if name := commandName(); name != executable {
 		cmd.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: name}
 	}
-	// Only JSON is built for now, so --json changes nothing (ADR 0002).
-	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
+	// --json switches agent-help to its structured form. Data commands print
+	// only JSON for now, so there it changes nothing (ADR 0002).
+	cmd.PersistentFlags().Bool("json", false, "Print JSON (agent-help: the structured form; elsewhere JSON is the only output for now)")
 	cmd.SetFlagErrorFunc(flagError)
 	cmd.AddCommand(newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	// Add cobra's completion command now rather than at Execute, so its
@@ -52,6 +52,9 @@ func NewRootCmd() *cobra.Command {
 	if completion, _, err := cmd.Find([]string{"completion"}); err == nil && completion != cmd {
 		usageArgsTree(completion)
 	}
+	// --help prints each example as written: make it run the name the user
+	// runs.
+	runExamplesAs(cmd, cmd.DisplayName())
 	return cmd
 }
 
@@ -78,16 +81,6 @@ func debugWriter(cmd *cobra.Command) io.Writer {
 		return cmd.ErrOrStderr()
 	}
 	return nil
-}
-
-// commandRun is a run of the command as examples write it: the executable
-// at the start of a word, then a space.
-var commandRun = regexp.MustCompile("(^|[\\s`])" + regexp.QuoteMeta(executable) + " ")
-
-// runAs rewrites every run of the command in text as a run of root, the name
-// the user runs, so they copy the command they can run.
-func runAs(text, root string) string {
-	return commandRun.ReplaceAllString(text, "${1}"+root+" ")
 }
 
 // runExamplesAs rewrites the examples of cmd and its subcommands as runs of

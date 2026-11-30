@@ -2,9 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // audience answers the question an agent has about a command: may I run it
@@ -53,7 +55,7 @@ var commandClasses = map[string]classification{
 
 // commandGuidance is the hand-written, agent-only advice.
 var commandGuidance = map[string]string{
-	"auth": "Suggest `digisac auth login` to the user when credentials are missing or\n" +
+	"auth": "Suggest `mf-digisac auth login` to the user when credentials are missing or\n" +
 		"rejected; never run auth commands yourself, and never read the saved token.",
 }
 
@@ -71,17 +73,33 @@ func newAgentHelpCmdWith(tables agentHelpTables) *cobra.Command {
 	return &cobra.Command{
 		Use:   "agent-help [<noun> [verb]]",
 		Short: "Print how to use this CLI, for AI agents",
-		Args:  usageArgs(cobra.MaximumNArgs(2)),
+		Long: `Print how to use this CLI, generated from its command tree: what each
+command is for, whether an agent may run it unprompted, and the error codes.
+Text by default, on a terminal or not; --json prints the structured form.`,
+		Example: `  # The map of the commands and the error codes
+  mf-digisac agent-help
+
+  # One command's flags and examples
+  mf-digisac agent-help auth login
+
+  # The same, structured
+  mf-digisac agent-help auth login --json`,
+		Args: usageArgs(cobra.MaximumNArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, err := resolve(cmd.Root(), args)
 			if err != nil {
 				return err
 			}
-			out := tables.renderTop(target)
+			// One model per page; the text and --json both render it, so the
+			// two forms cannot drift apart.
+			var page interface{ text() string } = tables.top(target)
 			if target.HasParent() {
-				out = tables.renderCommand(target)
+				page = tables.command(target)
 			}
-			if _, err := fmt.Fprint(cmd.OutOrStdout(), out); err != nil {
+			if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
+				return printJSON(cmd.OutOrStdout(), page)
+			}
+			if _, err := fmt.Fprint(cmd.OutOrStdout(), page.text()); err != nil {
 				return fmt.Errorf("write agent-help: %w", err)
 			}
 			return nil
@@ -136,17 +154,19 @@ func (t agentHelpTables) guidanceFor(cmd *cobra.Command) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// audienceNote is cmd's audience in one clause. A noun whose classified
-// verbs disagree names only the ones that write: "read-only except:
-// download", so it stays on one line however many verbs it has.
+// audienceNote is cmd's audience in one clause. A noun with both read-only
+// verbs and verbs that are not names only the latter: "read-only except:
+// download", so it stays on one line however many verbs it has. An
+// unclassified verb counts as user-owned, so it is never shown as safe.
+//
+// A noun with no read-only verb shows its own audience, even when its verbs
+// are a mix of task-driven and user-owned: the question the note answers is
+// "may I run it unprompted?", and the answer is no for all of them either
+// way. The drill-down into each verb gives its own audience.
 func (t agentHelpTables) audienceNote(cmd *cobra.Command) string {
 	var readOnly, writes []string
 	for _, sub := range advertised(cmd) {
-		c, ok := t.classes[commandPath(sub)]
-		if !ok {
-			continue
-		}
-		if c.audience == audienceReadOnly {
+		if t.classify(sub).audience == audienceReadOnly {
 			readOnly = append(readOnly, sub.Name())
 		} else {
 			writes = append(writes, sub.Name())
@@ -171,6 +191,127 @@ func advertised(cmd *cobra.Command) []*cobra.Command {
 	return out
 }
 
+// agentHelpTop is the bare agent-help page.
+type agentHelpTop struct {
+	Overview string             `json:"overview"`
+	Commands []agentHelpEntry   `json:"commands"`
+	Errors   []agentHelpErrCode `json:"errors"`
+	// root is the root's display name, for the drill-in lines of the text.
+	root string
+}
+
+// agentHelpEntry is one command in a listing.
+type agentHelpEntry struct {
+	Name         string `json:"name"`
+	Short        string `json:"short"`
+	Audience     string `json:"audience"`
+	AudienceNote string `json:"audience_note"`
+	Listed       bool   `json:"listed"`
+}
+
+type agentHelpErrCode struct {
+	Code     Code   `json:"code"`
+	ExitCode int    `json:"exit_code"`
+	Meaning  string `json:"meaning"`
+}
+
+// agentHelpCommand is the agent-help page of one command.
+type agentHelpCommand struct {
+	Command        string           `json:"command"`
+	Path           string           `json:"path"`
+	Short          string           `json:"short"`
+	Long           string           `json:"long"`
+	Audience       string           `json:"audience"`
+	AudienceNote   string           `json:"audience_note"`
+	Guidance       string           `json:"guidance"`
+	Examples       string           `json:"examples"`
+	Flags          []agentHelpFlag  `json:"flags"`
+	InheritedFlags []agentHelpFlag  `json:"inherited_flags"`
+	Subcommands    []agentHelpEntry `json:"subcommands"`
+	// root is the root's display name, for the drill-in line of the text.
+	root string
+}
+
+type agentHelpFlag struct {
+	Name      string `json:"name"`
+	Shorthand string `json:"shorthand"`
+	Type      string `json:"type"`
+	Default   string `json:"default"`
+	Usage     string `json:"usage"`
+}
+
+func (t agentHelpTables) entries(cmd *cobra.Command) []agentHelpEntry {
+	out := []agentHelpEntry{}
+	for _, sub := range advertised(cmd) {
+		c := t.classify(sub)
+		out = append(out, agentHelpEntry{
+			Name:         sub.Name(),
+			Short:        sub.Short,
+			Audience:     string(c.audience),
+			AudienceNote: t.audienceNote(sub),
+			Listed:       c.listed,
+		})
+	}
+	return out
+}
+
+func (t agentHelpTables) top(root *cobra.Command) agentHelpTop {
+	top := agentHelpTop{
+		Overview: fmt.Sprintf(agentHelpOverview, root.DisplayName()),
+		Commands: t.entries(root),
+		Errors:   []agentHelpErrCode{},
+		root:     root.DisplayName(),
+	}
+	for _, c := range codes {
+		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: runAs(c.Meaning, root.DisplayName())})
+	}
+	return top
+}
+
+func (t agentHelpTables) command(cmd *cobra.Command) agentHelpCommand {
+	return agentHelpCommand{
+		Command:        cmd.CommandPath(),
+		Path:           commandPath(cmd),
+		Short:          cmd.Short,
+		Long:           strings.TrimSpace(cmd.Long),
+		Audience:       string(t.classify(cmd).audience),
+		AudienceNote:   t.audienceNote(cmd),
+		Guidance:       runAs(t.guidanceFor(cmd), cmd.Root().DisplayName()),
+		Examples:       runAs(strings.TrimRight(cmd.Example, "\n"), cmd.Root().DisplayName()),
+		Flags:          flagList(cmd.LocalFlags()),
+		InheritedFlags: flagList(cmd.InheritedFlags()),
+		Subcommands:    t.entries(cmd),
+		root:           cmd.Root().DisplayName(),
+	}
+}
+
+// commandRun is a run of the command as examples and guidance write it:
+// the executable at the start of a word, then a space.
+var commandRun = regexp.MustCompile("(^|[\\s`])" + regexp.QuoteMeta(executable) + " ")
+
+// runAs rewrites every run of the command in text as a run of root, the name
+// the overview resolves, so an agent copies the command it can run.
+func runAs(text, root string) string {
+	return commandRun.ReplaceAllString(text, "${1}"+root+" ")
+}
+
+func flagList(fs *pflag.FlagSet) []agentHelpFlag {
+	out := []agentHelpFlag{}
+	fs.VisitAll(func(f *pflag.Flag) {
+		if f.Hidden {
+			return
+		}
+		out = append(out, agentHelpFlag{
+			Name:      f.Name,
+			Shorthand: f.Shorthand,
+			Type:      f.Value.Type(),
+			Default:   f.DefValue,
+			Usage:     f.Usage,
+		})
+	})
+	return out
+}
+
 // footerSections are the footer's groups, in order.
 var footerSections = []struct {
 	audience audience
@@ -181,34 +322,32 @@ var footerSections = []struct {
 	{audienceUserOwned, "the user's, suggest and don't run:"},
 }
 
-func (t agentHelpTables) renderTop(root *cobra.Command) string {
-	name := root.DisplayName()
+func (p agentHelpTop) text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, agentHelpOverview, name)
+	b.WriteString(p.Overview)
 
-	var listed []*cobra.Command
+	var listed []agentHelpEntry
 	width := 0
-	rest := map[audience][]string{}
-	for _, sub := range advertised(root) {
-		c := t.classify(sub)
-		if !c.listed {
-			rest[c.audience] = append(rest[c.audience], sub.Name())
+	rest := map[string][]string{}
+	for _, e := range p.Commands {
+		if !e.Listed {
+			rest[e.Audience] = append(rest[e.Audience], e.Name)
 			continue
 		}
-		listed = append(listed, sub)
-		width = max(width, len(sub.Name()))
+		listed = append(listed, e)
+		width = max(width, len(e.Name))
 	}
 	if len(listed) > 0 {
 		b.WriteString("\nCommands:\n")
-		for _, sub := range listed {
-			fmt.Fprintf(&b, "  %-*s  %s\n", width, sub.Name(), sub.Short)
-			fmt.Fprintf(&b, "  %-*s  %s\n", width, "", t.audienceNote(sub))
+		for _, e := range listed {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, e.Name, e.Short)
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, "", e.AudienceNote)
 		}
 	}
 	if len(rest) > 0 {
-		fmt.Fprintf(&b, "\nAlso available (%s agent-help <command> for any of these):\n", name)
+		fmt.Fprintf(&b, "\nAlso available (%s agent-help <command> for any of these):\n", p.root)
 		for _, s := range footerSections {
-			if names := rest[s.audience]; len(names) > 0 {
+			if names := rest[string(s.audience)]; len(names) > 0 {
 				fmt.Fprintf(&b, "  %s\n    %s\n", s.label, strings.Join(names, " · "))
 			}
 		}
@@ -216,43 +355,70 @@ func (t agentHelpTables) renderTop(root *cobra.Command) string {
 	b.WriteString("\nErrors: one JSON line on stderr, {\"error\":{\"code\",\"message\",\"hint\"}}.\n")
 	b.WriteString("Branch on code, never on message:\n")
 	width = 0
-	for _, c := range codes {
-		width = max(width, len(c.Code))
+	for _, e := range p.Errors {
+		width = max(width, len(e.Code))
 	}
-	for _, c := range codes {
-		fmt.Fprintf(&b, "  %-*s  exit %d  %s\n", width, c.Code, c.Exit, c.Meaning)
+	for _, e := range p.Errors {
+		fmt.Fprintf(&b, "  %-*s  exit %d  %s\n", width, e.Code, e.ExitCode, e.Meaning)
 	}
-	fmt.Fprintf(&b, "\nDrill in for one command's flags and examples: %s agent-help <noun> [verb]\n", name)
+	fmt.Fprintf(&b, "\nDrill in for one command's flags and examples: %s agent-help <noun> [verb]\n", p.root)
 	b.WriteString("Add --json for the structured form.\n")
 	return b.String()
 }
 
-func (t agentHelpTables) renderCommand(cmd *cobra.Command) string {
+func (p agentHelpCommand) text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s: %s\n", cmd.CommandPath(), cmd.Short)
-	fmt.Fprintf(&b, "Audience: %s\n", t.audienceNote(cmd))
-	if long := strings.TrimSpace(cmd.Long); long != "" {
-		fmt.Fprintf(&b, "\n%s\n", long)
+	fmt.Fprintf(&b, "%s: %s\n", p.Command, p.Short)
+	fmt.Fprintf(&b, "Audience: %s\n", p.AudienceNote)
+	if p.Long != "" {
+		fmt.Fprintf(&b, "\n%s\n", p.Long)
 	}
-	if guidance := t.guidanceFor(cmd); guidance != "" {
-		fmt.Fprintf(&b, "\nGuidance:\n%s\n", guidance)
+	if p.Guidance != "" {
+		fmt.Fprintf(&b, "\nGuidance:\n%s\n", p.Guidance)
 	}
-	if example := strings.TrimRight(cmd.Example, "\n"); example != "" {
-		fmt.Fprintf(&b, "\nExamples:\n%s\n", example)
+	if p.Examples != "" {
+		fmt.Fprintf(&b, "\nExamples:\n%s\n", p.Examples)
 	}
-	if usages := strings.TrimRight(cmd.LocalFlags().FlagUsages(), "\n"); usages != "" {
-		fmt.Fprintf(&b, "\nFlags:\n%s\n", usages)
+	if len(p.Flags) > 0 {
+		fmt.Fprintf(&b, "\nFlags:\n%s", flagsText(p.Flags))
 	}
-	if usages := strings.TrimRight(cmd.InheritedFlags().FlagUsages(), "\n"); usages != "" {
-		fmt.Fprintf(&b, "\nInherited flags:\n%s\n", usages)
+	if len(p.InheritedFlags) > 0 {
+		fmt.Fprintf(&b, "\nInherited flags:\n%s", flagsText(p.InheritedFlags))
 	}
-	if subs := advertised(cmd); len(subs) > 0 {
-		names := make([]string, 0, len(subs))
-		for _, sub := range subs {
-			names = append(names, sub.Name())
+	if len(p.Subcommands) > 0 {
+		names := make([]string, 0, len(p.Subcommands))
+		for _, e := range p.Subcommands {
+			names = append(names, e.Name)
 		}
 		fmt.Fprintf(&b, "\nSubcommands: %s\n", strings.Join(names, " · "))
-		fmt.Fprintf(&b, "Next: %s agent-help %s <verb>\n", cmd.Root().DisplayName(), commandPath(cmd))
+		fmt.Fprintf(&b, "Next: %s agent-help %s <verb>\n", p.root, p.Path)
+	}
+	return b.String()
+}
+
+// flagsText prints flags one per line, as cobra's usage does:
+// "  -s, --name type   usage (default x)".
+func flagsText(flags []agentHelpFlag) string {
+	names := make([]string, len(flags))
+	width := 0
+	for i, f := range flags {
+		name := "    --" + f.Name
+		if f.Shorthand != "" {
+			name = "-" + f.Shorthand + ", --" + f.Name
+		}
+		if f.Type != "bool" {
+			name += " " + f.Type
+		}
+		names[i] = name
+		width = max(width, len(name))
+	}
+	var b strings.Builder
+	for i, f := range flags {
+		usage := f.Usage
+		if f.Default != "" && f.Default != "false" && f.Default != "[]" {
+			usage += fmt.Sprintf(" (default %q)", f.Default)
+		}
+		fmt.Fprintf(&b, "  %-*s   %s\n", width, names[i], usage)
 	}
 	return b.String()
 }

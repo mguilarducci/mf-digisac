@@ -39,7 +39,7 @@ type codeInfo struct {
 // agent-help prints it in this order.
 var codes = []codeInfo{
 	{CodeUsage, 2, "a command line the CLI does not accept"},
-	{CodeNotAuthenticated, 4, "no credentials: the user runs `digisac auth login`"},
+	{CodeNotAuthenticated, 4, "no credentials: the user runs `mf-digisac auth login`"},
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
 	{CodeAPIError, 1, "any other non-2xx answer from the API"},

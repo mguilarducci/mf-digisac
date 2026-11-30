@@ -28,6 +28,7 @@ instead.
 
 | Command | What it does | Example |
 |---|---|---|
+| `agent-help` | How to use this CLI, for AI agents: every command, its flags, output and error codes | `mf-digisac agent-help auth login` |
 | `auth login` | Save the Digisac URL and API token, after checking the token | `mf-digisac auth login --url https://acme.digisac.io/api/v1` |
 | `auth status` | Show the URL, the current User and the masked token | `mf-digisac auth status` |
 | `auth logout` | Remove the saved credentials | `mf-digisac auth logout` |
