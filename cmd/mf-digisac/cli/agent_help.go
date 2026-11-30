@@ -72,6 +72,17 @@ func newAgentHelpCmdWith(tables agentHelpTables) *cobra.Command {
 	return &cobra.Command{
 		Use:   "agent-help [<noun> [verb]]",
 		Short: "Print how to use this CLI, for AI agents",
+		Long: `Print how to use this CLI, generated from its command tree: what each
+command is for, whether an agent may run it unprompted, and the error codes.
+Text by default, on a terminal or not; --json prints the structured form.`,
+		Example: `  # The map of the commands and the error codes
+  digisac agent-help
+
+  # One command's flags and examples
+  digisac agent-help auth login
+
+  # The same, structured
+  digisac agent-help auth login --json`,
 		Args:  usageArgs(cobra.MaximumNArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, err := resolve(cmd.Root(), args)
