@@ -7,6 +7,8 @@
 > - **Enums are closed, with an `unknown` member.** Every known value is listed. A value the CLI doesn't know never fails the command: the field prints `"unknown"`, and the object's `unknown_values` (`[{field, value}]`, always present, `[]` when empty) keeps the raw value. The rest of the object, and the rest of the list, print as usual. This replaces "an unknown value passes through". It keeps the Go types strict without letting one rare stored value break a whole page. `unexpected_response` (exit `1`) is kept for a response whose shape breaks, such as a missing required field.
 > - **`kind` names which resource, `type` names the subtype within it.**
 
+> **Amended by [Decide the code architecture](https://github.com/mguilarducci/mf-digisac/issues/66):** `timeline list` has no `--fields` and no `--detailed`. Each item is the Activity's kind plus its Concise view under a key named after that kind: `{"kind": "message", "message": {…}}`, `{"kind": "comment", "comment": {…}}`, `{"kind": "event", "event": {…}}`. `--json` is a global flag that changes nothing while only JSON is built.
+
 The rules below apply to every command that prints data, including the utilities (`version`, `auth`):
 
 - **When stdout is not a TTY, it gets JSON.** A TTY gets a table, and `--json` forces JSON on a TTY. The primary user is an AI agent, and it runs without a TTY, so it gets JSON without having to remember a flag.

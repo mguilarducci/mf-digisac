@@ -1,5 +1,7 @@
 # A CLI-owned page token over the API's page numbers, inside a frozen time window
 
+> **Amended by [Decide the code architecture](https://github.com/mguilarducci/mf-digisac/issues/66):** the token holds the API's page number and page size (`{page, per_page, since, until, filters}`), and the next page is simply `page + 1`, one API call per CLI page. So `--limit` is now fixed by the token like every filter: a `--limit` that differs from the token's is a usage error (exit 2). This replaces "Only `--limit` may change" and "the page size can change between calls without breaking the position" below.
+
 The Digisac API pages only by offset (`page`, `perPage`) and has no cursor, yet every `list` command pages the AIP-158 way: `--limit` (page size) and an opaque `--page-token`, with `{"items": [...], "next_page_token": "…" | null, "since": "…", "until": "…"}` as the envelope. The CLI makes the token itself. It is an internal structure, serialized and base64url-encoded, that holds the position and the time window already resolved to absolute dates, and `null` is the only end-of-list signal. We chose this because the primary user is an AI agent: it repeats its last call plus one flag and never does offset arithmetic. Freezing the window keeps offset pages stable while new items arrive, and the page size can change between calls without breaking the position. Don't "simplify" it back to `--page`/`--per-page` because the API has them.
 
 The rules:
