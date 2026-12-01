@@ -97,6 +97,16 @@ type Service interface {
 	// Contact or Ticket in its Time window, oldest first. A record that
 	// lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
 	ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error)
+	// GetEvent returns the Event id. It returns digisac.ErrNotFound when the
+	// API has no such record, including a 200 with an empty body, or when
+	// the record is not an Event; digisac.ErrUnexpectedResponse when it
+	// lacks a usable id or timestamp; and the client's other sentinels as
+	// they are. Any other key that is absent or malformed prints as null.
+	GetEvent(ctx context.Context, id string) (Event, error)
+	// ListEvents returns the page q resolved to of the Events of its Contact
+	// or Ticket in its Time window, oldest first. A record that lacks a
+	// usable id or timestamp is digisac.ErrUnexpectedResponse.
+	ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error)
 	// GetMessage returns the Message id with its reactions. It returns
 	// digisac.ErrNotFound when the API has no such record, including a 200
 	// with an empty body, or when the record is a Comment or an Event;
@@ -144,9 +154,10 @@ func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 	return w, nil
 }
 
-// isComment tells a Comment record: isComment true, or type comment.
+// isComment tells a Comment record: isComment true, or type comment, and
+// not an Event, whose type wins over the mark, so no record is both.
 func isComment(w digisac.Message) bool {
-	return w.IsComment.Value() || w.Type.Value() == "comment"
+	return (w.IsComment.Value() || w.Type.Value() == "comment") && !isEvent(w)
 }
 
 func commentFromWire(w digisac.Message) (Comment, error) {

@@ -263,6 +263,7 @@ func TestCommentsListAsksTheAPIForOneScopesCommentsInTheWindow(t *testing.T) {
 				"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
 				"order[0][0]": "timestamp", "order[0][1]": "ASC",
 				"where[$or][0][isComment]": "true", "where[$or][1][type]": "comment",
+				"where[type][$notIn][0]": "ticket", "where[type][$notIn][1]": "summary", "where[type][$notIn][2]": "bot_action",
 				"where[timestamp][$gte]": "2026-11-01T00:00:00Z", "where[timestamp][$lt]": "2026-11-22T00:00:00Z",
 			}
 			q := queries[0]

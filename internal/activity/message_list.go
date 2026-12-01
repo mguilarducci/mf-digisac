@@ -69,20 +69,9 @@ func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
 }
 
 func (s *service) ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error) {
-	w, err := s.list(ctx, q, digisac.RecordMessages, recordAuthors[q.author])
+	page, err := listPage(ctx, s, q, digisac.RecordMessages, messageFromWire)
 	if err != nil {
 		return paging.Page[Message]{}, fmt.Errorf("list messages: %w", err)
-	}
-	page := paging.Page[Message]{Items: make([]Message, 0, len(w.Data)), Since: q.tok.Since, Until: q.tok.Until}
-	for _, r := range w.Data {
-		m, err := messageFromWire(r)
-		if err != nil {
-			return paging.Page[Message]{}, fmt.Errorf("list messages: %w", err)
-		}
-		page.Items = append(page.Items, m)
-	}
-	if last, hasLast := w.LastPage.Get(); q.tok.HasNext(len(w.Data), last, hasLast) {
-		page.Next = q.tok.Next().String()
 	}
 	return page, nil
 }

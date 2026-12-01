@@ -177,13 +177,11 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	return m, nil
 }
 
-// eventTypes are the API types of the records that are Events.
-var eventTypes = []string{"ticket", "summary", "bot_action"}
-
-// isMessage tells a Message record: neither a Comment nor an Event. A type
-// the CLI does not know is a Message.
+// isMessage tells a Message record: neither a Comment nor an Event (one of
+// digisac.EventTypes, the list messages list excludes in the API's where).
+// A type the CLI does not know is a Message.
 func isMessage(w digisac.Message) bool {
-	return !isComment(w) && !slices.Contains(eventTypes, w.Type.Value())
+	return !isComment(w) && !isEvent(w)
 }
 
 // messageFromWire turns the wire record into a Message. Only the id and

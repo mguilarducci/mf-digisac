@@ -33,6 +33,8 @@ type ListParams struct {
 // Only ListParams.Resolve makes one.
 type ListQuery struct {
 	params ListParams
+	// author is the --author of messages list, "" for every author and
+	// for the other lists.
 	author AuthorFilter
 	tok    paging.Token
 }
@@ -98,17 +100,35 @@ func (p ListParams) filters() map[string]string {
 }
 
 func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error) {
-	w, err := s.list(ctx, q, digisac.RecordComments, "")
+	page, err := listPage(ctx, s, q, digisac.RecordComments, commentFromWire)
 	if err != nil {
 		return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
 	}
-	page := paging.Page[Comment]{Items: make([]Comment, 0, len(w.Data)), Since: q.tok.Since, Until: q.tok.Until}
+	return page, nil
+}
+
+func (s *service) ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error) {
+	page, err := listPage(ctx, s, q, digisac.RecordEvents, eventFromWire)
+	if err != nil {
+		return paging.Page[Event]{}, fmt.Errorf("list events: %w", err)
+	}
+	return page, nil
+}
+
+// listPage fetches the page q resolved to, of the records of kind, and
+// converts each with fromWire, in the API's order.
+func listPage[T any](ctx context.Context, s *service, q ListQuery, kind digisac.RecordKind, fromWire func(digisac.Message) (T, error)) (paging.Page[T], error) {
+	w, err := s.list(ctx, q, kind)
+	if err != nil {
+		return paging.Page[T]{}, err
+	}
+	page := paging.Page[T]{Items: make([]T, 0, len(w.Data)), Since: q.tok.Since, Until: q.tok.Until}
 	for _, r := range w.Data {
-		c, err := commentFromWire(r)
+		v, err := fromWire(r)
 		if err != nil {
-			return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
+			return paging.Page[T]{}, err
 		}
-		page.Items = append(page.Items, c)
+		page.Items = append(page.Items, v)
 	}
 	if last, hasLast := w.LastPage.Get(); q.tok.HasNext(len(w.Data), last, hasLast) {
 		page.Next = q.tok.Next().String()
@@ -117,7 +137,7 @@ func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Co
 }
 
 // list fetches the page q resolved to, of the records of kind.
-func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind, author digisac.RecordAuthor) (digisac.Page[digisac.Message], error) {
+func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind) (digisac.Page[digisac.Message], error) {
 	tok := q.tok
 	if tok.Page < 1 {
 		return digisac.Page[digisac.Message]{}, errors.New("the query was not resolved with ListParams.Resolve")
@@ -129,7 +149,7 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 		Since:      *tok.Since,
 		Until:      *tok.Until,
 		Kind:       kind,
-		Author:     author,
+		Author:     recordAuthors[q.author],
 	})
 	if err != nil {
 		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)
