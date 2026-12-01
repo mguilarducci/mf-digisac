@@ -14,6 +14,16 @@ func query() paging.Query {
 	return paging.Query{PerPage: 15, Filters: map[string]string{"type": "group", "search": "maria"}}
 }
 
+// first is the token of the 1st page of q.
+func first(t *testing.T, q paging.Query) paging.Token {
+	t.Helper()
+	tok, err := paging.Resume("", q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
 func TestResumeWithoutATokenStartsAtThe1stPage(t *testing.T) {
 	tok, err := paging.Resume("", query())
 	if err != nil {
@@ -29,11 +39,7 @@ func TestTheNextPageTokenResumesAtTheNextPage(t *testing.T) {
 	until := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 	q := query()
 	q.Since, q.Until = &since, &until
-	first, err := paging.Resume("", q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tok, err := paging.Resume(first.Next().String(), q)
+	tok, err := paging.Resume(first(t, q).Next().String(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +50,7 @@ func TestTheNextPageTokenResumesAtTheNextPage(t *testing.T) {
 
 // The token is the base64url of {page, per_page, since, until, filters}.
 func TestATokenIsTheBase64urlOfItsJSON(t *testing.T) {
-	tok, _ := paging.Resume("", paging.Query{PerPage: 15})
+	tok := first(t, paging.Query{PerPage: 15})
 	raw, err := base64.RawURLEncoding.DecodeString(tok.Next().String())
 	if err != nil {
 		t.Fatal(err)
@@ -64,15 +70,16 @@ func TestResumeRejectsAMalformedToken(t *testing.T) {
 		"no per_page":    enc([]byte(`{"page":2,"since":null,"until":null,"filters":{}}`)),
 		"per_page > max": enc([]byte(`{"page":2,"per_page":51,"since":null,"until":null,"filters":{}}`)),
 	} {
-		if _, err := paging.Resume(token, paging.Query{PerPage: 15}); !errors.Is(err, paging.ErrInvalidToken) {
+		_, err := paging.Resume(token, paging.Query{PerPage: 15})
+		if !errors.Is(err, paging.ErrInvalidToken) {
 			t.Errorf("%s: error = %v, want ErrInvalidToken", name, err)
 		}
+		noFlag(t, err)
 	}
 }
 
 func TestResumeRejectsATokenOfAnotherQuery(t *testing.T) {
-	first, _ := paging.Resume("", query())
-	token := first.Next().String()
+	token := first(t, query()).Next().String()
 	for name, change := range map[string]func(*paging.Query){
 		"another limit":     func(q *paging.Query) { q.PerPage = 50 },
 		"another filter":    func(q *paging.Query) { q.Filters["type"] = "self" },
@@ -82,15 +89,36 @@ func TestResumeRejectsATokenOfAnotherQuery(t *testing.T) {
 	} {
 		q := query()
 		change(&q)
-		if _, err := paging.Resume(token, q); !errors.Is(err, paging.ErrTokenMismatch) {
+		_, err := paging.Resume(token, q)
+		if !errors.Is(err, paging.ErrTokenMismatch) {
 			t.Errorf("%s: error = %v, want ErrTokenMismatch", name, err)
 		}
+		noFlag(t, err)
 	}
 }
 
 func TestNoFiltersMatchesAnEmptyFilterSet(t *testing.T) {
-	first, _ := paging.Resume("", paging.Query{PerPage: 15})
-	if _, err := paging.Resume(first.Next().String(), paging.Query{PerPage: 15, Filters: map[string]string{}}); err != nil {
+	if _, err := paging.Resume(first(t, paging.Query{PerPage: 15}).Next().String(), paging.Query{PerPage: 15, Filters: map[string]string{}}); err != nil {
 		t.Errorf("error = %v, want nil", err)
+	}
+}
+
+func TestHasNextFollowsTheAPIsLastPageElseAFullPage(t *testing.T) {
+	tok := paging.Token{Page: 2, Query: paging.Query{PerPage: 15}}
+	for name, tc := range map[string]struct {
+		n, lastPage int
+		hasLast     bool
+		want        bool
+	}{
+		"before the last page":    {15, 3, true, true},
+		"on the last page":        {15, 2, true, false},
+		"no lastPage, full page":  {15, 0, false, true},
+		"no lastPage, short page": {14, 0, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := tok.HasNext(tc.n, tc.lastPage, tc.hasLast); got != tc.want {
+				t.Errorf("HasNext(%d, %d, %v) = %v, want %v", tc.n, tc.lastPage, tc.hasLast, got, tc.want)
+			}
+		})
 	}
 }

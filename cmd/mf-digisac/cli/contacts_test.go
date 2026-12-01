@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -267,5 +270,216 @@ func TestContactsHasAnExample(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "Examples:\n") || !strings.Contains(stdout, "contacts get ") {
 		t.Errorf("contacts --help has no contacts get example:\n%s", stdout)
+	}
+}
+
+const contactsPath = "/api/v1/contacts"
+
+// contactsPage1 is the 1st of two pages of the API's contact list.
+const contactsPage1 = `{"data":[` + contactBody + `],"total":2,"lastPage":2}`
+
+// contactsPage2 is the last page.
+const contactsPage2 = `{"data":[{"id":"c2","name":"Joao","serviceId":"s1","service":{"id":"s1","name":"Support"}}],"total":2,"lastPage":2}`
+
+func contactsServer(t *testing.T, pages map[string]string) *testutil.FakeServer {
+	t.Helper()
+	return testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{contactsPath: pages})
+}
+
+func listContacts(t *testing.T, srv *testutil.FakeServer, args ...string) string {
+	t.Helper()
+	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"contacts", "list"}, args...)...)
+	if err != nil {
+		t.Fatalf("contacts list %v: %v", args, err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	return stdout
+}
+
+// token is the page token of the JSON tok, as the spec defines it.
+func token(tok string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(tok))
+}
+
+func indent(s string) string {
+	return strings.ReplaceAll(s, "\n", "\n    ")
+}
+
+func TestContactsListPrintsTheEnvelopeWithConciseItems(t *testing.T) {
+	srv := contactsServer(t, map[string]string{"1": contactsPage1})
+	got := listContacts(t, srv)
+	next := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
+	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(contactConcise, "\n")) + "\n  ],\n" +
+		"  \"next_page_token\": \"" + next + "\",\n" +
+		"  \"since\": null,\n" +
+		"  \"until\": null\n}\n"
+	if got != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestContactsListPageTokenRoundTrip(t *testing.T) {
+	srv := contactsServer(t, map[string]string{"1": contactsPage1, "2": contactsPage2})
+	args := []string{"--type", "individual", "--service", "s1", "--search", "jo", "--limit", "1"}
+	var first struct {
+		Next string `json:"next_page_token"`
+	}
+	if err := json.Unmarshal([]byte(listContacts(t, srv, args...)), &first); err != nil {
+		t.Fatal(err)
+	}
+	var second struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+		Next *string `json:"next_page_token"`
+	}
+	if err := json.Unmarshal([]byte(listContacts(t, srv, append(args, "--page-token", first.Next)...)), &second); err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Items) != 1 || second.Items[0].ID != "c2" || second.Next != nil {
+		t.Errorf("page 2 = %+v, want c2 and a null next_page_token", second)
+	}
+	queries := srv.RequestedQueries(contactsPath)
+	if got := testutil.PageNumbers(queries); !reflect.DeepEqual(got, []string{"1", "2"}) {
+		t.Errorf("pages = %v, want [1 2], one API call per CLI page", got)
+	}
+	if queries[1].Get("perPage") != "1" || queries[1].Get("where[serviceId]") != "s1" {
+		t.Errorf("page 2 query = %v, want page 1's filters and limit", queries[1])
+	}
+}
+
+func TestContactsListFiltersInTheAPIQuery(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		key  string
+		want string
+	}{
+		"service": {[]string{"--service", "s9"}, "where[serviceId]", "s9"},
+		"search":  {[]string{"--search", "Ana"}, "where[$or][0][name][$iLike]", "%Ana%"},
+		"type":    {[]string{"--type", "self"}, "where[isMe]", "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := contactsServer(t, map[string]string{"1": contactsPage2})
+			listContacts(t, srv, tc.args...)
+			q := srv.RequestedQueries(contactsPath)[0]
+			if got := q.Get(tc.key); got != tc.want {
+				t.Errorf("%s = %q, want %q (query %v)", tc.key, got, tc.want, q)
+			}
+		})
+	}
+}
+
+func TestContactsListOfNoContactsIsAnEmptyPage(t *testing.T) {
+	srv := contactsServer(t, map[string]string{"1": `{"data":[],"total":0,"lastPage":1}`})
+	got := listContacts(t, srv)
+	want := "{\n  \"items\": [],\n  \"next_page_token\": null,\n  \"since\": null,\n  \"until\": null\n}\n"
+	if got != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestContactsListAppliesTheViewToEachItem(t *testing.T) {
+	srv := contactsServer(t, map[string]string{"2": contactsPage2})
+	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
+	got := listContacts(t, srv, "--fields", "name,id", "--page-token", tok)
+	want := "{\n  \"items\": [\n    {\n      \"id\": \"c2\",\n      \"name\": \"Joao\"\n    }\n  ],\n" +
+		"  \"next_page_token\": null,\n  \"since\": null,\n  \"until\": null\n}\n"
+	if got != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", got, want)
+	}
+	detailed := listContacts(t, srv, "--detailed", "--page-token", tok)
+	if !strings.Contains(detailed, `"created_at": null`) || !strings.Contains(detailed, `"group": null`) {
+		t.Errorf("--detailed lacks the Detailed fields:\n%s", detailed)
+	}
+	// The list never fetches tags or custom fields, so it never prints them:
+	// an empty list would claim the Contact has none.
+	if strings.Contains(detailed, `"tags"`) || strings.Contains(detailed, `"custom_fields"`) {
+		t.Errorf("list --detailed prints fields it never fetched:\n%s", detailed)
+	}
+}
+
+func TestContactsListUsageErrors(t *testing.T) {
+	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	for name, tc := range map[string]struct {
+		args []string
+		want []string
+	}{
+		"unknown type":      {[]string{"--type", "person"}, []string{`"person"`, "individual, group, broadcast, self"}},
+		"negative limit":    {[]string{"--limit", "-1"}, []string{"--limit"}},
+		"malformed token":   {[]string{"--page-token", "garbage!"}, []string{"--page-token"}},
+		"another filter":    {[]string{"--type", "self", "--page-token", tok}, []string{"--page-token"}},
+		"a dropped filter":  {[]string{"--page-token", tok}, []string{"--page-token"}},
+		"another limit":     {[]string{"--type", "group", "--limit", "20", "--page-token", tok}, []string{"--limit 15"}},
+		"fields + detailed": {[]string{"--fields", "id", "--detailed"}, nil},
+		"unknown field":     {[]string{"--fields", "nope"}, []string{`"nope"`, "id, name, internal_name", "group"}},
+		"a get-only field":  {[]string{"--fields", "id,tags"}, []string{`"tags"`, "group"}},
+		"another get-only":  {[]string{"--fields", "custom_fields"}, []string{`"custom_fields"`, "group"}},
+		"--page":            {[]string{"--page", "2"}, nil},
+		"--per-page":        {[]string{"--per-page", "2"}, nil},
+		"--all":             {[]string{"--all"}, nil},
+		"an argument":       {[]string{"c1"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := contactsServer(t, map[string]string{"1": contactsPage2, "2": contactsPage2})
+			got, exit := failure(t, envCredentials(srv), append([]string{"contacts", "list"}, tc.args...)...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2 (%s)", got.Error.Code, exit, got.Error.Message)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got.Error.Message, w) {
+					t.Errorf("message = %q, want it to contain %q", got.Error.Message, w)
+				}
+			}
+			if n := len(srv.RequestedQueries(contactsPath)); n != 0 {
+				t.Errorf("a usage error made %d API calls, want 0", n)
+			}
+		})
+	}
+}
+
+// A usage error never depends on the environment: without credentials it
+// is still exit 2, never not_authenticated.
+func TestContactsListUsageErrorsWithoutCredentials(t *testing.T) {
+	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	for name, args := range map[string][]string{
+		"unknown type":    {"--type", "person"},
+		"negative limit":  {"--limit", "-1"},
+		"malformed token": {"--page-token", "garbage!"},
+		"another filter":  {"--type", "self", "--page-token", tok},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, append([]string{"contacts", "list"}, args...)...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2 (%s)", got.Error.Code, exit, got.Error.Message)
+			}
+		})
+	}
+}
+
+func TestContactsListHasNoContactAlias(t *testing.T) {
+	got, exit := failure(t, nil, "contact", "list")
+	if got.Error.Code != "usage_error" || exit != 2 {
+		t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+	}
+}
+
+func TestAgentHelpForContactsListIsReadOnlyWithExamples(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "contacts", "list")
+	if err != nil {
+		t.Fatalf("agent-help contacts list: %v", err)
+	}
+	for _, want := range []string{"Audience: read-only", "Examples:\n", "mf-digisac contacts list --type individual", "--page-token string", "--limit int"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+	help, _, err := run(t, nil, "", "contacts", "list", "--help")
+	if err != nil {
+		t.Fatalf("contacts list --help: %v", err)
+	}
+	if n := strings.Count(help, "\n  # "); n < 1 || n > 3 {
+		t.Errorf("--help has %d examples, want 1 to 3:\n%s", n, help)
 	}
 }

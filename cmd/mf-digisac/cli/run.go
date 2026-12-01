@@ -9,6 +9,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/app"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
@@ -33,4 +34,9 @@ func runWithApp[T any](cmd *cobra.Command, call func(context.Context, app.App) (
 // objectOf prints a resource as one object holding fields.
 func objectOf[T any](fields []schema.Field[T]) func(io.Writer, T) error {
 	return func(w io.Writer, v T) error { return printObject(w, v, fields) }
+}
+
+// pageOf prints a page as the list envelope, each item holding fields.
+func pageOf[T any](fields []schema.Field[T]) func(io.Writer, paging.Page[T]) error {
+	return func(w io.Writer, page paging.Page[T]) error { return printPage(w, page, fields) }
 }

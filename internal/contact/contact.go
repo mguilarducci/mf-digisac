@@ -15,6 +15,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/enum"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
@@ -129,6 +130,48 @@ var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-
 // Source is what the service needs from the Digisac client.
 type Source interface {
 	GetContact(ctx context.Context, id string) (digisac.Contact, bool, error)
+	ListContacts(ctx context.Context, p digisac.ListContactsParams) (digisac.Page[digisac.Contact], error)
+}
+
+// ListParams is what contacts list asks for. A zero filter leaves it out.
+type ListParams struct {
+	// Limit is the requested page size, coerced by paging.Limit.
+	Limit int
+	// PageToken resumes a list at the page it names; "" starts it.
+	PageToken string
+	// Service keeps the Contacts of one Service.
+	Service string
+	// Search keeps the Contacts whose three names, phone, e-mail or handle
+	// hold it, ignoring case.
+	Search string
+	// Type keeps the Contacts of one Type; "" keeps every one.
+	Type Type
+}
+
+// ListQuery is a contacts list call checked and resolved to the page it
+// fetches. Only ListParams.Resolve makes one.
+type ListQuery struct {
+	params ListParams
+	tok    paging.Token
+}
+
+// Resolve checks p and resolves it to the page it asks for, without calling
+// the API, so a command can report a usage error before it reads the
+// credentials. The caller checks Type against ValidTypes, as the cli checks
+// --type: Resolve checks only what the caller can't know. A negative limit is
+// paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
+// another limit or other filters, paging.ErrInvalidToken or
+// paging.ErrTokenMismatch.
+func (p ListParams) Resolve() (ListQuery, error) {
+	limit, err := paging.Limit(p.Limit)
+	if err != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	}
+	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Filters: p.filters()})
+	if err != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	}
+	return ListQuery{params: p, tok: tok}, nil
 }
 
 // Service reads Contacts.
@@ -139,6 +182,10 @@ type Service interface {
 	// lacks a usable id, and the client's other sentinels as they are. Any
 	// other key that is absent or malformed prints as null.
 	Get(ctx context.Context, id string) (Contact, error)
+	// List returns the page q resolved to of every Contact of the Account
+	// that its filters keep, oldest first, with no Time window. A Contact
+	// that lacks a usable id is digisac.ErrUnexpectedResponse.
+	List(ctx context.Context, q ListQuery) (paging.Page[Contact], error)
 }
 
 type service struct {
@@ -164,9 +211,48 @@ func (s *service) Get(ctx context.Context, id string) (Contact, error) {
 	return s.fromWire(w)
 }
 
+func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], error) {
+	p, tok := q.params, q.tok
+	params := digisac.ListContactsParams{
+		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},
+		ServiceID:  p.Service,
+		Search:     p.Search,
+	}
+	if p.Type != "" {
+		params.Where = typeRecords[p.Type]
+	}
+	w, err := s.src.ListContacts(ctx, params)
+	if err != nil {
+		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
+	}
+	last, hasLast := w.LastPage.Get()
+	page, err := paging.PageOf(tok, w.Data, last, hasLast, s.fromWire)
+	if err != nil {
+		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
+	}
+	return page, nil
+}
+
+// filters is p's filters in canonical form, as the page token holds them:
+// one key per filter set, with its value as given.
+func (p ListParams) filters() map[string]string {
+	f := map[string]string{}
+	if p.Service != "" {
+		f["service"] = p.Service
+	}
+	if p.Search != "" {
+		f["search"] = p.Search
+	}
+	if p.Type != "" {
+		f["type"] = string(p.Type)
+	}
+	return f
+}
+
 // typeRecords is the Contacts of each Type, declared once as the API's
-// where: a Contact's type is the one Type whose Where keeps it
-// (contactType). self wins over group, and group over broadcast. An absent
+// where: --type sends it, and a Contact's type is the one Type whose Where
+// keeps it (contactType), so the type get prints is the filter that keeps
+// the Contact. self wins over group, and group over broadcast. An absent
 // flag is false (the API leaves a false flag out); a null one matches no
 // Type.
 var typeRecords = map[Type][]digisac.Cond{

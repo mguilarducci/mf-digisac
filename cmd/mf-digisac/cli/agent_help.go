@@ -45,14 +45,15 @@ type agentHelpTables struct {
 // commandClasses is the one classification table. A test fails when a command
 // of the tree is missing from it.
 var commandClasses = map[string]classification{
-	"contacts":     {audienceReadOnly, true},
-	"contacts get": {audienceReadOnly, true},
-	"version":      {audienceReadOnly, false},
-	"agent-help":   {audienceReadOnly, false},
-	"auth":         {audienceUserOwned, false},
-	"auth login":   {audienceUserOwned, false},
-	"auth status":  {audienceUserOwned, false},
-	"auth logout":  {audienceUserOwned, false},
+	"contacts":      {audienceReadOnly, true},
+	"contacts list": {audienceReadOnly, true},
+	"contacts get":  {audienceReadOnly, true},
+	"version":       {audienceReadOnly, false},
+	"agent-help":    {audienceReadOnly, false},
+	"auth":          {audienceUserOwned, false},
+	"auth login":    {audienceUserOwned, false},
+	"auth status":   {audienceUserOwned, false},
+	"auth logout":   {audienceUserOwned, false},
 }
 
 // commandGuidance is the hand-written, agent-only advice.

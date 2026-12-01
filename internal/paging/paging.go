@@ -1,5 +1,5 @@
 // Package paging holds the pagination contract every list shares (ADR 0003):
-// the page size of --limit, the Page token and the Page a list returns. It
+// the page size, the Page token and the Page a list returns. It
 // imports no package of ours: each domain package fills a token's filters in
 // its own canonical form.
 package paging
@@ -10,27 +10,50 @@ import (
 	"time"
 )
 
-// The page sizes of --limit.
+// The page sizes a list may ask for.
 const (
-	// DefaultLimit is the page size when --limit is absent or 0, the Digisac
+	// DefaultLimit is the page size when none is asked for (0), the Digisac
 	// server's documented default.
 	DefaultLimit = 15
-	// MaxLimit is the largest page size; a larger --limit is coerced to it.
+	// MaxLimit is the largest page size; a larger one is coerced to it.
 	MaxLimit = 50
 )
 
 // The usage errors of paging.
 var (
-	// ErrInvalidLimit is a negative --limit.
-	ErrInvalidLimit = errors.New("invalid --limit")
+	// ErrInvalidLimit is a negative page size.
+	ErrInvalidLimit = errors.New("invalid limit")
 )
 
-// Limit is the page size --limit n asks for: 0 is DefaultLimit, more than
-// MaxLimit is MaxLimit, and a negative n is ErrInvalidLimit.
+// Input is a list input a usage error can be about, in domain words.
+type Input string
+
+// The inputs of a list.
+const (
+	InputLimit     Input = "limit"
+	InputPageToken Input = "page token"
+)
+
+// InputError is a list input that can't be used: which Input, the usage
+// sentinel it is (Err), and why, in words that name no CLI flag (Reason),
+// so the CLI can word it with the flag the user typed.
+type InputError struct {
+	Input  Input
+	Err    error
+	Reason string
+}
+
+func (e *InputError) Error() string { return e.Err.Error() + ": " + e.Reason }
+func (e *InputError) Unwrap() error { return e.Err }
+
+// Limit is the page size a request for n gives: 0 is DefaultLimit, more than
+// MaxLimit is MaxLimit, and a negative n is ErrInvalidLimit, as an
+// *InputError.
 func Limit(n int) (int, error) {
 	switch {
 	case n < 0:
-		return 0, fmt.Errorf("%w: %d is negative; use 1 to %d, or 0 for %d", ErrInvalidLimit, n, MaxLimit, DefaultLimit)
+		return 0, &InputError{Input: InputLimit, Err: ErrInvalidLimit,
+			Reason: fmt.Sprintf("%d is negative; use 1 to %d, or 0 for %d", n, MaxLimit, DefaultLimit)}
 	case n == 0:
 		return DefaultLimit, nil
 	case n > MaxLimit:
@@ -48,4 +71,23 @@ type Page[T any] struct {
 	Next  string
 	Since *time.Time
 	Until *time.Time
+}
+
+// PageOf is the page tok fetched: data, each item converted by convert, in
+// order, with tok's Time window and, when a page follows (HasNext, by the
+// API's lastPage when hasLast), the token of the next one. An item convert
+// fails on fails the page.
+func PageOf[W, T any](tok Token, data []W, lastPage int, hasLast bool, convert func(W) (T, error)) (Page[T], error) {
+	page := Page[T]{Items: make([]T, 0, len(data)), Since: tok.Since, Until: tok.Until}
+	for _, w := range data {
+		v, err := convert(w)
+		if err != nil {
+			return Page[T]{}, err
+		}
+		page.Items = append(page.Items, v)
+	}
+	if tok.HasNext(len(data), lastPage, hasLast) {
+		page.Next = tok.Next().String()
+	}
+	return page, nil
 }

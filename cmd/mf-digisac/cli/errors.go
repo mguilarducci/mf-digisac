@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -10,6 +11,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/auth"
 	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 // Code names a kind of failure. Scripts and agents branch on it, never on
@@ -88,13 +90,98 @@ type errorJSON struct {
 	Hint    *string `json:"hint"`
 }
 
+// usageSentinel is one usage sentinel of internal/ (exit 2) and how the
+// cli words an error that wraps it: word returns the cli's words for the
+// typed domain error inside err, and that error. A nil word keeps err's own
+// words.
+type usageSentinel struct {
+	sentinel error
+	word     func(err error) (string, error)
+}
+
+// usageSentinels is every usage sentinel of internal/, the one place that
+// makes one a usage error and names its flag. The domain words its errors
+// without CLI flags and gives their parts in typed fields; the cli words
+// the typed error from those fields, with the flag the user typed, after
+// the context that wraps it.
+var usageSentinels = []usageSentinel{
+	{auth.ErrInvalidLogin, nil},
+	{contact.ErrInvalidID, nil},
+	{paging.ErrInvalidLimit, wordInput},
+	{paging.ErrInvalidToken, wordInput},
+	{paging.ErrTokenMismatch, wordMismatch},
+}
+
+// inputFlags is the flag the user typed for each input of a list.
+var inputFlags = map[paging.Input]string{
+	paging.InputLimit:     "--limit",
+	paging.InputPageToken: "--page-token",
+}
+
+// asUsage is the cli's message for err when it wraps a usage sentinel of
+// internal/, and whether it does: the context the calls added around the
+// typed domain error, then the cli's words for that error.
+func asUsage(err error) (string, bool) {
+	for _, u := range usageSentinels {
+		if !errors.Is(err, u.sentinel) {
+			continue
+		}
+		if u.word == nil {
+			return err.Error(), true
+		}
+		words, inner := u.word(err)
+		if inner == nil {
+			return err.Error(), true
+		}
+		return wrapContext(err, inner) + words, true
+	}
+	return "", false
+}
+
+// wrapContext is what the wrappers of err added before inner, its innermost
+// typed error: each wraps with "<context>: %w", so err's text is that
+// context followed by inner's own text, which the cli words anew.
+func wrapContext(err, inner error) string {
+	ctx, ok := strings.CutSuffix(err.Error(), inner.Error())
+	if !ok {
+		return ""
+	}
+	return ctx
+}
+
+// wordInput words a *paging.InputError of an invalid input: "invalid
+// --limit: <reason>".
+func wordInput(err error) (string, error) {
+	e, ok := errors.AsType[*paging.InputError](err)
+	if !ok {
+		return "", nil
+	}
+	return "invalid " + inputFlags[e.Input] + ": " + e.Reason, e
+}
+
+// wordMismatch words a page token of another query, by its page size
+// (*paging.LimitMismatchError) or its filters (*paging.InputError).
+func wordMismatch(err error) (string, error) {
+	const head, advice = "--page-token belongs to another query: ", "; repeat that call's flags"
+	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
+		return fmt.Sprintf("%sit was made with --limit %d, not %d%s", head, e.Token, e.Query, advice), e
+	}
+	if e, ok := errors.AsType[*paging.InputError](err); ok {
+		return head + e.Reason + advice, e
+	}
+	return "", nil
+}
+
 // AsError turns what the root command returned into the Error main
 // reports. It is the one place that maps errors to codes: a usageError (a
-// command line cobra rejected), then the sentinels of internal/, with
-// errors.Is.
+// command line cobra rejected), then the usage sentinels of internal/
+// (usageSentinels), then its other sentinels, with errors.Is.
 func AsError(err error) *Error {
 	if _, ok := errors.AsType[*usageError](err); ok {
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
+	}
+	if msg, ok := asUsage(err); ok {
+		return &Error{Code: CodeUsage, Message: msg, Hint: usageHint()}
 	}
 	// cobra rejects an unknown command while it resolves the command line,
 	// with a plain error; gh's main recognizes it the same way.
@@ -102,8 +189,6 @@ func AsError(err error) *Error {
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
 	}
 	switch {
-	case errors.Is(err, auth.ErrInvalidLogin), errors.Is(err, contact.ErrInvalidID):
-		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint()}
 	case errors.Is(err, digisac.ErrUnauthorized):

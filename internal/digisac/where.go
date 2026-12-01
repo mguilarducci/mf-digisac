@@ -1,13 +1,15 @@
 package digisac
 
 import (
+	"net/url"
 	"strconv"
 )
 
-// Where is a filter as a list route's where (Sequelize on Postgres) reads
-// it: every condition of All holds. The domain declares one Where per kind
-// of record and checks a record read alone with Keeps, the way the API's
-// where would. A column holds at most one condition in All.
+// Where is the filter of a list route, as the API's where (Sequelize on
+// Postgres) reads it: every condition of All holds. The domain declares one
+// Where per kind of record and both sends it with a list and checks a
+// record read alone with Keeps, so the two never disagree. A column holds
+// at most one condition in All.
 type Where struct {
 	All []Cond
 }
@@ -33,6 +35,13 @@ type Cond struct {
 // Eq is column = value.
 func Eq(column Column, value string) Cond {
 	return Cond{column: column, value: value}
+}
+
+// set adds w to the query q: where[col] for each condition.
+func (w Where) set(q url.Values) {
+	for _, c := range w.All {
+		q.Set("where["+c.column.name+"]", c.value)
+	}
 }
 
 // Row is a record whose columns a Where reads.

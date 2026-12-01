@@ -182,10 +182,14 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		"/api/v1/contacts": {"2": `{"data":[{"id":"c1","name":"Ada Lovelace","serviceId":"s1","data":{"number":"5511999990001"},"extra":true}],"total":11,"lastPage":2}`},
 	})
 
-	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.PageParams{Page: 2, PerPage: 10})
+	page, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 2, PerPage: 10}})
 	if err != nil {
 		t.Fatalf("ListContacts: %v", err)
 	}
+	if last, _ := page.LastPage.Get(); last != 2 {
+		t.Errorf("lastPage = %d, want 2", last)
+	}
+	got := page.Data
 	if len(got) != 1 || got[0].ID.Value() != "c1" || got[0].Name.Value() != "Ada Lovelace" || got[0].ServiceID.Value() != "s1" || got[0].Data.Value().Number.Value() != "5511999990001" {
 		t.Errorf("contacts = %+v, want c1 Ada Lovelace s1 5511999990001", got)
 	}
@@ -338,8 +342,8 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 		"/api/v1/contacts": {"1": `{"data":[{"id":"c1","name":"Ada","serviceId":"s1","data":{"number":"1"}}],"total":"3","lastPage":"many"}`},
 	})
 
-	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.PageParams{Page: 1, PerPage: 1})
-	if err != nil || len(got) != 1 || got[0].ID.Value() != "c1" {
+	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 1}})
+	if err != nil || len(got.Data) != 1 || got.Data[0].ID.Value() != "c1" {
 		t.Errorf("ListContacts = %+v, %v, want c1", got, err)
 	}
 }

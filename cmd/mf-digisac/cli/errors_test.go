@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -76,6 +79,7 @@ func TestNotAuthenticatedExits4WithAHintToLogIn(t *testing.T) {
 func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 	for _, args := range [][]string{
 		{"auth", "status"},
+		{"contacts", "list"},
 		{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
@@ -140,15 +144,16 @@ func TestAPIErrorStatusExits1(t *testing.T) {
 	}
 }
 
-// An error carries its context once: the message of a failed get names
-// the call a single time, then what failed.
-func TestAGetErrorNamesItsCallOnce(t *testing.T) {
+// An error carries its context once: the message of a failed list names
+// the list a single time, then what failed.
+func TestAListErrorNamesItsListOnce(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
 	}))
 	t.Cleanup(srv.Close)
 	env := map[string]string{"DIGISAC_URL": srv.URL, "DIGISAC_TOKEN": testutil.FakeToken}
 	for prefix, args := range map[string][]string{
+		"list contacts: ": {"contacts", "list"},
 		"get contact 7f8c2b1e-0000-4000-8000-000000000001: ": {"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 	} {
 		t.Run(prefix, func(t *testing.T) {
@@ -280,6 +285,131 @@ func TestTooManyArgumentsIsAUsageErrorOnEveryCommand(t *testing.T) {
 	}
 }
 
+// The domain words its usage errors without CLI flags; the cli names the
+// flag the user typed, and keeps the domain's detail.
+func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args   []string
+		want   []string
+		domain string
+	}{
+		"negative limit":  {[]string{"contacts", "list", "--limit", "-1"}, []string{"invalid --limit: -1 is negative"}, "invalid limit"},
+		"malformed token": {[]string{"contacts", "list", "--page-token", "garbage!"}, []string{"invalid --page-token: not a token this CLI made"}, "invalid page token"},
+		"another filter": {
+			[]string{"contacts", "list", "--type", "self", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)},
+			[]string{"--page-token belongs to another query", "repeat that call's flags"}, "does not match this query",
+		},
+		"another limit": {
+			[]string{"contacts", "list", "--limit", "20", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
+			[]string{"--page-token belongs to another query: it was made with --limit 15, not 20", "repeat that call's flags"}, "does not match this query",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, tc.args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got.Error.Message, w) {
+					t.Errorf("message = %q, want it to contain %q", got.Error.Message, w)
+				}
+			}
+			if strings.Contains(got.Error.Message, tc.domain) {
+				t.Errorf("message = %q, want no %q", got.Error.Message, tc.domain)
+			}
+		})
+	}
+}
+
+// A domain usage error prints the message the CLI always printed, byte for
+// byte: the context of the call, then the flag the user typed and the
+// domain's reason. These are the messages of the base this was built on.
+func TestUsageErrorsKeepTheirFullMessage(t *testing.T) {
+	otherFilters := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	otherLimit := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"negative limit": {[]string{"contacts", "list", "--limit", "-1"},
+			"list contacts: resolve contacts list: invalid --limit: -1 is negative; use 1 to 50, or 0 for 15"},
+		"malformed token": {[]string{"contacts", "list", "--page-token", "garbage!"},
+			"list contacts: resolve contacts list: invalid --page-token: not a token this CLI made"},
+		"other filters": {[]string{"contacts", "list", "--type", "self", "--page-token", otherFilters},
+			"list contacts: resolve contacts list: --page-token belongs to another query: it was made with other filters; repeat that call's flags"},
+		"other limit": {[]string{"contacts", "list", "--limit", "20", "--page-token", otherLimit},
+			"list contacts: resolve contacts list: --page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, tc.args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+			if got.Error.Message != tc.want {
+				t.Errorf("message =\n%s\nwant\n%s", got.Error.Message, tc.want)
+			}
+		})
+	}
+}
+
+// The cli words each usage error of internal/ from its typed fields, with
+// the flag the user typed, after the context that wraps it.
+func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"negative limit": {
+			&paging.InputError{Input: paging.InputLimit, Err: paging.ErrInvalidLimit, Reason: "-1 is negative"},
+			"invalid --limit: -1 is negative",
+		},
+		"malformed token": {
+			&paging.InputError{Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "not a token this CLI made"},
+			"invalid --page-token: not a token this CLI made",
+		},
+		"other filters": {
+			&paging.InputError{Input: paging.InputPageToken, Err: paging.ErrTokenMismatch, Reason: "it was made with other filters"},
+			"--page-token belongs to another query: it was made with other filters; repeat that call's flags",
+		},
+		"another limit": {
+			&paging.LimitMismatchError{Token: 15, Query: 20},
+			"--page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, wrap := range []string{"", "list contacts: resolve contacts list: "} {
+				err := tc.err
+				if wrap != "" {
+					err = fmt.Errorf("list contacts: %w", fmt.Errorf("resolve contacts list: %w", tc.err))
+				}
+				e := AsError(err)
+				if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint() {
+					t.Errorf("AsError = %+v, want usage_error, exit 2, the usage hint", e)
+				}
+				if e.Message != wrap+tc.want {
+					t.Errorf("message = %q, want %q", e.Message, wrap+tc.want)
+				}
+			}
+		})
+	}
+	login := fmt.Errorf("read login: %w", fmt.Errorf("%w: the URL is required", auth.ErrInvalidLogin))
+	if e := AsError(login); e.Code != CodeUsage || e.Message != "read login: invalid login: the URL is required" {
+		t.Errorf("invalid login = %+v, want usage_error with its own words", e)
+	}
+}
+
+// Every usage sentinel of internal/ is in the one table that makes it a
+// usage error.
+func TestEveryUsageSentinelIsAUsageError(t *testing.T) {
+	for _, sentinel := range []error{
+		auth.ErrInvalidLogin, paging.ErrInvalidLimit, paging.ErrInvalidToken, paging.ErrTokenMismatch,
+	} {
+		if e := AsError(fmt.Errorf("x: %w", sentinel)); e.Code != CodeUsage {
+			t.Errorf("%v: code = %q, want usage_error", sentinel, e.Code)
+		}
+	}
+}
+
 // Hints name the command as it runs: mf-digisac on its own, mf digisac as
 // an mf plugin (MF_PLUGIN_NAME).
 func TestHintsNameTheCommandAsItRuns(t *testing.T) {
@@ -292,7 +422,7 @@ func TestHintsNameTheCommandAsItRuns(t *testing.T) {
 			if want := "Run `" + root + " auth login`"; !strings.HasPrefix(got.Error.Hint, want) {
 				t.Errorf("login hint = %q, want it to start with %q", got.Error.Hint, want)
 			}
-			got, _ = failure(t, env, "contacts", "get")
+			got, _ = failure(t, env, "contacts", "list", "--limit", "-1")
 			if want := "Run `" + root + " --help` for usage."; got.Error.Hint != want {
 				t.Errorf("usage hint = %q, want %q", got.Error.Hint, want)
 			}
@@ -302,14 +432,14 @@ func TestHintsNameTheCommandAsItRuns(t *testing.T) {
 
 // Every example runs the shipped executable, mf-digisac, in --help too.
 func TestHelpExamplesRunMfDigisac(t *testing.T) {
-	stdout, _, err := run(t, nil, "", "contacts", "get", "--help")
+	stdout, _, err := run(t, nil, "", "contacts", "list", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout, "  mf-digisac contacts get 7f8c2b1e-") || strings.Contains(stdout, "  digisac ") {
-		t.Errorf("contacts get --help examples do not run mf-digisac:\n%s", stdout)
+	if !strings.Contains(stdout, "  mf-digisac contacts list --type individual") || strings.Contains(stdout, "  digisac ") {
+		t.Errorf("contacts list --help examples do not run mf-digisac:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "mf-digisac contacts get <id> [flags]") {
-		t.Errorf("contacts get --help usage does not name mf-digisac:\n%s", stdout)
+	if !strings.Contains(stdout, "mf-digisac contacts list [flags]") {
+		t.Errorf("contacts list --help usage does not name mf-digisac:\n%s", stdout)
 	}
 }

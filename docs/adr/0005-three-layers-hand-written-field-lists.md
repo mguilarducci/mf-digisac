@@ -8,7 +8,7 @@ The CLI is only the interface. It holds no business rule. The code has three lay
 | interface | `cmd/mf-digisac/cli` | cobra commands, flags, rendering, `--fields`, usage errors, `{Code, Message, Hint}` and exit codes, `agent-help` text, `Version` |
 | wiring | `internal/app` | builds the client and the domain services from credentials and a debug writer |
 | domain | `internal/contact`, `internal/activity`, `internal/user` | the **model** types, the `wire → model` conversion, closed enums, field lists, and every rule between the API call and the model |
-| domain | `internal/paging` | the **Page token**, the **Time window** parsing, `--limit` and `Page[T]` |
+| domain | `internal/paging` | the **Page token**, the **Time window** parsing, `--limit`, `Page[T]` and `PageOf`, the one loop that turns a fetched page into a `Page[T]` |
 | domain | `internal/enum` | the one `wire → enum` conversion that prints an unknown value as `unknown{<raw>}` |
 | domain | `internal/schema` | what every resource's schema is made of: the one field type, `schema.Field[T]`, and the references between resources, `Ref`, `TicketRef`, `MessageRef` and `RefTo` |
 | credentials | `internal/auth`, `internal/config` | `auth`: credential rules (env overrides, URL normalization, required fields, token masking); `config`: only the file |
@@ -26,7 +26,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 - Flag grammar is checked here with cobra, such as exactly one of `--contact` or `--ticket` (`MarkFlagsMutuallyExclusive` and `MarkFlagsOneRequired`), as gh's `release download` checks `--clobber` against `--skip-existing` in the command.
 - `messages download` writes the file here: it joins `--dir` with the name the domain returns, creates the file without overwriting it unless `--clobber` is set (`file_exists` otherwise, found here with `os.IsExist`), copies the content and prints `{path, name, mimetype}`, as gh's `pkg/cmd/release/download` writes through its `destinationWriter`.
 - The command reads `DIGISAC_DEBUG=api` and passes `os.Stderr` as the debug writer through `internal/app`, as gh's factory passes `Log: ios.ErrOut` to its HTTP client.
-- **Errors** are one type, `{Code, Message, Hint}`, in `cli/errors.go`, as `cmd/entire/cli/errors.go`. One function maps the sentinels of `internal/` to it with `errors.Is`, and the exit code derives from `Code`. No package under `internal/` knows this type. Only `main` prints the error and calls `os.Exit`, as `cmd/entire/main.go`.
+- **Errors** are one type, `{Code, Message, Hint}`, in `cli/errors.go`, as `cmd/entire/cli/errors.go`. One function maps the sentinels of `internal/` to it with `errors.Is`, and the exit code derives from `Code`. A sentinel under `internal/` names no CLI flag (`invalid limit`, `invalid time window`); the mapping words the typed error from its fields with the flag the user typed (`invalid --limit`, `invalid --since`), after the context that wraps it (see `internal/paging` below). No package under `internal/` knows this type. Only `main` prints the error and calls `os.Exit`, as `cmd/entire/main.go`.
 - Exit `4` is only for missing credentials (`auth.ErrNotAuthenticated`), as gh returns `exitAuth` only for its `root.AuthError`. A token the API rejects (`digisac.ErrUnauthorized`) exits `1` with a hint to run `digisac auth login`, as gh prints "Try authenticating with" for an HTTP 401 and exits `1`. `not_found`, `no_file`, `file_exists` and `unexpected_response` are fixed codes; the codes for usage, missing credentials, a rejected token, an API status and a network failure are named by the implementation and listed in `agent-help`.
 
 ## The wiring: `internal/app`
@@ -48,9 +48,10 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
   - the **Page token** `{page, per_page, since, until, filters}`, base64url (ADR 0003), with `Filters map[string]string` filled by each domain package in canonical form, so `paging` imports no package of ours;
   - the **Time window** parsing of `--since`/`--until`;
   - `Limit(n)`: `0` becomes 15, more than 50 becomes 50, negative is `ErrInvalidLimit`;
-  - `Page[T]{Items, Next, Since, Until}`, with `Since` and `Until` as `*time.Time`, `nil` for a `list` without a window (`contacts list`), printed as `null`.
+  - `Page[T]{Items, Next, Since, Until}`, with `Since` and `Until` as `*time.Time`, `nil` for a `list` without a window (`contacts list`), printed as `null`;
+  - `PageOf`, which converts the items of one fetched page in order and sets `Next` by `HasNext`, so every list pages by the same loop.
 
-  It exports `ErrInvalidToken`, `ErrTokenMismatch` (a filter or `--limit` that differs from the token's) and `ErrInvalidLimit`, all usage errors (exit 2).
+  It exports `ErrInvalidToken`, `ErrTokenMismatch` (a filter or `--limit` that differs from the token's), `ErrInvalidLimit` and `ErrInvalidWindow`, all usage errors (exit 2). Each comes typed, so the cli words it from fields and never rewrites its text: an `*InputError{Input, Err, Reason}` names which input was wrong (`InputLimit` or `InputPageToken`, in domain words), the sentinel, and why, in words that name no flag; a `*LimitMismatchError{Token, Query}` is a token of another page size; a `*BoundError{Bound, Value}` or `*OrderError{Since, Until}` is a Time window that can't be used. The cli's `usageSentinels` table maps each to the flag the user typed (`inputFlags`, `boundFlags`) and keeps the context that wraps it, so the message reads as before: `list contacts: resolve contacts list: invalid --limit: -1 is negative; …`.
 
 ## The field list
 
@@ -69,6 +70,7 @@ The Concise view, the Detailed view and `--fields` come from one hand-written li
   - `ErrUnexpectedResponse` for a body that doesn't decode.
 - **Decoding is lenient.** Unknown API keys are ignored. Only the fields an object can't exist without (such as `id` and the time-window column) are checked, in `fromWire`, and their absence is `digisac.ErrUnexpectedResponse` (`unexpected_response`).
 - **Includes are fixed per query** in the client (ADR 0001 amendment).
+- **A list's filter comes from the domain** as a `Where` (`Eq`, `In`, `NotIn`), which the client writes as `where[col]`, `where[col][$in][i]` or `where[$or][i]…`; the client knows no kind of record or author, and imports nothing of ours. A condition names its column by one of `digisac`'s `Column` variables (`ColumnIsComment`, `ColumnType`, `ColumnIsMe`…), never a string, so a misspelt column does not compile; each wire record says how a `Where` reads those columns (`Column`). `contacts list` takes only conditions that all hold (`[]Cond`), since its `--search` is the query's `$or`.
 - **The raw API object never reaches stdout.** With a debug writer, the client writes each request and response body to it, outside the output contract, with the header as `Authorization: Bearer ***` and any copy of the token in a response body as `***`. An API error message reaches stderr with its control characters escaped. This is not `auth`'s token masking for `auth status`, so `digisac` needs no import of `auth`.
 
 ## Imports
