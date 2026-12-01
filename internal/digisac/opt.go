@@ -42,6 +42,14 @@ func (o Opt[T]) Malformed() bool { return o.bad }
 // the API sent it, and whether the key held one.
 func (o Opt[T]) MalformedText() (string, bool) { return o.raw, o.bad }
 
+// IsFalse reports whether an Opt[bool] is set to false, as a SQL column =
+// false keeps no NULL: absent, null or malformed is not false. It is false
+// for any other T.
+func (o Opt[T]) IsFalse() bool {
+	b, isBool := any(o.v).(bool)
+	return o.set && isBool && !b
+}
+
 // Get returns the value and whether it is set.
 func (o Opt[T]) Get() (T, bool) { return o.v, o.set }
 

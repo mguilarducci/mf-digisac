@@ -343,27 +343,20 @@ func contactType(w digisac.Contact) *Type {
 	switch {
 	case w.IsMe.Value():
 		t = TypeSelf
-	case !isFalse(w.IsMe):
+	case !w.IsMe.IsFalse():
 		return nil
 	case w.IsGroup.Value():
 		t = TypeGroup
-	case !isFalse(w.IsGroup):
+	case !w.IsGroup.IsFalse():
 		return nil
 	case w.IsBroadcast.Value():
 		t = TypeBroadcast
-	case isFalse(w.IsBroadcast):
+	case w.IsBroadcast.IsFalse():
 		t = TypeIndividual
 	default:
 		return nil
 	}
 	return &t
-}
-
-// isFalse reports whether f is set to false: a SQL column = false keeps no
-// NULL.
-func isFalse(f digisac.Opt[bool]) bool {
-	v, ok := f.Get()
-	return ok && !v
 }
 
 func serviceRef(w digisac.Contact) *Ref {

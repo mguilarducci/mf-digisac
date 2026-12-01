@@ -127,3 +127,22 @@ func TestTimeDecodesLeniently(t *testing.T) {
 		})
 	}
 }
+
+// IsFalse is true only for a bool set to false: absent, null and malformed
+// are not false, as SQL's column = false keeps no NULL.
+func TestOptIsFalseOnlyWhenSetToFalse(t *testing.T) {
+	var v struct {
+		False, True, Null, Malformed, Absent digisac.Opt[bool]
+	}
+	if err := json.Unmarshal([]byte(`{"False":false,"True":true,"Null":null,"Malformed":"no"}`), &v); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		o    digisac.Opt[bool]
+		want bool
+	}{"false": {v.False, true}, "true": {v.True, false}, "null": {v.Null, false}, "malformed": {v.Malformed, false}, "absent": {v.Absent, false}} {
+		if got := tc.o.IsFalse(); got != tc.want {
+			t.Errorf("%s: IsFalse() = %v, want %v", name, got, tc.want)
+		}
+	}
+}

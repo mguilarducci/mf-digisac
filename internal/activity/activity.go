@@ -185,13 +185,6 @@ func hasType(w digisac.Message) bool {
 	return ok || w.Type.Malformed()
 }
 
-// isFalse reports whether f is set to false: a SQL column = false keeps no
-// NULL.
-func isFalse(f digisac.Opt[bool]) bool {
-	v, ok := f.Get()
-	return ok && !v
-}
-
 func (s *service) commentFromWire(w digisac.Message) (Comment, error) {
 	b, err := baseFromWire(w, Author{Kind: AuthorKindUser, ID: w.UserID.Ptr(), Name: userName(w)})
 	if err != nil {
