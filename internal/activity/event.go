@@ -79,12 +79,12 @@ func (s *service) GetEvent(ctx context.Context, id string) (Event, error) {
 	return eventFromWire(w)
 }
 
-// isEvent tells an Event record: a ticket, summary or bot_action record
-// that is not a Comment.
+// isEvent tells an Event record by its type alone (ticket, summary or
+// bot_action), as events list filters it in the API's where.
 func isEvent(w digisac.Message) bool {
 	switch w.Type.Value() {
 	case wireTypeTicket, wireTypeSummary, wireTypeBotAction:
-		return !isComment(w)
+		return true
 	}
 	return false
 }

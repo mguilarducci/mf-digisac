@@ -258,7 +258,6 @@ func TestGetEventOfAnotherKindOfRecordIsNotFound(t *testing.T) {
 		"a message":       `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`,
 		"a comment":       `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":true}`,
 		"a comment type":  `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"comment"}`,
-		"a marked ticket": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":true}`,
 		"no type":         `{"id":"e1","timestamp":"2026-11-20T13:00:00Z"}`,
 		"an unknown type": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"call_log"}`,
 		"an empty 200":    ``,
@@ -351,7 +350,7 @@ func TestListEventsAsksTheAPIForOneScopesEventsInTheWindow(t *testing.T) {
 		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
 		"include[3]": {"from"}, "include[4]": {"user"},
 		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},
-		"where[type][$in][0]": {"ticket"}, "where[type][$in][1]": {"summary"}, "where[type][$in][2]": {"bot_action"}, "where[isComment][$ne]": {"true"},
+		"where[type][$in][0]": {"ticket"}, "where[type][$in][1]": {"summary"}, "where[type][$in][2]": {"bot_action"},
 		"where[timestamp][$gte]": {"2026-11-01T00:00:00Z"}, "where[timestamp][$lt]": {"2026-11-02T12:00:00Z"},
 	}
 	for name, tc := range map[string]struct {
@@ -390,5 +389,18 @@ func TestListEventsOfTheLastPageHasNoNextToken(t *testing.T) {
 	}
 	if page.Next != "" || page.Items == nil {
 		t.Errorf("page = %s, want no next token and items []", dump(page))
+	}
+}
+
+// An Event is told by its type alone, as events list filters it, so a
+// ticket record marked isComment is still an Event.
+func TestGetEventOfACommentMarkedTicketRecordIsAnEvent(t *testing.T) {
+	got, err := getEvent(t,
+		`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":true,"data":{"ticketClose":true}}`)
+	if err != nil {
+		t.Fatalf("GetEvent: %v", err)
+	}
+	if got.Type != activity.EventTypeTicketClose {
+		t.Errorf("type = %q, want ticket_close", got.Type)
 	}
 }
