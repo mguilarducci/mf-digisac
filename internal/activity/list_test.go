@@ -18,6 +18,13 @@ import (
 
 const messagesPath = "/api/v1/messages"
 
+// The scope ids of the lists: every Digisac id is a UUID (ADR 0005).
+const (
+	contactID      = "7f8c2b1e-0000-4000-8000-000000000001"
+	otherContactID = "7f8c2b1e-0000-4000-8000-000000000002"
+	ticketID       = "7f8c2b1e-0000-4000-8000-000000000003"
+)
+
 // commentsPage is a page of the API's message records holding comments
 // with these ids.
 func commentsPage(lastPage string, ids ...string) string {
@@ -56,7 +63,7 @@ func ids(cs []activity.Comment) []string {
 }
 
 func TestListCommentsReturnsTheCommentModelsAndTheWindow(t *testing.T) {
-	page, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1", "k2")}, scoped(window, "c1", ""))
+	page, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1", "k2")}, scoped(window, contactID, ""))
 	if err != nil {
 		t.Fatalf("ListComments: %v", err)
 	}
@@ -92,8 +99,8 @@ func TestListCommentsAsksTheAPIForOneScopesCommentsInTheWindow(t *testing.T) {
 	for name, tc := range map[string]struct {
 		contact, ticket, key, value string
 	}{
-		"a contact": {"c1", "", "where[contactId]", "c1"},
-		"a ticket":  {"", "t1", "where[ticketId]", "t1"},
+		"a contact": {contactID, "", "where[contactId]", contactID},
+		"a ticket":  {"", ticketID, "where[ticketId]", ticketID},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, queries, err := listComments(t, map[string]string{"1": commentsPage("1")}, scoped(window, tc.contact, tc.ticket))
@@ -117,7 +124,7 @@ func TestListCommentsOfTheLastPageHasNoNextToken(t *testing.T) {
 		"no lastPage, a short one": `{"data":[]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, _, err := listComments(t, map[string]string{"1": page}, scoped(window, "c1", ""))
+			got, _, err := listComments(t, map[string]string{"1": page}, scoped(window, contactID, ""))
 			if err != nil {
 				t.Fatalf("ListComments: %v", err)
 			}
@@ -130,7 +137,7 @@ func TestListCommentsOfTheLastPageHasNoNextToken(t *testing.T) {
 
 func TestListCommentsResolvesTheDefaultWindowOnceAndFreezesItInTheToken(t *testing.T) {
 	before := time.Now().UTC()
-	page, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, activity.ListParams{Contact: "c1"})
+	page, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, activity.ListParams{Contact: contactID})
 	after := time.Now().UTC()
 	if err != nil {
 		t.Fatalf("ListComments: %v", err)
@@ -144,7 +151,7 @@ func TestListCommentsResolvesTheDefaultWindowOnceAndFreezesItInTheToken(t *testi
 
 	// The same call with the token pages the same window, however late.
 	_, queries, err := listComments(t, map[string]string{"2": commentsPage("2", "k2")},
-		activity.ListParams{Contact: "c1", PageToken: page.Next})
+		activity.ListParams{Contact: contactID, PageToken: page.Next})
 	if err != nil {
 		t.Fatalf("page 2: %v", err)
 	}
@@ -161,7 +168,7 @@ func TestListCommentsResolvesTheDefaultWindowOnceAndFreezesItInTheToken(t *testi
 // again at that time, would make an empty window.
 func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *testing.T) {
 	firstAt := time.Date(2026, 11, 30, 12, 30, 0, 0, time.UTC)
-	p := activity.ListParams{Contact: "c1", Since: "1h", Until: "2026-11-30T12:00:00Z"}
+	p := activity.ListParams{Contact: contactID, Since: "1h", Until: "2026-11-30T12:00:00Z"}
 	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("2", "k1"), "2": commentsPage("2", "k2")}})
 	q, err := p.ResolveComments(firstAt)
 	if err != nil {
@@ -192,17 +199,17 @@ func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *t
 }
 
 func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
-	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, "c1", ""))
+	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, contactID, ""))
 	if err != nil {
 		t.Fatalf("page 1: %v", err)
 	}
 	for name, p := range map[string]activity.ListParams{
-		"another since":   {Contact: "c1", Since: "2026-10-01", Until: window.Until},
-		"another until":   {Contact: "c1", Since: window.Since, Until: "2026-11-03"},
-		"no window flags": {Contact: "c1"},
-		"another contact": scoped(window, "c2", ""),
-		"a ticket":        scoped(window, "", "t1"),
-		"another limit":   {Contact: "c1", Since: window.Since, Until: window.Until, Limit: 20},
+		"another since":   {Contact: contactID, Since: "2026-10-01", Until: window.Until},
+		"another until":   {Contact: contactID, Since: window.Since, Until: "2026-11-03"},
+		"no window flags": {Contact: contactID},
+		"another contact": scoped(window, otherContactID, ""),
+		"a ticket":        scoped(window, "", ticketID),
+		"another limit":   {Contact: contactID, Since: window.Since, Until: window.Until, Limit: 20},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p.PageToken = first.Next
@@ -215,11 +222,11 @@ func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
 
 func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 	for name, p := range map[string]activity.ListParams{
-		"since":             {Contact: "c1", Since: "yesterday"},
-		"until":             {Contact: "c1", Until: "soon"},
-		"since after until": {Contact: "c1", Since: "2026-11-03", Until: "2026-11-01"},
+		"since":             {Contact: contactID, Since: "yesterday"},
+		"until":             {Contact: contactID, Until: "soon"},
+		"since after until": {Contact: contactID, Since: "2026-11-03", Until: "2026-11-01"},
 		// A token never excuses a window flag that cannot be read.
-		"with a token": {Contact: "c1", Since: "yesterday", PageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"page":2,"per_page":15}`))},
+		"with a token": {Contact: contactID, Since: "yesterday", PageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"page":2,"per_page":15}`))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidWindow) {
@@ -230,17 +237,17 @@ func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 }
 
 func TestResolveRejectsALimitOrTokenItCannotRead(t *testing.T) {
-	if _, err := (activity.ListParams{Contact: "c1", Limit: -1}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
+	if _, err := (activity.ListParams{Contact: contactID, Limit: -1}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
 		t.Errorf("negative limit: %v, want ErrInvalidLimit", err)
 	}
-	if _, err := (activity.ListParams{Contact: "c1", PageToken: "garbage!"}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
+	if _, err := (activity.ListParams{Contact: contactID, PageToken: "garbage!"}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
 		t.Errorf("malformed token: %v, want ErrInvalidToken", err)
 	}
 }
 
 func TestListCommentsOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 	_, _, err := listComments(t, map[string]string{"1": `{"data":[{"timestamp":"2026-11-20T13:00:00Z","isComment":true}],"lastPage":1}`},
-		scoped(window, "c1", ""))
+		scoped(window, contactID, ""))
 	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
 		t.Errorf("err = %v, want it to wrap ErrUnexpectedResponse", err)
 	}
@@ -250,7 +257,7 @@ func TestListCommentsOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 // resumes it.
 func TestResolveRejectsAPageTokenOfContactsList(t *testing.T) {
 	contacts := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Filters: map[string]string{"type": "group"}}}
-	p := scoped(window, "c1", "")
+	p := scoped(window, contactID, "")
 	p.PageToken = contacts.String()
 	if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
 		t.Errorf("ResolveComments = %v, want ErrTokenMismatch", err)
@@ -266,11 +273,26 @@ func TestResolveRefusesAResumedWindowThatDoesNotRunForward(t *testing.T) {
 		"reversed": since.Add(-time.Hour),
 	} {
 		tok := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Since: &since, Until: &until, Filters: map[string]string{
-			"list": "comments", "contact": "c1", "since": paging.DefaultSince, "until": "",
+			"list": "comments", "contact": contactID, "since": paging.DefaultSince, "until": "",
 		}}}
-		_, err := activity.ListParams{Contact: "c1", PageToken: tok.String()}.ResolveComments(time.Now())
+		_, err := activity.ListParams{Contact: contactID, PageToken: tok.String()}.ResolveComments(time.Now())
 		if !errors.Is(err, paging.ErrInvalidToken) {
 			t.Errorf("%s: Resolve = %v, want ErrInvalidToken", name, err)
 		}
+	}
+}
+
+// Every Digisac id is a UUID (ADR 0005): a scope id that is not one is
+// refused before any request, as a one-record route refuses it.
+func TestResolveRejectsAScopeIDThatIsNotAUUID(t *testing.T) {
+	for name, p := range map[string]activity.ListParams{
+		"contact": scoped(window, "c1", ""),
+		"ticket":  scoped(window, "", "t1"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := p.ResolveComments(time.Now()); !errors.Is(err, digisac.ErrInvalidID) {
+				t.Errorf("Resolve = %v, want ErrInvalidID", err)
+			}
+		})
 	}
 }

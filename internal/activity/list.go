@@ -48,7 +48,7 @@ const (
 // matched as typed, and the window is the token's, frozen when the first
 // page resolved it. The caller sets exactly one of Contact and Ticket, as
 // the cli's checkScope does: Resolve checks only what the caller can't know.
-// A window paging.Window cannot read paging.ErrInvalidWindow, a negative limit
+// A scope id that is not a UUID is digisac.ErrInvalidID, a window paging.Window cannot read paging.ErrInvalidWindow, a negative limit
 // paging.ErrInvalidLimit, and a page token the CLI did not make, or made
 // for another noun, limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
@@ -60,6 +60,16 @@ func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
 // resolve resolves p for the noun list, which the page token's filters
 // hold beside the others given, so one noun never resumes another's pages.
 func (p ListParams) resolve(now time.Time, list string, filters map[string]string) (query, error) {
+	if p.Contact != "" {
+		if err := digisac.CheckID(p.Contact); err != nil {
+			return query{}, fmt.Errorf("resolve list: contact %w", err)
+		}
+	}
+	if p.Ticket != "" {
+		if err := digisac.CheckID(p.Ticket); err != nil {
+			return query{}, fmt.Errorf("resolve list: ticket %w", err)
+		}
+	}
 	filters["list"] = list
 	q := paging.Query{Filters: filters}
 	if p.PageToken == "" {

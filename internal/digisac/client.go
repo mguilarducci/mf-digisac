@@ -87,6 +87,15 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 // uuid is the form of every Digisac id.
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// CheckID is ErrInvalidID for an id that is not a UUID, the form of every
+// Digisac id, so a caller can refuse it before any request.
+func CheckID(id string) error {
+	if !uuid.MatchString(id) {
+		return fmt.Errorf("%q: %w", id, ErrInvalidID)
+	}
+	return nil
+}
+
 // getRecord reads the one record id of collection (such as
 // "/api/v1/contacts") with the query q. An id that is not a UUID is
 // ErrInvalidID, before any request. The API answers a missing id with 200

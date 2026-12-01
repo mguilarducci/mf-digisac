@@ -82,7 +82,7 @@ func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 		{"auth", "status"},
 		{"contacts", "list"},
 		{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
-		{"comments", "list", "--contact", "c1"},
+		{"comments", "list", "--contact", listContact},
 		{"comments", "get", "7f8c2b1e-0000-4000-8000-000000000004"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestAListErrorNamesItsListOnce(t *testing.T) {
 	for prefix, args := range map[string][]string{
 		"list contacts: ": {"contacts", "list"},
 		"get contact 7f8c2b1e-0000-4000-8000-000000000001: ": {"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
-		"list comments: ": {"comments", "list", "--contact", "c1"},
+		"list comments: ": {"comments", "list", "--contact", listContact},
 	} {
 		t.Run(prefix, func(t *testing.T) {
 			got, _ := failure(t, env, args...)
@@ -310,11 +310,11 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 		},
 		// The window messages are the ones the CLI printed before the domain
 		// stopped naming flags, byte for byte.
-		"bad since":         {[]string{"comments", "list", "--contact", "c1", "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
-		"bad until":         {[]string{"comments", "list", "--contact", "c1", "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
-		"since after until": {[]string{"comments", "list", "--contact", "c1", "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
+		"bad since":         {[]string{"comments", "list", "--contact", listContact, "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
+		"bad until":         {[]string{"comments", "list", "--contact", listContact, "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
+		"since after until": {[]string{"comments", "list", "--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
 		"activity token of other filters": {
-			[]string{"comments", "list", "--contact", "c1", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
+			[]string{"comments", "list", "--contact", listContact, "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with other filters", "repeat that call's flags"}, "does not match this query",
 		},
 	} {
