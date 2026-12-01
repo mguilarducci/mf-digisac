@@ -196,3 +196,40 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		t.Errorf("queries = %v, want one with perPage=10", q)
 	}
 }
+
+// The signed URL's query is its signature: the trace leaves it out, and it
+// never sends the token nor traces the File's bytes.
+func TestDownloadFileTracesTheRequestWithoutTheSignature(t *testing.T) {
+	files := testutil.NewFakeFileServer(t, "JPEG bytes")
+	var debug bytes.Buffer
+
+	body, err := newClient(t, "http://127.0.0.1:1", &debug).DownloadFile(context.Background(), files.SignedURL())
+	if err != nil {
+		t.Fatalf("DownloadFile: %v", err)
+	}
+	defer body.Close()
+	if got, _ := io.ReadAll(body); string(got) != "JPEG bytes" { //nolint:errcheck // the content check covers a failed read
+		t.Errorf("content = %q, want %q", got, "JPEG bytes")
+	}
+	trace := debug.String()
+	if want := "> GET " + files.URL + "/files/f1.bin?***\n< 200 OK\n"; trace != want {
+		t.Errorf("trace = %q, want %q", trace, want)
+	}
+	if auths := files.Authorizations(); len(auths) != 1 || auths[0] != "" {
+		t.Errorf("Authorization headers = %q, want one request without one", auths)
+	}
+}
+
+func TestDownloadFileWithNoResponseIsANetworkErrorWithoutTheSignature(t *testing.T) {
+	files := testutil.NewFakeFileServer(t, "x")
+	signed := files.SignedURL()
+	files.Close()
+
+	_, err := newClient(t, "http://127.0.0.1:1", nil).DownloadFile(context.Background(), signed)
+	if !errors.Is(err, digisac.ErrNetwork) {
+		t.Fatalf("err = %v, want ErrNetwork", err)
+	}
+	if strings.Contains(err.Error(), "signature=") {
+		t.Errorf("err = %q, shows the signature", err)
+	}
+}

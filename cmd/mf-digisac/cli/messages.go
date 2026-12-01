@@ -2,8 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -22,7 +25,7 @@ other (texts, media, reactions), written by the Contact, a User or a bot.`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newMessagesListCmd(), newMessagesGetCmd())
+	cmd.AddCommand(newMessagesListCmd(), newMessagesGetCmd(), newMessagesDownloadCmd())
 	return cmd
 }
 
@@ -126,6 +129,94 @@ func runMessagesGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 		return fmt.Errorf("read message: %w", err)
 	}
 	return printObject(stdout, m, fields)
+}
+
+func newMessagesDownloadCmd() *cobra.Command {
+	var dir string
+	var clobber bool
+	cmd := &cobra.Command{
+		Use:   "download <id>",
+		Short: "Save the File of one Message",
+		Long: `Save the File of the Message with this id (a photo, audio or document)
+into --dir under the API's public file name, and print {path, name,
+mimetype}. An existing file is never overwritten unless --clobber is set
+(file_exists otherwise). A Message without a File is no_file; an id of a
+Comment or an Event is not_found.`,
+		Example: `  # Save a Message's File into the current directory
+  digisac messages download 7f8c2b1e-0000-4000-8000-000000000005
+
+  # Into another directory, replacing a file of the same name
+  digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// Checked before the credentials are read, so a usage error
+			// never depends on them.
+			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+				return &usageError{err: fmt.Errorf("--dir %q is not a directory", dir)}
+			}
+			return runMessagesDownload(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), args[0], dir, clobber)
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", ".", "Save the File into this existing `directory`")
+	cmd.Flags().BoolVar(&clobber, "clobber", false, "Overwrite a file of the same name in --dir")
+	return cmd
+}
+
+// errFileExists is a download whose target file already exists without
+// --clobber.
+var errFileExists = errors.New("file exists")
+
+// downloaded is what messages download prints.
+type downloaded struct {
+	Path     string  `json:"path"`
+	Name     string  `json:"name"`
+	Mimetype *string `json:"mimetype"`
+}
+
+func runMessagesDownload(ctx context.Context, stdout, debug io.Writer, id, dir string, clobber bool) error {
+	creds, err := auth.Current()
+	if err != nil {
+		return fmt.Errorf("read credentials: %w", err)
+	}
+	d, err := app.New(creds, debug).Activities.File(ctx, id)
+	if err != nil {
+		return fmt.Errorf("download message %s: %w", id, err)
+	}
+	defer d.Content.Close()
+	if err := writeFile(dir, d.Name, d.Content, clobber); err != nil {
+		return err
+	}
+	return printJSON(stdout, downloaded{Path: filepath.Join(dir, d.Name), Name: d.Name, Mimetype: d.Mimetype})
+}
+
+// writeFile creates name in dir, failing with errFileExists when it
+// exists unless clobber is set, and copies content into it. It opens dir as
+// an os.Root, so the name can never leave it. A copy that fails removes
+// what it wrote, as gh's release download does.
+func writeFile(dir, name string, content io.Reader, clobber bool) error {
+	path := filepath.Join(dir, name)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("open --dir %s: %w", dir, err)
+	}
+	defer root.Close()
+	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	if clobber {
+		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	}
+	f, err := root.OpenFile(name, flags, 0o600)
+	if os.IsExist(err) {
+		return fmt.Errorf("%w: %s", errFileExists, path)
+	}
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
+	}
+	_, err = io.Copy(f, content)
+	err = errors.Join(err, f.Close())
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(name)))
+	}
+	return nil
 }
 
 // messageFields is the domain's field list of messages list, as the

@@ -2,6 +2,7 @@ package digisac
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,7 +55,7 @@ type networkBody struct {
 
 func (b networkBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
-	if err != nil && err != io.EOF { //nolint:errorlint // Read returns io.EOF itself, never wrapped
+	if err != nil && !errors.Is(err, io.EOF) {
 		return n, fmt.Errorf("%w: read file: %w", ErrNetwork, err)
 	}
 	return n, err //nolint:wrapcheck // io.EOF must reach io.Copy unwrapped
