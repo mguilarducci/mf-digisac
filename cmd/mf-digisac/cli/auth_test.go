@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
+	"github.com/mguilarducci/mf-digisac/internal/user"
 )
 
 func TestAuthStatusJSON(t *testing.T) {
@@ -41,7 +42,11 @@ func TestAuthStatusPrintsItsFieldsInTheFieldListsOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("auth status: %v", err)
 	}
-	if got, want := topLevelKeys(t, stdout), []string{"url", "user", "token"}; !slices.Equal(got, want) {
+	var want []string
+	for _, f := range user.StatusFields() {
+		want = append(want, f.Name)
+	}
+	if got := topLevelKeys(t, stdout); !slices.Equal(got, want) {
 		t.Errorf("top-level keys = %v, want %v", got, want)
 	}
 }
