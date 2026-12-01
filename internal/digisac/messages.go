@@ -140,6 +140,28 @@ type RecordKind string
 const (
 	// RecordComments keeps the comments: isComment true, or type comment.
 	RecordComments RecordKind = "comment"
+	// RecordMessages keeps the messages: neither a comment nor an event
+	// (types ticket, summary and bot_action), so a type not listed here
+	// still comes back.
+	RecordMessages RecordKind = "message"
+)
+
+// nonMessageTypes are the types of the records that are not messages.
+var nonMessageTypes = []string{"comment", "ticket", "summary", "bot_action"}
+
+// RecordAuthor selects message records by who wrote them, in the API's
+// where; "" selects them all.
+type RecordAuthor string
+
+// The authors a list of messages can select.
+const (
+	// AuthorContact keeps what the contact sent: not from the account,
+	// not from a bot.
+	AuthorContact RecordAuthor = "contact"
+	// AuthorUser keeps what a user sent: from the account, not from a bot.
+	AuthorUser RecordAuthor = "user"
+	// AuthorBot keeps what a bot sent.
+	AuthorBot RecordAuthor = "bot"
 )
 
 // ListMessagesParams selects one page of the message records of one contact
@@ -153,6 +175,8 @@ type ListMessagesParams struct {
 	Since     time.Time
 	Until     time.Time
 	Kind      RecordKind
+	// Author applies to RecordMessages only.
+	Author RecordAuthor
 }
 
 // ListMessages returns one page of message records with the includes of
@@ -173,6 +197,22 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	if p.Kind == RecordComments {
 		q.Set("where[$or][0][isComment]", "true")
 		q.Set("where[$or][1][type]", "comment")
+	}
+	if p.Kind == RecordMessages {
+		q.Set("where[isComment]", "false")
+		for i, t := range nonMessageTypes {
+			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
+		}
+		switch p.Author {
+		case AuthorContact:
+			q.Set("where[isFromMe]", "false")
+			q.Set("where[isFromBot]", "false")
+		case AuthorUser:
+			q.Set("where[isFromMe]", "true")
+			q.Set("where[isFromBot]", "false")
+		case AuthorBot:
+			q.Set("where[isFromBot]", "true")
+		}
 	}
 	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
 }

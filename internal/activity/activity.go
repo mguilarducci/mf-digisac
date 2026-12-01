@@ -105,6 +105,11 @@ type Service interface {
 	// absent or malformed prints as null, and an unknown enum value as
 	// unknown{<raw>}.
 	GetMessage(ctx context.Context, id string) (Message, error)
+	// ListMessages returns the page q resolved to of the Messages of its
+	// Contact or Ticket in its Time window, oldest first, of its author
+	// only when MessageListParams set one. Reactions are left nil. A record
+	// that lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
+	ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error)
 }
 
 type service struct {

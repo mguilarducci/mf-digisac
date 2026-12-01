@@ -33,6 +33,7 @@ type ListParams struct {
 // Only ListParams.Resolve makes one.
 type ListQuery struct {
 	params ListParams
+	author AuthorFilter
 	tok    paging.Token
 }
 
@@ -46,10 +47,15 @@ type ListQuery struct {
 // for another limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
 func (p ListParams) Resolve(now time.Time) (ListQuery, error) {
+	return p.resolve(now, p.filters())
+}
+
+// resolve is Resolve with the page token's filters given.
+func (p ListParams) resolve(now time.Time, filters map[string]string) (ListQuery, error) {
 	if (p.Contact == "") == (p.Ticket == "") {
 		return ListQuery{}, fmt.Errorf("resolve list: %w", ErrInvalidScope)
 	}
-	q := paging.Query{Filters: p.filters()}
+	q := paging.Query{Filters: filters}
 	if p.PageToken == "" {
 		since, until, err := paging.Window(p.Since, p.Until, now)
 		if err != nil {
@@ -92,7 +98,7 @@ func (p ListParams) filters() map[string]string {
 }
 
 func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error) {
-	w, err := s.list(ctx, q, digisac.RecordComments)
+	w, err := s.list(ctx, q, digisac.RecordComments, "")
 	if err != nil {
 		return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
 	}
@@ -111,7 +117,7 @@ func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Co
 }
 
 // list fetches the page q resolved to, of the records of kind.
-func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind) (digisac.Page[digisac.Message], error) {
+func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind, author digisac.RecordAuthor) (digisac.Page[digisac.Message], error) {
 	tok := q.tok
 	if tok.Page < 1 {
 		return digisac.Page[digisac.Message]{}, errors.New("the query was not resolved with ListParams.Resolve")
@@ -123,6 +129,7 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 		Since:      *tok.Since,
 		Until:      *tok.Until,
 		Kind:       kind,
+		Author:     author,
 	})
 	if err != nil {
 		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)
