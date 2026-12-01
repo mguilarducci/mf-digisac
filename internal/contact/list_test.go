@@ -239,3 +239,21 @@ func TestListPassesTheClientSentinelsThrough(t *testing.T) {
 		t.Errorf("error = %v, want ErrNotFound", err)
 	}
 }
+
+// contacts list prints the type by the same rule as get: an absent flag is
+// false.
+func TestListReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
+	page, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"},{"id":"c2","isGroup":true},{"id":"c3","isBroadcast":null}],"lastPage":1}`}, contact.ListParams{})
+	if err != nil || len(page.Items) != 3 {
+		t.Fatalf("List = %v, %v; want three Contacts", page.Items, err)
+	}
+	if got := page.Items[0].Type; got == nil || *got != contact.TypeIndividual {
+		t.Errorf("no flags: type = %v, want individual", got)
+	}
+	if got := page.Items[1].Type; got == nil || *got != contact.TypeGroup {
+		t.Errorf("isGroup true: type = %v, want group", got)
+	}
+	if got := page.Items[2].Type; got != nil {
+		t.Errorf("isBroadcast null: type = %q, want null", *got)
+	}
+}

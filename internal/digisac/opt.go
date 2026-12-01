@@ -11,9 +11,10 @@ import (
 // value never fails the object that holds it. Required keys are checked by
 // the domain, which reads them through Opt too.
 type Opt[T any] struct {
-	v   T
-	set bool
-	bad bool
+	v    T
+	set  bool
+	null bool
+	bad  bool
 	// raw is the JSON text of a value of the wrong type, kept so an enum
 	// can print it as unknown{<raw>}.
 	raw string
@@ -23,6 +24,7 @@ type Opt[T any] struct {
 func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 	*o = Opt[T]{}
 	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		o.null = true
 		return nil
 	}
 	var v T
@@ -42,12 +44,18 @@ func (o Opt[T]) Malformed() bool { return o.bad }
 // the API sent it, and whether the key held one.
 func (o Opt[T]) MalformedText() (string, bool) { return o.raw, o.bad }
 
-// IsFalse reports whether o is set to false, as a SQL column = false keeps
-// no NULL: absent, null or malformed is not false.
+// IsFalse reports whether the flag o is false as the API's where compares
+// it: set to false, or absent, since the API leaves a false flag out. An
+// explicit null is SQL's NULL, which column = false never keeps, and a
+// malformed value is not false either.
 func IsFalse(o Opt[bool]) bool {
 	v, ok := o.Get()
-	return ok && !v
+	return ok && !v || o.absent()
 }
+
+// absent reports whether the key was left out: unset, and neither null nor
+// malformed.
+func (o Opt[T]) absent() bool { return !o.set && !o.null && !o.bad }
 
 // Get returns the value and whether it is set.
 func (o Opt[T]) Get() (T, bool) { return o.v, o.set }
@@ -82,7 +90,7 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 	*t = Time{}
 	raw, ok := s.Get()
 	if !ok {
-		t.Opt = Opt[time.Time]{bad: s.bad, raw: s.raw}
+		t.Opt = Opt[time.Time]{null: s.null, bad: s.bad, raw: s.raw}
 		return nil
 	}
 	if v, err := time.Parse(time.RFC3339Nano, raw); err == nil {

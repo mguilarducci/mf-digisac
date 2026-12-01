@@ -35,11 +35,17 @@ func triOf(b bool) tri {
 func (a tri) and(b tri) tri { return min(a, b) }
 func (a tri) or(b tri) tri  { return max(a, b) }
 
-// eq is column = want, unknown when the record's column is NULL (absent or
-// null).
+// flags are the columns the API leaves out when false.
+var flags = map[string]bool{"isComment": true, "isFromMe": true, "isFromBot": true}
+
+// eq is column = want, unknown when the record's column is NULL: null, or
+// absent for a column that is no flag. An absent flag is false.
 func eq(rec map[string]any, column, want string) tri {
 	v, ok := rec[column]
-	if !ok || v == nil {
+	if !ok && flags[column] {
+		v = false
+	}
+	if v == nil {
 		return triUnknown
 	}
 	switch v := v.(type) {
@@ -109,7 +115,8 @@ func sqlKeeps(t *testing.T, q url.Values, rec map[string]any) bool {
 	return keep == triTrue
 }
 
-// absent marks a key the record leaves out.
+// absent marks a key the record leaves out: NULL for type, false for a
+// flag.
 type absent struct{}
 
 // nullRecords are message records with a NULL (absent or null) in a column

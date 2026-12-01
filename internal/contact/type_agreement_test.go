@@ -19,7 +19,7 @@ var flagWhere = regexp.MustCompile(`^where\[(isMe|isGroup|isBroadcast)\]$`)
 // where as SQL does, keeps rec: flag = value is unknown for a NULL (absent or
 // null) flag, and a where keeps a row only when every comparison is true.
 // Any other where key fails the test, so the type filter never grows past
-// what this reads.
+// what this reads. An absent flag is false: the API leaves a false flag out.
 func sqlKeepsByType(t *testing.T, q map[string][]string, rec map[string]any) bool {
 	t.Helper()
 	for key, vals := range q {
@@ -30,7 +30,11 @@ func sqlKeepsByType(t *testing.T, q map[string][]string, rec map[string]any) boo
 		if m == nil {
 			t.Fatalf("where key %s is not one this evaluator reads", key)
 		}
-		v, ok := rec[m[1]].(bool)
+		raw, present := rec[m[1]]
+		if !present {
+			raw = false
+		}
+		v, ok := raw.(bool)
 		if !ok || strconv.FormatBool(v) != vals[0] {
 			return false // false or unknown: the row is not kept
 		}
@@ -41,8 +45,8 @@ func sqlKeepsByType(t *testing.T, q map[string][]string, rec map[string]any) boo
 // absentFlag marks a flag the record leaves out.
 type absentFlag struct{}
 
-// typeRecords are contacts with each mix of set and NULL (absent or null)
-// type flags, by name.
+// typeRecords are contacts with each mix of set, absent and null type
+// flags, by name.
 var typeRecords = map[string]map[string]any{
 	"an individual":               {"isMe": false, "isGroup": false, "isBroadcast": false},
 	"self":                        {"isMe": true, "isGroup": nil, "isBroadcast": nil},

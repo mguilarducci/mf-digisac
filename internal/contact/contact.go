@@ -336,8 +336,9 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 // where (typeFlags), NULLs included, so the type it prints is the one filter
 // that keeps the Contact: self when isMe is true; else, with isMe false, a
 // group when isGroup is true; else, with isGroup false, a broadcast when
-// isBroadcast is true and an individual when it is false. A flag that is
-// NULL where the rule reads it matches no filter, so the type is nil.
+// isBroadcast is true and an individual when it is false. An absent flag is
+// false (the API leaves a false flag out); one that is null where the rule
+// reads it matches no filter, so the type is nil.
 func contactType(w digisac.Contact) *Type {
 	var t Type
 	switch {

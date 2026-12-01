@@ -394,3 +394,16 @@ func TestGetMessagePrintsAReactionWithoutAnIDWithANullID(t *testing.T) {
 		t.Errorf("reactions =\n%s\nwant\n%s", dump(got.Reactions), dump(want))
 	}
 }
+
+// The API leaves a false flag out, so an absent isComment is false: the
+// record is a Message. Only an explicit null keeps SQL's NULL, which no list
+// keeps.
+func TestGetMessageReadsAnAbsentIsCommentAsFalse(t *testing.T) {
+	if _, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat"}`); err != nil {
+		t.Errorf("isComment absent: GetMessage = %v, want the Message", err)
+	}
+	_, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":null}`)
+	if !errors.Is(err, digisac.ErrNotFound) {
+		t.Errorf("isComment null: err = %v, want ErrNotFound", err)
+	}
+}

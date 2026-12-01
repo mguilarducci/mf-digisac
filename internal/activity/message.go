@@ -178,9 +178,10 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 }
 
 // isMessage tells a Message record by the rule of the messages list's
-// where, NULLs included, so get and list agree: isComment set to false, and
-// a type that is set and is neither comment nor an Event's. A type the CLI
-// does not know is a Message; a record with a NULL in either is none.
+// where, NULLs included, so get and list agree: isComment false or absent
+// (the API leaves a false flag out), and a type that is set and is neither
+// comment nor an Event's. A type the CLI does not know is a Message; a
+// record whose isComment is null, or with no type, is none.
 func isMessage(w digisac.Message) bool {
 	return digisac.IsFalse(w.IsComment) && hasType(w) && w.Type.Value() != digisac.TypeComment && !isEvent(w)
 }

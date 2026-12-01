@@ -181,3 +181,21 @@ func TestGetMessageOfAWrongTypedTypeIsAMessageOfAnUnknownType(t *testing.T) {
 		t.Errorf("type = %v, want unknown{7}", m.Type)
 	}
 }
+
+// The API leaves a false flag out, so a record without isComment is a
+// Message on the Timeline; only an explicit null makes its kind unknown.
+func TestTimelineReadsAnAbsentIsCommentAsFalse(t *testing.T) {
+	page, _, err := timeline(t, map[string]string{"1": `{"data":[
+  {"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat"},
+  {"id":"m2","timestamp":"2026-11-20T13:01:00Z","type":"chat","isComment":null}
+],"lastPage":1}`}, scoped(window, "c1", ""))
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("Timeline = %v, %v; want two items", page.Items, err)
+	}
+	if got := page.Items[0].Kind; got != activity.KindMessage {
+		t.Errorf("isComment absent: kind = %q, want message", got)
+	}
+	if got := page.Items[1].Kind; got != "unknown{chat}" {
+		t.Errorf("isComment null: kind = %q, want unknown{chat}", got)
+	}
+}

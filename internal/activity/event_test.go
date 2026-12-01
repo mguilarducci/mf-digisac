@@ -421,3 +421,17 @@ func TestGetEventOfACommentMarkedTicketRecordIsAnEvent(t *testing.T) {
 		t.Errorf("type = %q, want ticket_close", got.Type)
 	}
 }
+
+// An Event is told by its type alone: an absent or null isComment changes
+// nothing.
+func TestGetEventIgnoresAnAbsentOrNullIsComment(t *testing.T) {
+	for name, body := range map[string]string{
+		"isComment absent": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary"}`,
+		"isComment null":   `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary","isComment":null}`,
+	} {
+		e, err := getEvent(t, body)
+		if err != nil || e.Type != activity.EventTypeSummary {
+			t.Errorf("%s: GetEvent = %+v, %v; want the summary Event", name, e, err)
+		}
+	}
+}

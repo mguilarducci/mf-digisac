@@ -211,6 +211,7 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 	}
 	want := contact.Contact{
 		ID:           "c1",
+		Type:         ptr(contact.TypeIndividual), // no flag: each is false
 		Service:      &contact.Ref{ID: "s1"},
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{},
@@ -321,6 +322,7 @@ func TestGetPrintsAValueOfTheWrongJSONTypeAsNullAndTheRestAsUsual(t *testing.T) 
 	want := contact.Contact{
 		ID:           "c1",
 		InternalName: ptr("Mary"),
+		Type:         ptr(contact.TypeIndividual), // no flag: each is false
 		Email:        ptr("m@example.com"),
 		Service:      &contact.Ref{ID: "s1"},
 		Info:         &contact.Info{City: ptr("Sao Paulo")},
@@ -344,5 +346,28 @@ func TestGetPassesTheClientSentinelsThrough(t *testing.T) {
 	_, err := svc.Get(context.Background(), "c1")
 	if !errors.Is(err, digisac.ErrNotFound) {
 		t.Errorf("err = %v, want it to wrap ErrNotFound", err)
+	}
+}
+
+// The API leaves a false flag out, so an absent isMe, isGroup or
+// isBroadcast is false; only an explicit null leaves the type null.
+func TestGetReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
+	for flags, want := range map[string]*contact.Type{
+		``:                                   ptr(contact.TypeIndividual),
+		`,"isMe":false`:                      ptr(contact.TypeIndividual),
+		`,"isMe":false,"isGroup":false`:      ptr(contact.TypeIndividual),
+		`,"isGroup":true`:                    ptr(contact.TypeGroup),
+		`,"isBroadcast":true`:                ptr(contact.TypeBroadcast),
+		`,"isMe":false,"isBroadcast":null`:   nil,
+		`,"isMe":null,"isGroup":false`:       nil,
+		`,"isGroup":null,"isBroadcast":true`: nil,
+	} {
+		got, err := getContact(t, `{"id":"c1"`+flags+`}`)
+		if err != nil {
+			t.Fatalf("Get(%s): %v", flags, err)
+		}
+		if !reflect.DeepEqual(got.Type, want) {
+			t.Errorf("Get(%s).Type = %v, want %v", flags, dump(got.Type), dump(want))
+		}
 	}
 }
