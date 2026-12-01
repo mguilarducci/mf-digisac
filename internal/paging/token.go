@@ -29,14 +29,6 @@ func (e *LimitMismatchError) Error() string {
 	return fmt.Sprintf("%s: it was made with %s, and this query has %s", ErrTokenMismatch, pageSize(e.Token), pageSize(e.Query))
 }
 
-// pageSize words a page size in domain words; nil is no page size.
-func pageSize(n *int) string {
-	if n == nil {
-		return "no page size"
-	}
-	return fmt.Sprintf("a page size of %d", *n)
-}
-
 func (e *LimitMismatchError) Unwrap() error { return ErrTokenMismatch }
 
 // Query is what a list call asks for, besides its position: the page size
@@ -96,6 +88,14 @@ func samePageSize(a, b *int) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// pageSize words a page size in domain words; nil is no page size.
+func pageSize(n *int) string {
+	if n == nil {
+		return "no page size"
+	}
+	return fmt.Sprintf("a page size of %d", *n)
 }
 
 // Next is the token of the page after t.
