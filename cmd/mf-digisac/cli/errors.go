@@ -49,7 +49,7 @@ var codes = []codeInfo{
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
 	{CodeNoFile, 1, "the Message has no File to download"},
-	{CodeFileExists, 1, "the file to download already exists: pass --clobber to overwrite it"},
+	{CodeFileExists, 1, "the file to download already exists"},
 	{CodeAPIError, 1, "any other non-2xx answer from the API"},
 	{CodeNetworkError, 1, "a request that got no answer, or an answer whose body could not be read"},
 	{CodeUnexpectedResponse, 1, "an answer whose shape the CLI cannot read"},
@@ -279,9 +279,8 @@ func usageArgsTree(cmd *cobra.Command) {
 	}
 }
 
-const (
-	clobberHint = "Pass --clobber to overwrite it, or --dir to save it elsewhere."
-)
+// clobberHint tells how to save a File whose name is already taken.
+const clobberHint = "Pass --clobber to overwrite it, or --dir to save it elsewhere."
 
 // loginHint tells how to give the CLI credentials, naming the command as the
 // user runs it.
