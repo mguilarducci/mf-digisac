@@ -19,7 +19,7 @@ jobs:
   # always run. The `test` gate still reports, which a paths-ignore filter
   # would not.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -57,7 +57,7 @@ jobs:
   test:
     needs: [changes, go-lint, go-test]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     permissions: {}
     steps:
       - name: Check dependencies
