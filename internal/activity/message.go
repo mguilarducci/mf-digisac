@@ -1,0 +1,320 @@
+package activity
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/enum"
+)
+
+// Message is what an Account and a Contact send each other: the Activity
+// base plus its type, File metadata (never the signed URL), delivery state
+// and per-type content. A nil pointer prints as null.
+type Message struct {
+	Base
+
+	Type                  *MessageType
+	File                  *File
+	QuotedMessage         *IDRef
+	ReactionParentMessage *IDRef
+	Ack                   *Ack
+	Edited                *bool
+	Revoked               *bool
+	HasReaction           *bool
+	Location              *Location
+	VCards                []string
+	Mentions              []Ref
+
+	// Reactions are the reaction Messages on this one. Only GetMessage
+	// reads them; nil (null) when the API does not send them.
+	Reactions []Reaction
+
+	Obfuscated *bool
+	Origin     *Origin
+	DeletedAt  *time.Time
+}
+
+// File is the metadata of a Message's File. Its signed URL is never part of
+// it.
+type File struct {
+	ID        string  `json:"id"`
+	Name      *string `json:"name"`
+	Mimetype  *string `json:"mimetype"`
+	Extension *string `json:"extension"`
+	Checksum  *string `json:"checksum"`
+}
+
+// IDRef is a reference whose only label is its id, such as another
+// Message.
+type IDRef struct {
+	ID string `json:"id"`
+}
+
+// Location is a shared location.
+type Location struct {
+	Lat float64 `json:"lat"`
+	Lng float64 `json:"lng"`
+}
+
+// Reaction is one reaction to a Message: who reacted, when, with what, and
+// whether it was later removed.
+type Reaction struct {
+	ID        string     `json:"id"`
+	Timestamp *time.Time `json:"timestamp"`
+	Author    Author     `json:"author"`
+	Text      *string    `json:"text"`
+	Revoked   *bool      `json:"revoked"`
+}
+
+// MessageType is the kind of a Message, by the API's own names.
+type MessageType string
+
+// The message types.
+const (
+	MessageTypeChat     MessageType = "chat"
+	MessageTypeAudio    MessageType = "audio"
+	MessageTypePTT      MessageType = "ptt"
+	MessageTypeVideo    MessageType = "video"
+	MessageTypeImage    MessageType = "image"
+	MessageTypeDocument MessageType = "document"
+	MessageTypeVCard    MessageType = "vcard"
+	MessageTypeLocation MessageType = "location"
+	MessageTypeEmail    MessageType = "email"
+	MessageTypeSticker  MessageType = "sticker"
+	MessageTypeReaction MessageType = "reaction"
+	MessageTypeHSM      MessageType = "hsm"
+)
+
+// ValidMessageTypes lists every MessageType.
+func ValidMessageTypes() []MessageType {
+	return []MessageType{
+		MessageTypeChat, MessageTypeAudio, MessageTypePTT, MessageTypeVideo, MessageTypeImage, MessageTypeDocument,
+		MessageTypeVCard, MessageTypeLocation, MessageTypeEmail, MessageTypeSticker, MessageTypeReaction, MessageTypeHSM,
+	}
+}
+
+// IsValid reports whether t is a known MessageType.
+func (t MessageType) IsValid() bool { return slices.Contains(ValidMessageTypes(), t) }
+
+// messageTypes maps the API's type to ours: the same names.
+var messageTypes = func() map[string]MessageType {
+	m := map[string]MessageType{}
+	for _, t := range ValidMessageTypes() {
+		m[string(t)] = t
+	}
+	return m
+}()
+
+// Ack is a Message's delivery state.
+type Ack string
+
+// The delivery states.
+const (
+	AckError   Ack = "error"
+	AckPending Ack = "pending"
+	AckServer  Ack = "server"
+	AckDevice  Ack = "device"
+	AckRead    Ack = "read"
+	AckPlayed  Ack = "played"
+)
+
+// ValidAcks lists every Ack.
+func ValidAcks() []Ack {
+	return []Ack{AckError, AckPending, AckServer, AckDevice, AckRead, AckPlayed}
+}
+
+// IsValid reports whether a is a known Ack.
+func (a Ack) IsValid() bool { return slices.Contains(ValidAcks(), a) }
+
+// acks maps the API's data.ack, WhatsApp's numeric scale (or "error"), to
+// ours.
+var acks = map[string]Ack{
+	"-1": AckError, "error": AckError, "0": AckPending, "1": AckServer, "2": AckDevice, "3": AckRead, "4": AckPlayed,
+}
+
+// Origin is who produced a Message on the Account's side: a User or a bot.
+// It is null for a Message received, or sent from the phone.
+type Origin string
+
+// The origins.
+const (
+	OriginUser Origin = "user"
+	OriginBot  Origin = "bot"
+)
+
+// ValidOrigins lists every Origin.
+func ValidOrigins() []Origin { return []Origin{OriginUser, OriginBot} }
+
+// IsValid reports whether o is a known Origin.
+func (o Origin) IsValid() bool { return slices.Contains(ValidOrigins(), o) }
+
+var origins = map[string]Origin{"user": OriginUser, "bot": OriginBot}
+
+func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
+	w, found, err := s.src.GetMessageWithReactions(ctx, id)
+	if err != nil {
+		return Message{}, fmt.Errorf("get message %s: read record: %w", id, err)
+	}
+	if !found {
+		return Message{}, fmt.Errorf("get message %s: %w: the API answered with no record", id, digisac.ErrNotFound)
+	}
+	if !isMessage(w) {
+		return Message{}, fmt.Errorf("get message %s: %w: the record is not a message", id, digisac.ErrNotFound)
+	}
+	m, err := messageFromWire(w)
+	if err != nil {
+		return Message{}, fmt.Errorf("get message %s: %w", id, err)
+	}
+	if rs, ok := w.Reactions.Get(); ok {
+		m.Reactions = reactionsFromWire(rs)
+	}
+	return m, nil
+}
+
+// eventTypes are the API types of the records that are Events.
+var eventTypes = []string{"ticket", "summary", "bot_action"}
+
+// isMessage tells a Message record: neither a Comment nor an Event. A type
+// the CLI does not know is a Message.
+func isMessage(w digisac.Message) bool {
+	return !isComment(w) && !slices.Contains(eventTypes, w.Type.Value())
+}
+
+// messageFromWire turns the wire record into a Message. Only the id and
+// the timestamp are required; any other key that is absent, null or
+// malformed becomes null, or an empty list.
+func messageFromWire(w digisac.Message) (Message, error) {
+	b, err := baseFromWire(w, messageAuthor(w))
+	if err != nil {
+		return Message{}, err
+	}
+	data := w.Data.Value()
+	return Message{
+		Base:                  b,
+		Type:                  enumPtr(w.Type.Get, messageTypes),
+		File:                  fileFromWire(w.File),
+		QuotedMessage:         idRefOf(w.QuotedMessageID),
+		ReactionParentMessage: idRefOf(w.ReactionParentMessageID),
+		Ack:                   ackFromWire(data.Ack),
+		Edited:                data.Edited.Ptr(),
+		Revoked:               data.SoftRevoked.Ptr(),
+		HasReaction:           data.HasReaction.Ptr(),
+		Location:              locationFromWire(data.Location),
+		VCards:                vcardsFromWire(data.VCard),
+		Mentions:              mentionsFromWire(w.MentionedList),
+		Obfuscated:            w.Obfuscated.Ptr(),
+		Origin:                enumPtr(w.Origin.Get, origins),
+		DeletedAt:             parseTime(w.DeletedAt),
+	}, nil
+}
+
+// messageAuthor is who wrote the Message: a bot, else a User when it is
+// from the Account's side, else the Contact (in a group, the member).
+func messageAuthor(w digisac.Message) Author {
+	switch {
+	case w.IsFromBot.Value():
+		return Author{Kind: AuthorKindBot}
+	case w.IsFromMe.Value():
+		return Author{Kind: AuthorKindUser, ID: w.UserID.Ptr(), Name: userName(w)}
+	default:
+		var name *string
+		if _, ok := w.FromID.Get(); ok {
+			name = w.From.Value().Name.Ptr()
+		}
+		return Author{Kind: AuthorKindContact, ID: w.FromID.Ptr(), Name: name}
+	}
+}
+
+// enumPtr converts the raw value get returns with table, or nil when it is
+// absent.
+func enumPtr[T ~string](get func() (string, bool), table map[string]T) *T {
+	raw, ok := get()
+	if !ok {
+		return nil
+	}
+	v := enum.FromWire(raw, table)
+	return &v
+}
+
+func ackFromWire(raw digisac.Opt[digisac.Scalar]) *Ack {
+	v, ok := raw.Get()
+	if !ok {
+		return nil
+	}
+	a := enum.FromWire(string(v), acks)
+	return &a
+}
+
+func fileFromWire(f digisac.Opt[digisac.IncludedFile]) *File {
+	w, ok := f.Get()
+	if !ok {
+		return nil
+	}
+	id, ok := w.ID.Get()
+	if !ok {
+		return nil
+	}
+	return &File{ID: id, Name: w.Name.Ptr(), Mimetype: w.Mimetype.Ptr(), Extension: w.Extension.Ptr(), Checksum: w.Checksum.Ptr()}
+}
+
+func idRefOf(id digisac.Opt[string]) *IDRef {
+	v, ok := id.Get()
+	if !ok {
+		return nil
+	}
+	return &IDRef{ID: v}
+}
+
+// locationFromWire is the location, or nil unless both its lat and lng are
+// numbers.
+func locationFromWire(l digisac.Opt[digisac.MessageLocation]) *Location {
+	w := l.Value()
+	lat, okLat := w.Lat.Get()
+	lng, okLng := w.Lng.Get()
+	if !okLat || !okLng {
+		return nil
+	}
+	return &Location{Lat: lat, Lng: lng}
+}
+
+func vcardsFromWire(v digisac.Opt[digisac.VCards]) []string {
+	out := []string{}
+	return append(out, v.Value()...)
+}
+
+// mentionsFromWire is the mentioned Contacts; one without a usable id is
+// skipped.
+func mentionsFromWire(list digisac.Opt[[]digisac.Opt[digisac.IncludedContact]]) []Ref {
+	out := []Ref{}
+	for _, item := range list.Value() {
+		c := item.Value()
+		if id, ok := c.ID.Get(); ok {
+			out = append(out, Ref{ID: id, Name: c.Name.Ptr()})
+		}
+	}
+	return out
+}
+
+// reactionsFromWire is the reactions to a Message; one without a usable id
+// is skipped.
+func reactionsFromWire(list []digisac.Opt[digisac.Message]) []Reaction {
+	out := []Reaction{}
+	for _, item := range list {
+		w, ok := item.Get()
+		if !ok {
+			continue
+		}
+		id, ok := w.ID.Get()
+		if !ok {
+			continue
+		}
+		out = append(out, Reaction{
+			ID: id, Timestamp: parseTime(w.Timestamp), Author: messageAuthor(w), Text: w.Text.Ptr(),
+			Revoked: w.IsRevokedReaction.Ptr(),
+		})
+	}
+	return out
+}

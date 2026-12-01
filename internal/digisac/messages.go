@@ -29,12 +29,50 @@ type Message struct {
 	TicketDepartmentID Opt[string] `json:"ticketDepartmentId"`
 	CreatedAt          Opt[string] `json:"createdAt"`
 	UpdatedAt          Opt[string] `json:"updatedAt"`
+	DeletedAt          Opt[string] `json:"deletedAt"`
+
+	QuotedMessageID         Opt[string]                 `json:"quotedMessageId"`
+	ReactionParentMessageID Opt[string]                 `json:"reactionParentMessageId"`
+	IsRevokedReaction       Opt[bool]                   `json:"isRevokedReaction"`
+	Obfuscated              Opt[bool]                   `json:"obfuscated"`
+	Origin                  Opt[string]                 `json:"origin"`
+	Data                    Opt[MessageData]            `json:"data"`
+	MentionedList           Opt[[]Opt[IncludedContact]] `json:"mentionedList"`
 
 	// Relations, present only when the query includes them.
-	Contact Opt[IncludedContact] `json:"contact"`
-	Ticket  Opt[IncludedTicket]  `json:"ticket"`
-	From    Opt[IncludedContact] `json:"from"`
-	User    Opt[IncludedUser]    `json:"user"`
+	Contact   Opt[IncludedContact] `json:"contact"`
+	Ticket    Opt[IncludedTicket]  `json:"ticket"`
+	From      Opt[IncludedContact] `json:"from"`
+	User      Opt[IncludedUser]    `json:"user"`
+	File      Opt[IncludedFile]    `json:"file"`
+	Reactions Opt[[]Opt[Message]]  `json:"reactions"`
+}
+
+// MessageData is the data object of a message record. Its keys depend on
+// the record's type and channel; the API sends the booleans only when true.
+type MessageData struct {
+	Ack         Opt[Scalar]          `json:"ack"`
+	Edited      Opt[bool]            `json:"edited"`
+	SoftRevoked Opt[bool]            `json:"softRevoked"`
+	HasReaction Opt[bool]            `json:"hasReaction"`
+	Location    Opt[MessageLocation] `json:"location"`
+	VCard       Opt[VCards]          `json:"vcard"`
+}
+
+// MessageLocation is a shared location.
+type MessageLocation struct {
+	Lat Opt[float64] `json:"lat"`
+	Lng Opt[float64] `json:"lng"`
+}
+
+// IncludedFile is the File of a message, as the file include brings it.
+// Its signed url is left out: the CLI never prints it.
+type IncludedFile struct {
+	ID        Opt[string] `json:"id"`
+	Name      Opt[string] `json:"name"`
+	Mimetype  Opt[string] `json:"mimetype"`
+	Extension Opt[string] `json:"extension"`
+	Checksum  Opt[string] `json:"checksum"`
 }
 
 // IncludedContact is the contact of a record, as an include brings it.
@@ -59,12 +97,25 @@ func setMessageIncludes(q url.Values) {
 	}
 }
 
+// GetMessageWithReactions is GetMessage that also asks for the record's
+// reactions include (GET /api/v1/messages/:id).
+func (c *Client) GetMessageWithReactions(ctx context.Context, id string) (Message, bool, error) {
+	q := url.Values{}
+	setMessageIncludes(q)
+	q.Set("include["+strconv.Itoa(len(messageIncludes))+"]", "reactions")
+	return c.getMessage(ctx, id, q)
+}
+
 // GetMessage returns the message record id with the includes of every
 // message-record query (GET /api/v1/messages/:id). An empty or null body is
 // found false, and the caller decides what that means.
 func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, error) {
 	q := url.Values{}
 	setMessageIncludes(q)
+	return c.getMessage(ctx, id, q)
+}
+
+func (c *Client) getMessage(ctx context.Context, id string, q url.Values) (Message, bool, error) {
 	path := "/api/v1/messages/" + url.PathEscape(id) + "?" + q.Encode()
 	raw, err := c.fetch(ctx, path)
 	if err != nil {
