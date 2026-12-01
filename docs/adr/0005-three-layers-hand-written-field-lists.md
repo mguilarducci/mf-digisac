@@ -71,7 +71,7 @@ The Concise view, the Detailed view and `--fields` come from one hand-written li
 
 ## Imports
 
-Only these edges between our packages are allowed, and `depguard` in `.golangci.yaml` enforces them, so `mise run check` fails on any other:
+Only these edges between our packages are allowed. The table is the target: today `depguard` in `.golangci.yaml` enforces two of its rules, that `internal/` never imports `cmd/` and that only `_test.go` files import `internal/testutil`, so `mise run check` fails on those. #100 makes it enforce the whole table; until then code may still hold edges the table disallows, such as `internal/digisac` importing `internal/auth`.
 
 | Package | May import |
 |---|---|
