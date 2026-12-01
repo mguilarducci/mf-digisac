@@ -71,7 +71,7 @@ next_page_token; null means the last page.`,
 	return cmd
 }
 
-func runCommentsList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []schema.Field[activity.Comment]) error {
+func runCommentsList(ctx context.Context, stdout, debug io.Writer, q activity.CommentQuery, fields []schema.Field[activity.Comment]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)

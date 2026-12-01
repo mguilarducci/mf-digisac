@@ -72,7 +72,7 @@ next_page_token; null means the last page.`,
 	return cmd
 }
 
-func runEventsList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []schema.Field[activity.Event]) error {
+func runEventsList(ctx context.Context, stdout, debug io.Writer, q activity.EventQuery, fields []schema.Field[activity.Event]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)

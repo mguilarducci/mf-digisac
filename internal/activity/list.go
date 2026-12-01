@@ -2,7 +2,6 @@ package activity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -25,20 +24,27 @@ type ListParams struct {
 	Until string
 }
 
-// ListQuery is a list call checked and resolved to the page it fetches.
-// Only the Resolve methods of ListParams and MessageListParams make one.
-type ListQuery struct {
+// query is a list call checked and resolved to the page it fetches: what
+// every noun's query holds.
+type query struct {
 	params ListParams
-	// list is the noun the query lists: one of the list* constants. The
-	// page token carries it, so one noun never resumes another's pages.
-	list string
-	// author is the author filter of the Messages list, "" for every author and
-	// for the other lists.
-	author AuthorFilter
 	tok    paging.Token
 }
 
-// The nouns a ListQuery lists, as its page token holds them.
+// CommentQuery is a ListComments call checked and resolved to the page it
+// fetches. Only ListParams.ResolveComments makes one.
+type CommentQuery struct{ query }
+
+// EventQuery is a ListEvents call checked and resolved to the page it
+// fetches. Only ListParams.ResolveEvents makes one.
+type EventQuery struct{ query }
+
+// TimelineQuery is a Timeline call checked and resolved to the page it
+// fetches. Only ListParams.ResolveTimeline makes one.
+type TimelineQuery struct{ query }
+
+// The nouns a list lists, as its page token holds them, so one noun never
+// resumes another's pages.
 const (
 	listComments = "comments"
 	listEvents   = "events"
@@ -57,49 +63,52 @@ const (
 // paging.ErrInvalidLimit, and a page token the CLI did not make, or made
 // for another noun, limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
-func (p ListParams) ResolveComments(now time.Time) (ListQuery, error) {
-	return p.resolve(now, listComments, p.filters())
+func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
+	q, err := p.resolve(now, listComments, p.filters())
+	return CommentQuery{q}, err
 }
 
 // ResolveEvents is ResolveComments for ListEvents.
-func (p ListParams) ResolveEvents(now time.Time) (ListQuery, error) {
-	return p.resolve(now, listEvents, p.filters())
+func (p ListParams) ResolveEvents(now time.Time) (EventQuery, error) {
+	q, err := p.resolve(now, listEvents, p.filters())
+	return EventQuery{q}, err
 }
 
 // ResolveTimeline is ResolveComments for Timeline.
-func (p ListParams) ResolveTimeline(now time.Time) (ListQuery, error) {
-	return p.resolve(now, listTimeline, p.filters())
+func (p ListParams) ResolveTimeline(now time.Time) (TimelineQuery, error) {
+	q, err := p.resolve(now, listTimeline, p.filters())
+	return TimelineQuery{q}, err
 }
 
 // resolve resolves p for the noun list, which the page token's filters
 // hold beside the others given, so one noun never resumes another's pages.
-func (p ListParams) resolve(now time.Time, list string, filters map[string]string) (ListQuery, error) {
+func (p ListParams) resolve(now time.Time, list string, filters map[string]string) (query, error) {
 	filters["list"] = list
 	q := paging.Query{Filters: filters}
 	if p.PageToken == "" {
 		since, until, err := paging.Window(p.Since, p.Until, now)
 		if err != nil {
-			return ListQuery{}, fmt.Errorf("resolve list: %w", err)
+			return query{}, fmt.Errorf("resolve list: %w", err)
 		}
 		q.Since, q.Until = &since, &until
 	} else if err := paging.CheckWindowFlags(p.Since, p.Until); err != nil {
-		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
+		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
 	limit, err := paging.Limit(p.Limit)
 	if err != nil {
-		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
+		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
 	q.PerPage = limit
 	tok, err := paging.Resume(p.PageToken, q)
 	if err != nil {
-		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
+		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
 	if tok.Since == nil || tok.Until == nil {
-		return ListQuery{}, fmt.Errorf("resolve list: %w", &paging.InputError{
+		return query{}, fmt.Errorf("resolve list: %w", &paging.InputError{
 			Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "it has no time window",
 		})
 	}
-	return ListQuery{params: p, list: list, tok: tok}, nil
+	return query{params: p, tok: tok}, nil
 }
 
 // filters is p's scope and window flags in canonical form, as the page
@@ -119,16 +128,16 @@ func (p ListParams) filters() map[string]string {
 	return f
 }
 
-func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error) {
-	page, err := listPage(ctx, s, q, listComments, commentRecords, s.commentFromWire)
+func (s *service) ListComments(ctx context.Context, q CommentQuery) (paging.Page[Comment], error) {
+	page, err := listPage(ctx, s, q.query, commentRecords, s.commentFromWire)
 	if err != nil {
 		return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
 	}
 	return page, nil
 }
 
-func (s *service) ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error) {
-	page, err := listPage(ctx, s, q, listEvents, eventRecords, s.eventFromWire)
+func (s *service) ListEvents(ctx context.Context, q EventQuery) (paging.Page[Event], error) {
+	page, err := listPage(ctx, s, q.query, eventRecords, s.eventFromWire)
 	if err != nil {
 		return paging.Page[Event]{}, fmt.Errorf("list events: %w", err)
 	}
@@ -136,12 +145,8 @@ func (s *service) ListEvents(ctx context.Context, q ListQuery) (paging.Page[Even
 }
 
 // listPage fetches the page q resolved to, of the records where keeps, and
-// converts each with fromWire, in the API's order. q must have been
-// resolved for the noun list.
-func listPage[T any](ctx context.Context, s *service, q ListQuery, list string, where digisac.Where, fromWire func(digisac.Message) (T, error)) (paging.Page[T], error) {
-	if q.list != list {
-		return paging.Page[T]{}, fmt.Errorf("the query was resolved for %q, not %q", q.list, list)
-	}
+// converts each with fromWire, in the API's order.
+func listPage[T any](ctx context.Context, s *service, q query, where digisac.Where, fromWire func(digisac.Message) (T, error)) (paging.Page[T], error) {
 	w, err := s.list(ctx, q, where)
 	if err != nil {
 		return paging.Page[T]{}, err
@@ -151,11 +156,8 @@ func listPage[T any](ctx context.Context, s *service, q ListQuery, list string, 
 }
 
 // list fetches the page q resolved to, of the records where keeps.
-func (s *service) list(ctx context.Context, q ListQuery, where digisac.Where) (digisac.Page[digisac.Message], error) {
+func (s *service) list(ctx context.Context, q query, where digisac.Where) (digisac.Page[digisac.Message], error) {
 	tok := q.tok
-	if tok.Page < 1 {
-		return digisac.Page[digisac.Message]{}, errors.New("the query was not resolved with a Resolve method")
-	}
 	w, err := s.src.ListMessages(ctx, digisac.ListMessagesParams{
 		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},
 		ContactID:  q.params.Contact,

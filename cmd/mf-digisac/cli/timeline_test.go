@@ -6,9 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -220,41 +218,5 @@ func TestAgentHelpForTimelineIsReadOnlyWithExamplesAndGuidance(t *testing.T) {
 	}
 	if !strings.Contains(top, "\n  timeline ") {
 		t.Errorf("agent-help does not list timeline:\n%s", top)
-	}
-}
-
-// An Activity of no kind, which the domain keeps as a defensive path,
-// prints its kind and its base under activity.
-func TestTimelineItemOfNoKindPrintsItsBaseUnderActivity(t *testing.T) {
-	var b bytes.Buffer
-	it := activity.TimelineItem{Kind: "unknown{fax}", Activity: &activity.Base{
-		ID: "x1", Timestamp: time.Date(2026, 11, 20, 13, 0, 0, 0, time.UTC), Author: activity.Author{Kind: activity.AuthorKindContact},
-	}}
-	if err := writeTimelineItem(&b, it); err != nil {
-		t.Fatal(err)
-	}
-	want := `{"kind":"unknown{fax}","activity":{"id":"x1","timestamp":"2026-11-20T13:00:00Z","contact":null,"ticket":null,` +
-		`"author":{"kind":"contact","id":null,"name":null},"text":null}}`
-	if b.String() != want {
-		t.Errorf("item =\n%s\nwant\n%s", b.String(), want)
-	}
-}
-
-// The item's Kind picks the key and the model: an item whose Kind names a
-// model it does not carry is an error, never another kind's key.
-func TestTimelineItemWithoutTheModelItsKindNamesIsAnError(t *testing.T) {
-	base := activity.Base{ID: "x1"}
-	for name, it := range map[string]activity.TimelineItem{
-		"message":   {Kind: activity.KindMessage, Comment: &activity.Comment{Base: base}},
-		"comment":   {Kind: activity.KindComment, Event: &activity.Event{Base: base}},
-		"event":     {Kind: activity.KindEvent, Activity: &base},
-		"unknown{}": {Kind: "unknown{fax}", Message: &activity.Message{Base: base}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var b bytes.Buffer
-			if err := writeTimelineItem(&b, it); err == nil {
-				t.Errorf("item = %s, want an error", b.String())
-			}
-		})
 	}
 }

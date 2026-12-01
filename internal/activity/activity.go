@@ -87,7 +87,7 @@ type Service interface {
 	// ListComments returns the page q resolved to of the Comments of its
 	// Contact or Ticket in its Time window, oldest first. A record that
 	// lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
-	ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error)
+	ListComments(ctx context.Context, q CommentQuery) (paging.Page[Comment], error)
 	// GetEvent returns the Event id. It returns digisac.ErrNotFound when the
 	// API has no such record, including a 200 with an empty body, or when
 	// the record is not an Event; digisac.ErrUnexpectedResponse when it
@@ -97,7 +97,7 @@ type Service interface {
 	// ListEvents returns the page q resolved to of the Events of its Contact
 	// or Ticket in its Time window, oldest first. A record that lacks a
 	// usable id or timestamp is digisac.ErrUnexpectedResponse.
-	ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error)
+	ListEvents(ctx context.Context, q EventQuery) (paging.Page[Event], error)
 	// GetMessage returns the Message id with its reactions. It returns
 	// digisac.ErrNotFound when the API has no such record, including a 200
 	// with an empty body, or when the record is a Comment or an Event;
@@ -110,12 +110,12 @@ type Service interface {
 	// Contact or Ticket in its Time window, oldest first, of its author
 	// only when MessageListParams set one. Reactions are left nil. A record
 	// that lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
-	ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error)
+	ListMessages(ctx context.Context, q MessageQuery) (paging.Page[Message], error)
 	// Timeline returns the page q resolved to of every Activity of its
 	// Contact or Ticket in its Time window, oldest first, each classified
 	// once, in the API's order. A record that lacks a usable id or
 	// timestamp is digisac.ErrUnexpectedResponse.
-	Timeline(ctx context.Context, q ListQuery) (paging.Page[TimelineItem], error)
+	Timeline(ctx context.Context, q TimelineQuery) (paging.Page[TimelineItem], error)
 	// File opens the File of the Message id. It reads the Message with its
 	// file include and returns ErrNoFile when it has none. It returns
 	// digisac.ErrNotFound as GetMessage does; digisac.ErrUnexpectedResponse

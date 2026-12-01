@@ -38,25 +38,19 @@ func timeline(t *testing.T, pages map[string]string, p activity.ListParams) (pag
 	return page, srv.RequestedQueries(messagesPath), err
 }
 
-// itemID is the id of the item's one model, and whether exactly one is set.
-func itemID(it activity.TimelineItem) (string, bool) {
-	var ids []string
-	if it.Message != nil {
-		ids = append(ids, it.Message.ID)
+// itemID is the id of the item's model.
+func itemID(it activity.TimelineItem) string {
+	switch it := it.(type) {
+	case activity.Message:
+		return it.ID
+	case activity.Comment:
+		return it.ID
+	case activity.Event:
+		return it.ID
+	case activity.UnknownActivity:
+		return it.ID
 	}
-	if it.Comment != nil {
-		ids = append(ids, it.Comment.ID)
-	}
-	if it.Event != nil {
-		ids = append(ids, it.Event.ID)
-	}
-	if it.Activity != nil {
-		ids = append(ids, it.Activity.ID)
-	}
-	if len(ids) != 1 {
-		return "", false
-	}
-	return ids[0], true
+	return ""
 }
 
 func TestTimelineClassifiesEachRecordInTheAPIsOrder(t *testing.T) {
@@ -80,16 +74,15 @@ func TestTimelineClassifiesEachRecordInTheAPIsOrder(t *testing.T) {
 	}
 	for i, w := range want {
 		it := page.Items[i]
-		id, one := itemID(it)
-		if !one || id != w.id || it.Kind != w.kind {
-			t.Errorf("item %d = %s %q (one model: %v), want %s %q", i, it.Kind, id, one, w.kind, w.id)
+		if id := itemID(it); id != w.id || it.Kind() != w.kind {
+			t.Errorf("item %d = %s %q, want %s %q", i, it.Kind(), id, w.kind, w.id)
 		}
 	}
-	if m := page.Items[3].Message; m.Type == nil || *m.Type != "unknown{call_log}" {
-		t.Errorf("m2 type = %v, want unknown{call_log}", m.Type)
+	if m, ok := page.Items[3].(activity.Message); !ok || m.Type == nil || *m.Type != "unknown{call_log}" {
+		t.Errorf("m2 = %+v, want a Message of type unknown{call_log}", page.Items[3])
 	}
-	if m := page.Items[5].Message; m.Type != nil {
-		t.Errorf("m3 type = %q, want null: a wrong-typed enum prints null", *m.Type)
+	if m, ok := page.Items[5].(activity.Message); !ok || m.Type != nil {
+		t.Errorf("m3 = %+v, want a Message of type null: a wrong-typed enum prints null", page.Items[5])
 	}
 }
 
@@ -155,7 +148,7 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("page 2: %v", err)
 	}
-	if id, _ := itemID(second.Items[0]); id != "k2" || second.Next != "" {
+	if id := itemID(second.Items[0]); id != "k2" || second.Next != "" {
 		t.Errorf("page 2 = %s, next %q; want k2 and no next", id, second.Next)
 	}
 	queries := srv.RequestedQueries(messagesPath)
@@ -195,10 +188,10 @@ func TestTimelineReadsAnAbsentIsCommentAsFalse(t *testing.T) {
 	if err != nil || len(page.Items) != 2 {
 		t.Fatalf("Timeline = %v, %v; want two items", page.Items, err)
 	}
-	if got := page.Items[0].Kind; got != activity.KindMessage {
+	if got := page.Items[0].Kind(); got != activity.KindMessage {
 		t.Errorf("isComment absent: kind = %q, want message", got)
 	}
-	if got := page.Items[1].Kind; got != "unknown{chat}" {
+	if got := page.Items[1].Kind(); got != "unknown{chat}" {
 		t.Errorf("isComment null: kind = %q, want unknown{chat}", got)
 	}
 }
@@ -210,7 +203,7 @@ func TestTimelineItemOfNoKindWithAWrongTypedTypeIsUnknownWithoutARawType(t *test
 	if err != nil || len(page.Items) != 1 {
 		t.Fatalf("Timeline = %v, %v; want one item", page.Items, err)
 	}
-	if got := page.Items[0].Kind; got != "unknown{}" {
+	if got := page.Items[0].Kind(); got != "unknown{}" {
 		t.Errorf("kind = %q, want unknown{}", got)
 	}
 }

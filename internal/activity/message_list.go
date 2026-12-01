@@ -37,24 +37,32 @@ type MessageListParams struct {
 	Author AuthorFilter
 }
 
+// MessageQuery is a ListMessages call checked and resolved to the page it
+// fetches, with its author filter. Only MessageListParams.Resolve makes
+// one.
+type MessageQuery struct {
+	query
+
+	author AuthorFilter
+}
+
 // Resolve is ListParams.ResolveComments for ListMessages, with the author
 // kept in the page token. The caller checks Author against
 // ValidAuthorFilters, as the cli checks --author.
-func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
+func (p MessageListParams) Resolve(now time.Time) (MessageQuery, error) {
 	filters := p.filters()
 	if p.Author != "" {
 		filters["author"] = string(p.Author)
 	}
 	q, err := p.resolve(now, listMessages, filters)
 	if err != nil {
-		return ListQuery{}, err
+		return MessageQuery{}, err
 	}
-	q.author = p.Author
-	return q, nil
+	return MessageQuery{query: q, author: p.Author}, nil
 }
 
-func (s *service) ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error) {
-	page, err := listPage(ctx, s, q, listMessages, messagesBy(q.author), s.messageFromWire)
+func (s *service) ListMessages(ctx context.Context, q MessageQuery) (paging.Page[Message], error) {
+	page, err := listPage(ctx, s, q.query, messagesBy(q.author), s.messageFromWire)
 	if err != nil {
 		return paging.Page[Message]{}, fmt.Errorf("list messages: %w", err)
 	}

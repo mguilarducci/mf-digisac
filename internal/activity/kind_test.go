@@ -91,7 +91,7 @@ func TestEachNounsTableClassifiesTheSampleRecords(t *testing.T) {
 			if err != nil || len(page.Items) != 1 {
 				t.Fatalf("Timeline = %v, %v; want one item", page.Items, err)
 			}
-			if got := page.Items[0].Kind; got != tc.kind {
+			if got := page.Items[0].Kind(); got != tc.kind {
 				t.Errorf("Timeline kind = %q, want %q", got, tc.kind)
 			}
 		})

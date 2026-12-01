@@ -84,7 +84,7 @@ until are the window used. To read the next page, repeat the same call with
 	return cmd
 }
 
-func runMessagesList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []schema.Field[activity.Message]) error {
+func runMessagesList(ctx context.Context, stdout, debug io.Writer, q activity.MessageQuery, fields []schema.Field[activity.Message]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)

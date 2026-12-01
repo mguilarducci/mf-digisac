@@ -247,13 +247,6 @@ func TestListCommentsOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 	}
 }
 
-func TestListCommentsOfAnUnresolvedQueryFails(t *testing.T) {
-	svc, _ := newService(t, testutil.Routes{})
-	if _, err := svc.ListComments(context.Background(), activity.ListQuery{}); err == nil {
-		t.Error("ListComments(ListQuery{}) = nil error, want one")
-	}
-}
-
 func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
 	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, "c1", ""))
 	if err != nil {
@@ -261,29 +254,16 @@ func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
 	}
 	p := scoped(window, "c1", "")
 	p.PageToken = first.Next
-	for name, resolve := range map[string]func(time.Time) (activity.ListQuery, error){
-		"events":   p.ResolveEvents,
-		"timeline": p.ResolveTimeline,
-		"messages": activity.MessageListParams{ListParams: p}.Resolve,
+	resolveErr := func(_ any, err error) error { return err }
+	for name, resolve := range map[string]func(time.Time) error{
+		"events":   func(now time.Time) error { return resolveErr(p.ResolveEvents(now)) },
+		"timeline": func(now time.Time) error { return resolveErr(p.ResolveTimeline(now)) },
+		"messages": func(now time.Time) error { return resolveErr(activity.MessageListParams{ListParams: p}.Resolve(now)) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
+			if err := resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
 				t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
 			}
 		})
-	}
-}
-
-func TestListCommentsOfAQueryResolvedForAnotherNounFails(t *testing.T) {
-	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("1", "k1")}})
-	q, err := scoped(window, "c1", "").ResolveEvents(time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ListComments(context.Background(), q); err == nil {
-		t.Error("ListComments of an events query = nil error, want one")
-	}
-	if n := len(srv.RequestedQueries(messagesPath)); n != 0 {
-		t.Errorf("API calls = %d, want 0", n)
 	}
 }

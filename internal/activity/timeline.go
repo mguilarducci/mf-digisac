@@ -26,20 +26,47 @@ func ValidKinds() []Kind { return []Kind{KindMessage, KindComment, KindEvent} }
 // IsValid reports whether k is a known Kind.
 func (k Kind) IsValid() bool { return slices.Contains(ValidKinds(), k) }
 
-// TimelineItem is one Activity of a Timeline: its Kind and the model of
-// that kind. Exactly one of Message, Comment, Event and Activity is set:
-// Activity, the base alone, only for a record whose kind can't be told,
-// whose Kind is then unknown{<raw type>}.
-type TimelineItem struct {
-	Kind     Kind
-	Message  *Message
-	Comment  *Comment
-	Event    *Event
-	Activity *Base
+// TimelineItem is one Activity of a Timeline: a Message, a Comment, an
+// Event, or an UnknownActivity, a record whose kind can't be told. The
+// item is its model, so a kind never lacks the model it names.
+//
+//sumtype:decl
+type TimelineItem interface {
+	// Kind is the item's noun, or unknown{<raw type>} for an
+	// UnknownActivity.
+	Kind() Kind
+	timelineItem()
 }
 
-func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[TimelineItem], error) {
-	page, err := listPage(ctx, s, q, listTimeline, digisac.Where{}, s.timelineItemFromWire)
+// Kind is KindMessage.
+func (Message) Kind() Kind { return KindMessage }
+
+// Kind is KindComment.
+func (Comment) Kind() Kind { return KindComment }
+
+// Kind is KindEvent.
+func (Event) Kind() Kind { return KindEvent }
+
+func (Message) timelineItem()         {}
+func (Comment) timelineItem()         {}
+func (Event) timelineItem()           {}
+func (UnknownActivity) timelineItem() {}
+
+// UnknownActivity is a Timeline item whose kind can't be told: the base of
+// its record, with the record's raw type ("" for none, or one of the wrong
+// JSON type).
+type UnknownActivity struct {
+	Base
+
+	RawType string
+}
+
+// Kind is unknown{<raw type>}: no raw type is a Kind, so enum.FromWire,
+// with no table, gives its one rule for that.
+func (u UnknownActivity) Kind() Kind { return enum.FromWire[Kind](u.RawType, nil) }
+
+func (s *service) Timeline(ctx context.Context, q TimelineQuery) (paging.Page[TimelineItem], error) {
+	page, err := listPage(ctx, s, q.query, digisac.Where{}, s.timelineItemFromWire)
 	if err != nil {
 		return paging.Page[TimelineItem]{}, fmt.Errorf("list timeline: %w", err)
 	}
@@ -56,18 +83,13 @@ func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[Timeli
 func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 	switch {
 	case eventRecords.Keeps(w):
-		e, err := s.eventFromWire(w)
-		return TimelineItem{Kind: KindEvent, Event: &e}, err
+		return s.eventFromWire(w)
 	case commentRecords.Keeps(w):
-		c, err := s.commentFromWire(w)
-		return TimelineItem{Kind: KindComment, Comment: &c}, err
+		return s.commentFromWire(w)
 	case messageRecords.Keeps(w):
-		m, err := s.messageFromWire(w)
-		return TimelineItem{Kind: KindMessage, Message: &m}, err
+		return s.messageFromWire(w)
 	default:
 		b, err := baseFromWire(w, messageAuthor(w))
-		// No table: no raw type is a Kind, so FromWire always gives
-		// unknown{<raw>}, its one rule for that.
-		return TimelineItem{Kind: enum.FromWire[Kind](w.Type.Value(), nil), Activity: &b}, err
+		return UnknownActivity{Base: b, RawType: w.Type.Value()}, err
 	}
 }

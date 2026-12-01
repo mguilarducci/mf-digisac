@@ -6,7 +6,6 @@ package contact
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -200,9 +199,6 @@ func (s *service) Get(ctx context.Context, id string) (Contact, error) {
 }
 
 func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], error) {
-	if q.tok.Page < 1 {
-		return paging.Page[Contact]{}, errors.New("list contacts: the query was not resolved with ListParams.Resolve")
-	}
 	p, tok := q.params, q.tok
 	params := digisac.ListContactsParams{
 		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},

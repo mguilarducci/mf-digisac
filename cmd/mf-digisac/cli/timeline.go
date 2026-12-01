@@ -72,7 +72,7 @@ next_page_token; null means the last page.`,
 	return cmd
 }
 
-func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery) error {
+func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.TimelineQuery) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)
@@ -88,25 +88,22 @@ func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 // for an Activity whose kind can't be told {"kind", "activity": {…base…}}.
 // The key is the item's Kind, so the kind names live only in activity.
 func writeTimelineItem(b *bytes.Buffer, it activity.TimelineItem) error {
-	switch it.Kind {
-	case activity.KindMessage:
-		return writeTimelineObject(b, it.Kind, it.Message, activity.MessageFields())
-	case activity.KindComment:
-		return writeTimelineObject(b, it.Kind, it.Comment, activity.CommentFields())
-	case activity.KindEvent:
-		return writeTimelineObject(b, it.Kind, it.Event, activity.EventFields())
-	default:
-		return writeTimelineObject(b, it.Kind, it.Activity, activity.BaseFields())
+	switch it := it.(type) {
+	case activity.Message:
+		return writeTimelineObject(b, it.Kind(), it, activity.MessageFields())
+	case activity.Comment:
+		return writeTimelineObject(b, it.Kind(), it, activity.CommentFields())
+	case activity.Event:
+		return writeTimelineObject(b, it.Kind(), it, activity.EventFields())
+	case activity.UnknownActivity:
+		return writeTimelineObject(b, it.Kind(), it.Base, activity.BaseFields())
 	}
+	panic(fmt.Sprintf("write timeline item: %T is no TimelineItem", it)) // unreachable: gochecksumtype checks the switch
 }
 
 // writeTimelineObject writes {"kind": kind, "<key>": {…the Concise view of
-// v…}}, the key being kind, or activity for a kind that can't be told. A nil
-// v is an item without the model its kind names.
-func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v *T, fields []schema.Field[T]) error {
-	if v == nil {
-		return fmt.Errorf("write timeline item: kind %s has no model", kind)
-	}
+// v…}}, the key being kind, or activity for a kind that can't be told.
+func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v T, fields []schema.Field[T]) error {
 	key := string(kind)
 	if !kind.IsValid() {
 		key = "activity"
@@ -124,7 +121,7 @@ func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v *T, field
 	b.WriteByte(',')
 	b.Write(name)
 	b.WriteByte(':')
-	if err := writeObject(b, *v, conciseFields(fields)); err != nil {
+	if err := writeObject(b, v, conciseFields(fields)); err != nil {
 		return err
 	}
 	b.WriteByte('}')
