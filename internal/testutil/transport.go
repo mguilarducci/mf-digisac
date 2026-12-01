@@ -4,12 +4,17 @@
 package testutil
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 )
 
 // loopback is the only host a test may reach; httptest servers listen on it.
 const loopback = "127.0.0.1"
+
+// errRefused is the error LocalOnlyTransport returns for any host but
+// 127.0.0.1, before it dials.
+var errRefused = errors.New("testutil: request refused: tests may only reach " + loopback)
 
 // baseTransport is http.DefaultTransport as the process started, captured
 // before GuardDefaultTransport replaces it.
@@ -23,7 +28,7 @@ type LocalOnlyTransport struct{}
 // RoundTrip refuses req unless its host is 127.0.0.1.
 func (LocalOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if host := req.URL.Hostname(); host != loopback {
-		return nil, fmt.Errorf("testutil: request to %q refused: tests may only reach %s", host, loopback)
+		return nil, fmt.Errorf("%w: host %q", errRefused, host)
 	}
 	return baseTransport.RoundTrip(req) //nolint:wrapcheck // a RoundTripper passes the standard transport's error through unchanged
 }
