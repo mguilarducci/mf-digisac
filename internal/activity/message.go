@@ -199,8 +199,8 @@ func messageFromWire(w digisac.Message) (Message, error) {
 		Base:                  b,
 		Type:                  enumPtr(w.Type.Get, messageTypes),
 		File:                  fileFromWire(w.File),
-		QuotedMessage:         idRefOf(w.QuotedMessageID),
-		ReactionParentMessage: idRefOf(w.ReactionParentMessageID),
+		QuotedMessage:         idRefFromWire(w.QuotedMessageID),
+		ReactionParentMessage: idRefFromWire(w.ReactionParentMessageID),
 		Ack:                   ackFromWire(data.Ack),
 		Edited:                flagFromWire(data.Edited),
 		Revoked:               flagFromWire(data.SoftRevoked),
@@ -273,7 +273,7 @@ func fileFromWire(f digisac.Opt[digisac.IncludedFile]) *File {
 	return &File{ID: id, Name: w.Name.Ptr(), Mimetype: w.Mimetype.Ptr(), Extension: w.Extension.Ptr(), Checksum: w.Checksum.Ptr()}
 }
 
-func idRefOf(id digisac.Opt[string]) *IDRef {
+func idRefFromWire(id digisac.Opt[string]) *IDRef {
 	v, ok := id.Get()
 	if !ok {
 		return nil

@@ -105,7 +105,7 @@ adds every field, and --fields picks some.`,
   digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, activityFields(activity.MessageGetFields()))
+			fields, err := selectFields(cmd, messageGetFields())
 			if err != nil {
 				return err
 			}
@@ -132,4 +132,10 @@ func runMessagesGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 // renderer reads it.
 func messageFields() []field[activity.Message] {
 	return activityFields(activity.MessageFields())
+}
+
+// messageGetFields is the domain's field list of messages get, as the
+// renderer reads it.
+func messageGetFields() []field[activity.Message] {
+	return activityFields(activity.MessageGetFields())
 }
