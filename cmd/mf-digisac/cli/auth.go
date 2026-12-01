@@ -36,13 +36,13 @@ func newAuthLoginCmd() *cobra.Command {
 The token is always prompted for and read without echo, so it never lands in
 shell history. When stdin is not a terminal, the token is read from stdin.`,
 		Example: `  # Interactive
-  digisac auth login
+  mf-digisac auth login
 
   # URL as a flag, token prompted
-  digisac auth login --url https://acme.digisac.io/api/v1
+  mf-digisac auth login --url https://acme.digisac.io/api/v1
 
   # Token from a secret manager, via stdin
-  op read op://vault/digisac/token | digisac auth login --url https://acme.digisac.io/api/v1`,
+  op read op://vault/digisac/token | mf-digisac auth login --url https://acme.digisac.io/api/v1`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthLogin(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), url)
 		},

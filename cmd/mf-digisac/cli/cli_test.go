@@ -4,15 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
+
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
 // run builds a fresh root command, executes it with argv and stdin, and
@@ -38,8 +36,6 @@ func run(t *testing.T, env map[string]string, stdin string, args ...string) (std
 	err = cmd.Execute()
 	return out.String(), errOut.String(), err
 }
-
-const fakeToken = "tok_abcdefghijklmnop"
 
 // Paths of the fake API's endpoints.
 const (
@@ -72,88 +68,24 @@ var messagePages = map[string]string{
 		`],"total":3,"lastPage":2}`,
 }
 
-// routes maps each path of the fake API to its responses, keyed by the page
-// query parameter; a request without one is answered from the "" key.
-type routes map[string]map[string]string
-
 // defaultRoutes are the endpoints the fake API serves unless a test overrides
 // them. Adding an endpoint is one entry here.
-var defaultRoutes = routes{
+var defaultRoutes = testutil.Routes{
 	mePath:       {"": `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com"}`},
 	contactsPath: contactPages,
 	messagesPath: messagePages,
 }
 
-// fakeServer is a fake Digisac API serving routes. It records the query of
-// every request it answers, per path.
-type fakeServer struct {
-	*httptest.Server
-
-	routes routes
-
-	mu      sync.Mutex
-	queries map[string][]url.Values
-}
-
-// requestedQueries returns the queries of the requests to path served so far,
-// in order.
-func (f *fakeServer) requestedQueries(path string) []url.Values {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]url.Values(nil), f.queries[path]...)
-}
-
-// pageNumbers returns the page parameter of each query, in order.
-func pageNumbers(queries []url.Values) []string {
-	pages := make([]string, len(queries))
-	for i, q := range queries {
-		pages[i] = q.Get("page")
-	}
-	return pages
-}
-
 // fakeDigisac serves defaultRoutes, with each path in overrides replacing the
-// default one. Requests without "Authorization: Bearer <fakeToken>" get 401;
-// an unknown path or page gets 404.
-func fakeDigisac(t *testing.T, overrides ...routes) *fakeServer {
+// default one.
+func fakeDigisac(t *testing.T, overrides ...testutil.Routes) *testutil.FakeServer {
 	t.Helper()
-	f := &fakeServer{routes: routes{}, queries: map[string][]url.Values{}}
-	for _, r := range append([]routes{defaultRoutes}, overrides...) {
-		for path, pages := range r {
-			f.routes[path] = pages
-		}
-	}
-	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+fakeToken {
-			http.Error(w, `{"message":"unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-		pages, ok := f.routes[r.URL.Path]
-		if !ok || r.Method != http.MethodGet {
-			http.NotFound(w, r)
-			return
-		}
-		q := r.URL.Query()
-		f.mu.Lock()
-		f.queries[r.URL.Path] = append(f.queries[r.URL.Path], q)
-		f.mu.Unlock()
-		body, ok := pages[q.Get("page")]
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write([]byte(body)); err != nil {
-			t.Error(err)
-		}
-	}))
-	t.Cleanup(f.Close)
-	return f
+	return testutil.NewFakeDigisac(t, append([]testutil.Routes{defaultRoutes}, overrides...)...)
 }
 
 // envCredentials points DIGISAC_URL and DIGISAC_TOKEN at srv.
-func envCredentials(srv *fakeServer) map[string]string {
-	return map[string]string{"DIGISAC_URL": srv.URL + "/api/v1", "DIGISAC_TOKEN": fakeToken}
+func envCredentials(srv *testutil.FakeServer) map[string]string {
+	return map[string]string{"DIGISAC_URL": srv.URL + "/api/v1", "DIGISAC_TOKEN": testutil.FakeToken}
 }
 
 func TestAuthStatusTable(t *testing.T) {
@@ -213,7 +145,7 @@ func configPath(configHome string) string {
 func TestAuthLoginSavesVerifiedToken(t *testing.T) {
 	srv := fakeDigisac(t)
 
-	_, stderr, err := run(t, nil, fakeToken+"\n", "auth", "login", "--url", srv.URL+"/api/v1")
+	_, stderr, err := run(t, nil, testutil.FakeToken+"\n", "auth", "login", "--url", srv.URL+"/api/v1")
 	if err != nil {
 		t.Fatalf("auth login: %v", err)
 	}
@@ -230,7 +162,7 @@ func TestAuthLoginSavesVerifiedToken(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatalf("decode config %q: %v", raw, err)
 	}
-	want := map[string]string{"url": srv.URL, "token": fakeToken}
+	want := map[string]string{"url": srv.URL, "token": testutil.FakeToken}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("config = %v, want %v", got, want)
 	}

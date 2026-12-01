@@ -29,10 +29,10 @@ func newContactsListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List contacts",
 		Example: `  # First page as a table
-  digisac contacts list
+  mf-digisac contacts list
 
   # Every page, as JSON
-  digisac contacts list --all -o json`,
+  mf-digisac contacts list --all -o json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			format, err := listFormat(cmd)
 			if err != nil {
