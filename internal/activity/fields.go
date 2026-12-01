@@ -13,6 +13,15 @@ func CommentFields() []schema.Field[Comment] {
 	return baseFields(func(c Comment) Base { return c.Base }, nil)
 }
 
+// EventFields is the Event schema in print order: the Concise base, the
+// Event's type and assignment, then what every Detailed view adds.
+func EventFields() []schema.Field[Event] {
+	return baseFields(func(e Event) Base { return e.Base }, []schema.Field[Event]{
+		schema.Concise("type", func(e Event) any { return e.Type }),
+		schema.Concise("assignment", func(e Event) any { return e.Assignment }),
+	})
+}
+
 // baseFields is the Activity base as fields of T, whose Base base returns:
 // the Concise base, then own, the Concise fields of T's kind, then what every
 // Detailed view adds, ending with deleted_at.

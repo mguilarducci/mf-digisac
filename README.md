@@ -38,6 +38,8 @@ instead.
 | `contacts get` | Print one Contact, with tags and custom fields in `--detailed` | `mf-digisac contacts get <id> --detailed` |
 | `comments list` | List a Contact's or a Ticket's internal Comments | `mf-digisac comments list --ticket <id> --since 2026-11-01` |
 | `comments get` | Print one Comment | `mf-digisac comments get <id>` |
+| `events list` | List a Contact's or a Ticket's Events (Ticket opened, moved, closed…) | `mf-digisac events list --ticket <id> --since 7d` |
+| `events get` | Print one Event | `mf-digisac events get <id>` |
 | `version` | Print the plugin version | `mf-digisac version` |
 
 A `list` prints `{items, next_page_token, since, until}`: repeat the same call

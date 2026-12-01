@@ -94,6 +94,7 @@ func TestListCommentsAsksTheAPIForOneScopesCommentsInTheWindow(t *testing.T) {
 		"include[3]": {"from"}, "include[4]": {"user"},
 		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},
 		"where[$or][0][isComment]": {"true"}, "where[$or][1][type]": {"comment"},
+		"where[type][$notIn][0]": {"ticket"}, "where[type][$notIn][1]": {"summary"}, "where[type][$notIn][2]": {"bot_action"},
 		"where[timestamp][$gte]": {"2026-11-01T00:00:00Z"}, "where[timestamp][$lt]": {"2026-11-02T12:00:00Z"},
 	}
 	for name, tc := range map[string]struct {
@@ -250,6 +251,25 @@ func TestListCommentsOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 		scoped(window, contactID, ""))
 	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
 		t.Errorf("err = %v, want it to wrap ErrUnexpectedResponse", err)
+	}
+}
+
+func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
+	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, contactID, ""))
+	if err != nil {
+		t.Fatalf("page 1: %v", err)
+	}
+	p := scoped(window, contactID, "")
+	p.PageToken = first.Next
+	resolveErr := func(_ any, err error) error { return err }
+	for name, resolve := range map[string]func(time.Time) error{
+		"events": func(now time.Time) error { return resolveErr(p.ResolveEvents(now)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
+				t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
+			}
+		})
 	}
 }
 

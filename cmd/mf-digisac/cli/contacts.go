@@ -29,7 +29,7 @@ func newContactsListCmd() *cobra.Command {
 	var p contact.ListParams
 	var typ string
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   useList,
 		Short: "List the Contacts of the Account",
 		Long: `List every Contact of the Account, oldest first, one page per call. The
 output is {items, next_page_token, since, until}; since and until are always
@@ -75,7 +75,7 @@ same call with --page-token set to next_page_token; null means the last page.`,
 
 func newContactsGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "get <id>",
+		Use:   useGet,
 		Short: "Print one Contact",
 		Long: `Print the Contact with this id. The Concise view is the default; --detailed
 adds every field, including tags and custom fields, and --fields picks some.`,

@@ -112,11 +112,15 @@ func TestGetCommentTellsACommentByEitherMark(t *testing.T) {
 
 func TestGetCommentOfAnotherKindOfRecordIsNotFound(t *testing.T) {
 	for name, body := range map[string]string{
-		"a message":        `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`,
-		"an event":         `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":false}`,
-		"no type nor mark": `{"id":"k1","timestamp":"2026-11-20T13:00:00Z"}`,
-		"an empty 200":     ``,
-		"a JSON null":      `null`,
+		"a message": `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`,
+		"an event":  `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":false}`,
+		// An Event type wins over the isComment mark: the record is an Event.
+		"a marked ticket":     `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":true}`,
+		"a marked summary":    `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"summary","isComment":true}`,
+		"a marked bot_action": `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"bot_action","isComment":true}`,
+		"no type nor mark":    `{"id":"k1","timestamp":"2026-11-20T13:00:00Z"}`,
+		"an empty 200":        ``,
+		"a JSON null":         `null`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := getComment(t, body)
@@ -217,20 +221,25 @@ func TestGetCommentPassesTheClientSentinelsThrough(t *testing.T) {
 	}
 }
 
-// deleted_at is kept on every Activity (ADR 0002, #93): a Comment keeps the
-// record's deletedAt.
+// deleted_at is kept on every Activity (ADR 0002, #93): a Comment and an
+// Event keep the record's deletedAt.
 func TestEveryActivityKeepsDeletedAt(t *testing.T) {
 	const deleted = `"deletedAt":"2026-11-21T09:00:00.000-03:00"`
 	svc, _ := newService(t, testutil.Routes{
 		"/api/v1/messages/7f8c2b1e-0000-4000-8000-000000000011": {"": `{"id":"c1","timestamp":"2026-11-20T13:00:00Z","type":"comment","isComment":true,` + deleted + `}`},
+		"/api/v1/messages/7f8c2b1e-0000-4000-8000-000000006531": {"": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary",` + deleted + `}`},
 	})
 	ctx := context.Background()
 	c, err := svc.GetComment(ctx, "7f8c2b1e-0000-4000-8000-000000000011")
 	if err != nil {
 		t.Fatal(err)
 	}
+	e, err := svc.GetEvent(ctx, "7f8c2b1e-0000-4000-8000-000000006531")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := testutil.At("2026-11-21T12:00:00Z")
-	for kind, got := range map[string]*time.Time{"comment": c.DeletedAt} {
+	for kind, got := range map[string]*time.Time{"comment": c.DeletedAt, "event": e.DeletedAt} {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s deleted_at = %s, want %s", kind, testutil.Dump(got), testutil.Dump(want))
 		}

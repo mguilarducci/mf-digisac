@@ -35,10 +35,15 @@ type query struct {
 // fetches. Only ListParams.ResolveComments makes one.
 type CommentQuery struct{ query }
 
+// EventQuery is a ListEvents call checked and resolved to the page it
+// fetches. Only ListParams.ResolveEvents makes one.
+type EventQuery struct{ query }
+
 // The nouns a list lists, as its page token holds them, so one noun never
 // resumes another's pages.
 const (
 	listComments = "comments"
+	listEvents   = "events"
 )
 
 // ResolveComments checks p and resolves it to the page of ListComments it
@@ -55,6 +60,12 @@ const (
 func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
 	q, err := p.resolve(now, listComments, p.filters())
 	return CommentQuery{q}, err
+}
+
+// ResolveEvents is ResolveComments for ListEvents.
+func (p ListParams) ResolveEvents(now time.Time) (EventQuery, error) {
+	q, err := p.resolve(now, listEvents, p.filters())
+	return EventQuery{q}, err
 }
 
 // resolve resolves p for the noun list, which the page token's filters
@@ -121,6 +132,14 @@ func (s *service) ListComments(ctx context.Context, q CommentQuery) (paging.Page
 	page, err := listPage(ctx, s, q.query, commentRecords, s.commentFromWire)
 	if err != nil {
 		return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
+	}
+	return page, nil
+}
+
+func (s *service) ListEvents(ctx context.Context, q EventQuery) (paging.Page[Event], error) {
+	page, err := listPage(ctx, s, q.query, eventRecords, s.eventFromWire)
+	if err != nil {
+		return paging.Page[Event]{}, fmt.Errorf("list events: %w", err)
 	}
 	return page, nil
 }

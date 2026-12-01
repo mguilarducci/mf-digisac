@@ -9,7 +9,8 @@ import (
 // Postgres) reads it: every condition of All holds and, when Any has some,
 // at least one of Any. The domain declares one Where per kind of record and
 // both sends it with a list and checks a record read alone with Keeps, so
-// the two never disagree. A column holds at most one condition in All.
+// the two never disagree. A column holds at most one condition of each
+// operator in All.
 type Where struct {
 	All []Cond
 	Any []Cond
@@ -33,18 +34,37 @@ var (
 	ColumnIsBroadcast = Column{"isBroadcast"}
 )
 
-// Cond is one condition of a Where on one column. Eq makes one.
+// Cond is one condition of a Where on one column. Eq, In and NotIn make
+// one.
 type Cond struct {
 	column Column
-	value  string
+	op     op
+	values []string
 }
+
+type op string
+
+const (
+	opEq    op = ""
+	opIn    op = "$in"
+	opNotIn op = "$notIn"
+)
 
 // Eq is column = value.
 func Eq(column Column, value string) Cond {
-	return Cond{column: column, value: value}
+	return Cond{column: column, op: opEq, values: []string{value}}
 }
 
-// set adds w to the query q: where[col], and under where[$or][i] for Any.
+// In is column IN (values).
+func In(column Column, values ...string) Cond { return Cond{column: column, op: opIn, values: values} }
+
+// NotIn is column NOT IN (values).
+func NotIn(column Column, values ...string) Cond {
+	return Cond{column: column, op: opNotIn, values: values}
+}
+
+// set adds w to the query q: where[col], where[col][$in|$notIn][i], and
+// under where[$or][i] for Any.
 func (w Where) set(q url.Values) {
 	for _, c := range w.All {
 		c.set(q, "where")
@@ -55,7 +75,14 @@ func (w Where) set(q url.Values) {
 }
 
 func (c Cond) set(q url.Values, prefix string) {
-	q.Set(prefix+"["+c.column.name+"]", c.value)
+	key := prefix + "[" + c.column.name + "]"
+	if c.op == opEq {
+		q.Set(key, c.values[0])
+		return
+	}
+	for i, v := range c.values {
+		q.Set(key+"["+string(c.op)+"]["+strconv.Itoa(i)+"]", v)
+	}
 }
 
 // Row is a record whose columns a Where reads.
@@ -65,8 +92,8 @@ type Row interface {
 }
 
 // Keeps reports whether the API, filtering by w, keeps r. It follows SQL's
-// three-valued logic: a comparison with NULL is unknown, and a where keeps
-// a row only when it is true.
+// three-valued logic: a comparison with NULL is unknown, NOT IN of NULL
+// too, and a where keeps a row only when it is true.
 func (w Where) Keeps(r Row) bool {
 	all := triTrue
 	for _, c := range w.All {
@@ -92,7 +119,17 @@ const (
 	triTrue
 )
 
-func (c Cond) eval(r Row) tri { return r.Column(c.column).eq(c.value) }
+func (c Cond) eval(r Row) tri {
+	cell := r.Column(c.column)
+	in := triFalse
+	for _, v := range c.values {
+		in = max(in, cell.eq(v))
+	}
+	if c.op == opNotIn {
+		return triTrue - in
+	}
+	return in
+}
 
 // Cell is one column of a record as the API's where compares it: NULL, a
 // value, or a value of the wrong JSON type, which equals no value.

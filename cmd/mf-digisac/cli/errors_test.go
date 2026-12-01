@@ -84,6 +84,8 @@ func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 		{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 		{"comments", "list", "--contact", listContact},
 		{"comments", "get", "7f8c2b1e-0000-4000-8000-000000000004"},
+		{"events", "list", "--ticket", listTicket},
+		{"events", "get", "7f8c2b1e-0000-4000-8000-000000006531"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			got, exit := failure(t, nil, args...)
@@ -159,6 +161,7 @@ func TestAListErrorNamesItsListOnce(t *testing.T) {
 		"list contacts: ": {"contacts", "list"},
 		"get contact 7f8c2b1e-0000-4000-8000-000000000001: ": {"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 		"list comments: ": {"comments", "list", "--contact", listContact},
+		"list events: ":   {"events", "list", "--contact", listContact},
 	} {
 		t.Run(prefix, func(t *testing.T) {
 			got, _ := failure(t, env, args...)
@@ -332,7 +335,10 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 				t.Errorf("message = %q, want no %q", got.Error.Message, tc.domain)
 			}
 			// The context of the call comes first, once.
-			ctx := map[string]string{"contacts": "list contacts: resolve contacts list: ", "comments": "list comments: resolve list: "}[tc.args[0]]
+			ctx := "list " + tc.args[0] + ": resolve list: "
+			if tc.args[0] == "contacts" {
+				ctx = "list contacts: resolve contacts list: "
+			}
 			if !strings.HasPrefix(got.Error.Message, ctx) || strings.Count(got.Error.Message, ctx) != 1 {
 				t.Errorf("message = %q, want it to start with %q once", got.Error.Message, ctx)
 			}

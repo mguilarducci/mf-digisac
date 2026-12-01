@@ -29,7 +29,7 @@ Contact's Timeline, which the Contact never sees.`,
 func newCommentsListCmd() *cobra.Command {
 	var p activity.ListParams
 	cmd := &cobra.Command{
-		Use:   "list",
+		Use:   useList,
 		Short: "List the Comments of one Contact or one Ticket",
 		Long: `List the Comments of exactly one Contact (--contact) or one Ticket
 (--ticket) in a time window, oldest first, one page per call. The output is
@@ -71,7 +71,7 @@ next_page_token; null means the last page.`,
 
 func newCommentsGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "get <id>",
+		Use:   useGet,
 		Short: "Print one Comment",
 		Long: `Print the Comment with this id. An id of a Message or an Event is
 not_found. The Concise view is the default; --detailed adds every field, and

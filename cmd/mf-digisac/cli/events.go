@@ -1,0 +1,98 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/mguilarducci/mf-digisac/internal/activity"
+	"github.com/mguilarducci/mf-digisac/internal/app"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
+)
+
+func newEventsCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "events",
+		Short: "Read the Events of a Contact or a Ticket",
+		Long: `Commands for reading Events: what Digisac writes when a Ticket opens, moves
+or closes, a ticket summary or a bot step. The Contact never sees them.`,
+		Args: usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	cmd.AddCommand(newEventsListCmd(), newEventsGetCmd())
+	return cmd
+}
+
+func newEventsListCmd() *cobra.Command {
+	var p activity.ListParams
+	cmd := &cobra.Command{
+		Use:   useList,
+		Short: "List the Events of one Contact or one Ticket",
+		Long: `List the Events of exactly one Contact (--contact) or one Ticket (--ticket)
+in a time window, oldest first, one page per call. Each Event has a type
+(ticket_open, ticket_transfer, ticket_close, summary, bot_action) and, for a
+Ticket's move, an assignment from and to a User and a Department. The output
+is {items, next_page_token, since, until}; since and until are the window
+used. To read the next page, repeat the same call with --page-token set to
+next_page_token; null means the last page.`,
+		Example: `  # How a Ticket moved through Users and Departments
+  mf-digisac events list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
+
+  # A Contact's Events of the last 7 days
+  mf-digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d
+
+  # The next page: the same call plus the token the last one printed
+  mf-digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d --page-token <next_page_token>`,
+		Args: usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
+				return err
+			}
+			fields, err := selectFields(cmd, activity.EventFields())
+			if err != nil {
+				return err
+			}
+			q, err := p.ResolveEvents(time.Now())
+			if err != nil {
+				return fmt.Errorf("list events: %w", err)
+			}
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Event], error) {
+				return a.Activities.ListEvents(ctx, q)
+			}, pageOf(fields))
+		},
+	}
+	addScopeFlags(cmd, &p.Contact, &p.Ticket)
+	addWindowFlags(cmd, &p.Since, &p.Until)
+	addPageFlags(cmd, &p.Limit, &p.PageToken)
+	addViewFlags(cmd)
+	return cmd
+}
+
+func newEventsGetCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   useGet,
+		Short: "Print one Event",
+		Long: `Print the Event with this id. An id of a Message or a Comment is
+not_found. The Concise view is the default; --detailed adds every field, and
+--fields picks some.`,
+		Example: `  # The Concise view
+  mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005
+
+  # Every field
+  mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			fields, err := selectFields(cmd, activity.EventFields())
+			if err != nil {
+				return err
+			}
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (activity.Event, error) {
+				return a.Activities.GetEvent(ctx, args[0])
+			}, objectOf(fields))
+		},
+	}
+	addViewFlags(cmd)
+	return cmd
+}
