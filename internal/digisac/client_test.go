@@ -182,7 +182,7 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		"/api/v1/contacts": {"2": `{"data":[{"id":"c1","name":"Ada Lovelace","serviceId":"s1","data":{"number":"5511999990001"},"extra":true}],"total":11,"lastPage":2}`},
 	})
 
-	page, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 2, PerPage: 10}})
+	page, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 2, PerPage: new(10)}})
 	if err != nil {
 		t.Fatalf("ListContacts: %v", err)
 	}
@@ -304,7 +304,7 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 		"/api/v1/contacts": {"1": `{"data":[{"id":"c1","name":"Ada","serviceId":"s1","data":{"number":"1"}}],"total":"3","lastPage":"many"}`},
 	})
 
-	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 1}})
+	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(1)}})
 	if err != nil || len(got.Data) != 1 || got.Data[0].ID.Value() != "c1" {
 		t.Errorf("ListContacts = %+v, %v, want c1", got, err)
 	}
@@ -314,7 +314,7 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 // without DIGISAC_DEBUG, show the query's keys but never its values.
 func TestListErrorsLeaveTheQueryValuesOut(t *testing.T) {
 	const secret = "maria@example.com"
-	params := digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}, Search: secret, ServiceID: "s-secret"}
+	params := digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}, Search: secret, ServiceID: "s-secret"}
 	failing := statusServer(t, http.StatusInternalServerError, `{"message":"boom"}`)
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
@@ -333,13 +333,13 @@ func TestListErrorsLeaveTheQueryValuesOut(t *testing.T) {
 func TestAListResponseWithoutADataArrayIsUnexpected(t *testing.T) {
 	for _, body := range []string{`{}`, `{"data":null}`, `{"lastPage":1}`} {
 		srv := statusServer(t, http.StatusOK, body)
-		_, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}})
+		_, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}})
 		if !errors.Is(err, digisac.ErrUnexpectedResponse) {
 			t.Errorf("%s: err = %v, want ErrUnexpectedResponse", body, err)
 		}
 	}
 	srv := statusServer(t, http.StatusOK, `{"data":[]}`)
-	if _, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}}); err != nil {
+	if _, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}}); err != nil {
 		t.Errorf(`{"data":[]}: err = %v, want an empty page`, err)
 	}
 }

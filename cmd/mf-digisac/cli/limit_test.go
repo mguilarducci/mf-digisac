@@ -32,7 +32,7 @@ func pagedServer(t *testing.T) *testutil.FakeServer {
 // maximum of its own.
 func TestEveryListSendsItsLimitAsThePageSize(t *testing.T) {
 	for name, l := range pagedLists {
-		for _, limit := range []string{"200", "7"} {
+		for _, limit := range []string{"200", "7", "0", "-1"} {
 			t.Run(name+" "+limit, func(t *testing.T) {
 				srv := pagedServer(t)
 				if _, _, err := run(t, envCredentials(srv), "", append(l.args, "--limit", limit)...); err != nil {
@@ -44,5 +44,22 @@ func TestEveryListSendsItsLimitAsThePageSize(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A list without --limit sends no page size, so the API's own default
+// applies.
+func TestEveryListWithoutALimitSendsNoPageSize(t *testing.T) {
+	for name, l := range pagedLists {
+		t.Run(name, func(t *testing.T) {
+			srv := pagedServer(t)
+			if _, _, err := run(t, envCredentials(srv), "", l.args...); err != nil {
+				t.Fatal(err)
+			}
+			queries := srv.RequestedQueries(l.path)
+			if len(queries) != 1 || queries[0].Has("perPage") {
+				t.Errorf("queries = %v, want one without perPage", queries)
+			}
+		})
 	}
 }

@@ -191,7 +191,7 @@ func listComments(t *testing.T, srv *testutil.FakeServer, args ...string) string
 func TestCommentsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 	srv := commentsServer(t, map[string]string{"1": commentsPage1})
 	got := listComments(t, srv, append([]string{"--contact", listContact}, commentsWindow...)...)
-	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	next := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"contact":"` + listContact + `","list":"comments","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(commentConcise, "\n")) + "\n  ],\n" +
 		"  \"next_page_token\": \"" + next + "\",\n" +
@@ -250,7 +250,7 @@ func TestCommentsListFreezesTheWindowInThePageToken(t *testing.T) {
 }
 
 func TestCommentsListUsageErrors(t *testing.T) {
-	tok := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	tok := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"contact":"` + listContact + `","list":"comments","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	for name, tc := range map[string]struct {
 		args []string
@@ -264,10 +264,9 @@ func TestCommentsListUsageErrors(t *testing.T) {
 		"another since":       {[]string{"--contact", listContact, "--since", "2026-10-01", "--until", "2026-11-22T00:00:00Z", "--page-token", tok}, []string{"--page-token"}},
 		"the default window":  {[]string{"--contact", listContact, "--page-token", tok}, []string{"--page-token"}},
 		"another scope":       {append([]string{"--ticket", listTicket, "--page-token", tok}, commentsWindow...), []string{"--page-token"}},
-		"another limit":       {append([]string{"--contact", listContact, "--limit", "20", "--page-token", tok}, commentsWindow...), []string{"--limit 15"}},
-		"negative limit":      {[]string{"--contact", listContact, "--limit", "-1"}, []string{"--limit"}},
+		"another limit":       {append([]string{"--contact", listContact, "--limit", "20", "--page-token", tok}, commentsWindow...), []string{"made with no --limit, and this call has --limit 20"}},
 		"malformed token":     {[]string{"--contact", listContact, "--page-token", "garbage!"}, []string{"--page-token"}},
-		"a contacts token":    {[]string{"--contact", listContact, "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)}, []string{"--page-token"}},
+		"a contacts token":    {[]string{"--contact", listContact, "--page-token", token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)}, []string{"--page-token"}},
 		"unknown field":       {[]string{"--contact", listContact, "--fields", "nope"}, []string{"ticket_department"}},
 		"fields and detailed": {[]string{"--contact", listContact, "--fields", "id", "--detailed"}, nil},
 		"an argument":         {[]string{"k1", "--contact", listContact}, nil},

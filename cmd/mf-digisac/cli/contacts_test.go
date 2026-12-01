@@ -303,7 +303,7 @@ func indent(s string) string {
 func TestContactsListPrintsTheEnvelopeWithConciseItems(t *testing.T) {
 	srv := contactsServer(t, map[string]string{"1": contactsPage1})
 	got := listContacts(t, srv)
-	next := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
+	next := token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)
 	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(contactConcise, "\n")) + "\n  ],\n" +
 		"  \"next_page_token\": \"" + next + "\",\n" +
 		"  \"since\": null,\n" +
@@ -379,7 +379,7 @@ func TestContactsListOfNoContactsIsAnEmptyPage(t *testing.T) {
 
 func TestContactsListAppliesTheViewToEachItem(t *testing.T) {
 	srv := contactsServer(t, map[string]string{"2": contactsPage2})
-	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
+	tok := token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)
 	got := listContacts(t, srv, "--fields", "name,id", "--page-token", tok)
 	want := "{\n  \"items\": [\n    {\n      \"id\": \"c2\",\n      \"name\": \"Joao\"\n    }\n  ],\n" +
 		"  \"next_page_token\": null,\n  \"since\": null,\n  \"until\": null\n}\n"
@@ -398,18 +398,17 @@ func TestContactsListAppliesTheViewToEachItem(t *testing.T) {
 }
 
 func TestContactsListUsageErrors(t *testing.T) {
-	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	tok := token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{"type":"group"}}`)
 	for name, tc := range map[string]struct {
 		args []string
 		want []string
 	}{
 		"unknown type":      {[]string{"--type", "person"}, []string{`"person"`, "individual, group, broadcast, self"}},
 		"empty type":        {[]string{"--type", ""}, []string{`""`, "individual, group, broadcast, self"}},
-		"negative limit":    {[]string{"--limit", "-1"}, []string{"--limit"}},
 		"malformed token":   {[]string{"--page-token", "garbage!"}, []string{"--page-token"}},
 		"another filter":    {[]string{"--type", "self", "--page-token", tok}, []string{"--page-token"}},
 		"a dropped filter":  {[]string{"--page-token", tok}, []string{"--page-token"}},
-		"another limit":     {[]string{"--type", "group", "--limit", "20", "--page-token", tok}, []string{"--limit 15"}},
+		"another limit":     {[]string{"--type", "group", "--limit", "20", "--page-token", tok}, []string{"made with no --limit, and this call has --limit 20"}},
 		"fields + detailed": {[]string{"--fields", "id", "--detailed"}, nil},
 		"unknown field":     {[]string{"--fields", "nope"}, []string{`"nope"`, "id, name, internal_name", "group"}},
 		"a get-only field":  {[]string{"--fields", "id,tags"}, []string{`"tags"`, "group"}},
@@ -440,10 +439,9 @@ func TestContactsListUsageErrors(t *testing.T) {
 // A usage error never depends on the environment: without credentials it
 // is still exit 2, never not_authenticated.
 func TestContactsListUsageErrorsWithoutCredentials(t *testing.T) {
-	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	tok := token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{"type":"group"}}`)
 	for name, args := range map[string][]string{
 		"unknown type":    {"--type", "person"},
-		"negative limit":  {"--limit", "-1"},
 		"malformed token": {"--page-token", "garbage!"},
 		"another filter":  {"--type", "self", "--page-token", tok},
 	} {

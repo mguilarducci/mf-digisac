@@ -89,7 +89,7 @@ func TestListCommentsReturnsTheCommentModelsAndTheWindow(t *testing.T) {
 // is where[timestamp] and the order is ascending by timestamp.
 func TestListCommentsAsksTheAPIForOneScopesCommentsInTheWindow(t *testing.T) {
 	base := url.Values{
-		"page": {"1"}, "perPage": {"15"},
+		"page":       {"1"},
 		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
 		"include[3]": {"from"}, "include[4]": {"user"},
 		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},
@@ -210,7 +210,7 @@ func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
 		"no window flags": {Contact: contactID},
 		"another contact": scoped(window, otherContactID, ""),
 		"a ticket":        scoped(window, "", ticketID),
-		"another limit":   {Contact: contactID, Since: window.Since, Until: window.Until, Limit: 20},
+		"another limit":   {Contact: contactID, Since: window.Since, Until: window.Until, Limit: new(20)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p.PageToken = first.Next
@@ -237,10 +237,7 @@ func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 	}
 }
 
-func TestResolveRejectsALimitOrTokenItCannotRead(t *testing.T) {
-	if _, err := (activity.ListParams{Contact: contactID, Limit: -1}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
-		t.Errorf("negative limit: %v, want ErrInvalidLimit", err)
-	}
+func TestResolveRejectsATokenItCannotRead(t *testing.T) {
 	if _, err := (activity.ListParams{Contact: contactID, PageToken: "garbage!"}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
 		t.Errorf("malformed token: %v, want ErrInvalidToken", err)
 	}
@@ -278,7 +275,7 @@ func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
 // A page token of contacts list holds no Activity noun, so no Activity list
 // resumes it.
 func TestResolveRejectsAPageTokenOfContactsList(t *testing.T) {
-	contacts := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Filters: map[string]string{"type": "group"}}}
+	contacts := paging.Token{Page: 2, Query: paging.Query{PerPage: new(15), Filters: map[string]string{"type": "group"}}}
 	p := scoped(window, contactID, "")
 	p.PageToken = contacts.String()
 	if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
@@ -294,7 +291,7 @@ func TestResolveRefusesAResumedWindowThatDoesNotRunForward(t *testing.T) {
 		"equal":    since,
 		"reversed": since.Add(-time.Hour),
 	} {
-		tok := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Since: &since, Until: &until, Filters: map[string]string{
+		tok := paging.Token{Page: 2, Query: paging.Query{Since: &since, Until: &until, Filters: map[string]string{
 			"list": "comments", "contact": contactID, "since": paging.DefaultSince, "until": "",
 		}}}
 		_, err := activity.ListParams{Contact: contactID, PageToken: tok.String()}.ResolveComments(time.Now())

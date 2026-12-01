@@ -53,16 +53,19 @@ type Page[T any] struct {
 	LastPage Opt[int] `json:"lastPage"`
 }
 
-// PageParams selects one page of PerPage items of a list.
+// PageParams selects one page of PerPage items of a list; a nil PerPage
+// sends none, so the API's own default applies.
 type PageParams struct {
 	Page    int
-	PerPage int
+	PerPage *int
 }
 
 // getPage fetches the page of path that p selects.
 func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p PageParams) (Page[T], error) {
 	q.Set("page", strconv.Itoa(p.Page))
-	q.Set("perPage", strconv.Itoa(p.PerPage))
+	if p.PerPage != nil {
+		q.Set("perPage", strconv.Itoa(*p.PerPage))
+	}
 	var res Page[T]
 	full := path + "?" + q.Encode()
 	if err := c.get(ctx, full, &res); err != nil {

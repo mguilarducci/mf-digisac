@@ -11,8 +11,8 @@ import (
 
 // ListParams is what a list of Activities asks for.
 type ListParams struct {
-	// Limit is the requested page size, coerced by paging.Limit.
-	Limit int
+	// Limit is the page size sent to the API as given; nil sends none.
+	Limit *int
 	// PageToken resumes a list at the page it names; "" starts it.
 	PageToken string
 	// Exactly one of Contact and Ticket scopes the list.
@@ -59,10 +59,9 @@ const (
 // matched as typed, and the window is the token's, frozen when the first
 // page resolved it. The caller sets exactly one of Contact and Ticket, as
 // the cli's checkScope does: Resolve checks only what the caller can't know.
-// A window paging.Window cannot read is paging.ErrInvalidWindow, a negative
-// limit paging.ErrInvalidLimit, and a page token the CLI did not make, or
-// made for another noun, limit, scope or window, paging.ErrInvalidToken or
-// paging.ErrTokenMismatch.
+// A window paging.Window cannot read is paging.ErrInvalidWindow, and a page
+// token the CLI did not make, or made for another noun, limit, scope or
+// window, paging.ErrInvalidToken or paging.ErrTokenMismatch.
 func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
 	q, err := p.resolve(now, listComments, p.filters())
 	return CommentQuery{q}, err
@@ -94,11 +93,7 @@ func (p ListParams) resolve(now time.Time, list string, filters map[string]strin
 	} else if err := paging.CheckWindowFlags(p.Since, p.Until); err != nil {
 		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
-	limit, err := paging.Limit(p.Limit)
-	if err != nil {
-		return query{}, fmt.Errorf("resolve list: %w", err)
-	}
-	q.PerPage = limit
+	q.PerPage = p.Limit
 	tok, err := paging.Resume(p.PageToken, q)
 	if err != nil {
 		return query{}, fmt.Errorf("resolve list: %w", err)

@@ -84,7 +84,7 @@ func TestListMessagesReturnsTheMessageModelsInTheAPIsOrderAndTheWindow(t *testin
 // Comment nor an Event, so a type the CLI does not know still lists.
 func TestListMessagesAsksTheAPIForOneScopesMessagesInTheWindow(t *testing.T) {
 	base := url.Values{
-		"page": {"1"}, "perPage": {"15"},
+		"page":       {"1"},
 		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
 		"include[3]": {"from"}, "include[4]": {"user"},
 		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},

@@ -189,7 +189,7 @@ func listEvents(t *testing.T, srv *testutil.FakeServer, args ...string) string {
 func TestEventsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 	srv := eventsServer(t, map[string]string{"1": eventsPage1})
 	got := listEvents(t, srv, append([]string{"--contact", listContact}, commentsWindow...)...)
-	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	next := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"contact":"` + listContact + `","list":"events","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(eventConcise, "\n")) + "\n  ],\n" +
 		"  \"next_page_token\": \"" + next + "\",\n" +
@@ -242,7 +242,6 @@ func TestEventsListUsageErrors(t *testing.T) {
 		"neither scope":       {[]string{}, []string{"--contact", "--ticket"}},
 		"both scopes":         {[]string{"--contact", listContact, "--ticket", listTicket}, []string{"--contact", "--ticket"}},
 		"bad since":           {[]string{"--contact", listContact, "--since", "yesterday"}, []string{"--since"}},
-		"negative limit":      {[]string{"--contact", listContact, "--limit", "-1"}, []string{"--limit"}},
 		"malformed token":     {[]string{"--contact", listContact, "--page-token", "garbage!"}, []string{"--page-token"}},
 		"unknown field":       {[]string{"--contact", listContact, "--fields", "nope"}, []string{"assignment"}},
 		"fields and detailed": {[]string{"--contact", listContact, "--fields", "id", "--detailed"}, nil},

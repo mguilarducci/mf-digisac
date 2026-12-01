@@ -20,7 +20,7 @@ func TestListMessagesSendsTheWhereItIsGiven(t *testing.T) {
 		Any: []digisac.Cond{digisac.Eq(digisac.ColumnIsFromMe, "true"), digisac.In(digisac.ColumnType, "chat", "ptt")},
 	}
 	_, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
-		PageParams: digisac.PageParams{Page: 1, PerPage: 15}, ContactID: "c1", Where: where,
+		PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}, ContactID: "c1", Where: where,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -125,8 +125,8 @@ type Source interface {
 
 // ListParams is what contacts list asks for. A zero filter leaves it out.
 type ListParams struct {
-	// Limit is the requested page size, coerced by paging.Limit.
-	Limit int
+	// Limit is the page size sent to the API as given; nil sends none.
+	Limit *int
 	// PageToken resumes a list at the page it names; "" starts it.
 	PageToken string
 	// Service keeps the Contacts of one Service.
@@ -148,16 +148,11 @@ type ListQuery struct {
 // Resolve checks p and resolves it to the page it asks for, without calling
 // the API, so a command can report a usage error before it reads the
 // credentials. The caller checks Type against ValidTypes, as the cli checks
-// --type: Resolve checks only what the caller can't know. A negative limit is
-// paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
-// another limit or other filters, paging.ErrInvalidToken or
-// paging.ErrTokenMismatch.
+// --type: Resolve checks only what the caller can't know. A page token the
+// CLI did not make, or made for another limit or other filters, is
+// paging.ErrInvalidToken or paging.ErrTokenMismatch.
 func (p ListParams) Resolve() (ListQuery, error) {
-	limit, err := paging.Limit(p.Limit)
-	if err != nil {
-		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
-	}
-	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Filters: p.filters()})
+	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: p.Limit, Filters: p.filters()})
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
 	}

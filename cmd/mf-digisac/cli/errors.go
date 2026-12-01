@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,7 +113,6 @@ type usageSentinel struct {
 var usageSentinels = []usageSentinel{
 	{auth.ErrInvalidLogin, nil},
 	{digisac.ErrInvalidID, nil},
-	{paging.ErrInvalidLimit, wordInput},
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},
 	{paging.ErrInvalidWindow, wordWindow},
@@ -120,7 +120,6 @@ var usageSentinels = []usageSentinel{
 
 // inputFlags is the flag the user typed for each input of a list.
 var inputFlags = map[paging.Input]string{
-	paging.InputLimit:     "--limit",
 	paging.InputPageToken: "--page-token",
 }
 
@@ -176,12 +175,20 @@ func wordInput(err error) (string, error) {
 func wordMismatch(err error) (string, error) {
 	const head, advice = "--page-token belongs to another query: ", "; repeat that call's flags"
 	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
-		return fmt.Sprintf("%sit was made with --limit %d, not %d%s", head, e.Token, e.Query, advice), e
+		return fmt.Sprintf("%sit was made with %s, and this call has %s%s", head, limitWords(e.Token), limitWords(e.Query), advice), e
 	}
 	if e, ok := errors.AsType[*paging.InputError](err); ok {
 		return head + e.Reason + advice, e
 	}
 	return "", nil
+}
+
+// limitWords words a page size as the --limit that gave it; nil is none.
+func limitWords(n *int) string {
+	if n == nil {
+		return "no --limit"
+	}
+	return "--limit " + strconv.Itoa(*n)
 }
 
 // wordWindow words a Time window that can't be used, by its bound

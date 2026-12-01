@@ -77,22 +77,12 @@ func TestListAsksForTheServiceAndTicketInCreationOrder(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	want := url.Values{
-		"page": {"1"}, "perPage": {"15"},
+		"page":       {"1"},
 		"include[0]": {"service"}, "include[1]": {"currentTicket"},
 		"order[0][0]": {"createdAt"}, "order[0][1]": {"ASC"},
 	}
 	if len(queries) != 1 || !reflect.DeepEqual(queries[0], want) {
 		t.Errorf("queries = %v, want [%v]", queries, want)
-	}
-}
-
-func TestListRejectsANegativeLimit(t *testing.T) {
-	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Limit: -1})
-	if !errors.Is(err, paging.ErrInvalidLimit) {
-		t.Errorf("error = %v, want ErrInvalidLimit", err)
-	}
-	if len(queries) != 0 {
-		t.Errorf("the API was called: %v", queries)
 	}
 }
 
@@ -136,7 +126,7 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 
 func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 	pages := map[string]string{"1": contactsPage("2", "c1"), "2": contactsPage("2", "c2")}
-	params := contact.ListParams{Limit: 1, Type: contact.TypeGroup, Service: "s1", Search: "ana"}
+	params := contact.ListParams{Limit: new(1), Type: contact.TypeGroup, Service: "s1", Search: "ana"}
 	svc, srv := newService(t, testutil.Routes{contactsPath: pages})
 	first, err := resolveAndList(svc, params)
 	if err != nil {
@@ -176,7 +166,7 @@ func TestListRejectsATokenOfAnotherQuery(t *testing.T) {
 		"no type":       {},
 		"a service":     {Type: contact.TypeGroup, Service: "s1"},
 		"a search":      {Type: contact.TypeGroup, Search: "ana"},
-		"another limit": {Type: contact.TypeGroup, Limit: 20},
+		"another limit": {Type: contact.TypeGroup, Limit: new(20)},
 	} {
 		p.PageToken = first.Next
 		if _, err := p.Resolve(); !errors.Is(err, paging.ErrTokenMismatch) {
@@ -208,11 +198,11 @@ func TestListOfNoContactsIsAnEmptyLastPage(t *testing.T) {
 // Without lastPage, a full page may have a next one and a short page is the
 // last.
 func TestListWithoutALastPageTellsTheEndByAShortPage(t *testing.T) {
-	full, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: 1})
+	full, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: new(1)})
 	if err != nil || full.Next == "" {
 		t.Errorf("full page: Next = %q, err = %v; want a token", full.Next, err)
 	}
-	short, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: 2})
+	short, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: new(2)})
 	if err != nil || short.Next != "" {
 		t.Errorf("short page: Next = %q, err = %v; want none", short.Next, err)
 	}
@@ -235,7 +225,7 @@ func TestListPassesTheClientSentinelsThrough(t *testing.T) {
 // A page token of an Activity list holds its noun, scope and window, so
 // contacts list never resumes it.
 func TestListRejectsAPageTokenOfAnActivityList(t *testing.T) {
-	activity := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Filters: map[string]string{
+	activity := paging.Token{Page: 2, Query: paging.Query{PerPage: new(15), Filters: map[string]string{
 		"list": "comments", "contact": "c1", "since": "24h", "until": "",
 	}}}
 	_, err := contact.ListParams{PageToken: activity.String()}.Resolve()
@@ -250,8 +240,8 @@ func TestListRejectsAPageTokenOfAnActivityList(t *testing.T) {
 func TestListRejectsAPageTokenWithATimeWindow(t *testing.T) {
 	since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	for name, q := range map[string]paging.Query{
-		"since": {PerPage: 15, Since: &since, Filters: map[string]string{}},
-		"until": {PerPage: 15, Until: &since, Filters: map[string]string{}},
+		"since": {PerPage: new(15), Since: &since, Filters: map[string]string{}},
+		"until": {PerPage: new(15), Until: &since, Filters: map[string]string{}},
 	} {
 		_, err := contact.ListParams{PageToken: paging.Token{Page: 2, Query: q}.String()}.Resolve()
 		if !errors.Is(err, paging.ErrTokenMismatch) {

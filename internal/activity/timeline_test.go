@@ -88,7 +88,7 @@ func TestTimelineClassifiesEachRecordInTheAPIsOrder(t *testing.T) {
 // the scope in the window.
 func TestTimelineAsksTheAPIForEveryRecordOfOneScopeInTheWindow(t *testing.T) {
 	base := url.Values{
-		"page": {"1"}, "perPage": {"15"},
+		"page":       {"1"},
 		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
 		"include[3]": {"from"}, "include[4]": {"user"},
 		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},
@@ -129,7 +129,7 @@ func TestTimelineOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 func TestTimelinePagesWithTheToken(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("2", "k1"), "2": commentsPage("2", "k2")}})
 	p := scoped(window, "", ticketID)
-	p.Limit = 1
+	p.Limit = new(1)
 	q, err := p.ResolveTimeline(time.Now())
 	if err != nil {
 		t.Fatal(err)
