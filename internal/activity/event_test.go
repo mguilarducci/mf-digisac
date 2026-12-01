@@ -162,12 +162,20 @@ func TestGetEventsAuthorIsTheActingUserDigisacOrTheBot(t *testing.T) {
 			ticketRecord(`{"ticketTransfer":true,"ticketTransferSnapshot":{"byUserId":"u1","fromDistribution":true}}`),
 			activity.Author{Kind: activity.AuthorKindDigisac},
 		},
-		"no User acted": {
+		"a snapshot without an acting User, the record's User": {
 			ticketRecord(`{"ticketOpen":true,"ticketTransferSnapshot":{"byUserId":null}}`),
+			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+		},
+		"no snapshot, the record's User": {
+			ticketRecord(`{"ticketClose":true}`),
+			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+		},
+		"no User at all": {
+			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","data":{"ticketOpen":true,"ticketTransferSnapshot":{"byUserId":null}}}`,
 			activity.Author{Kind: activity.AuthorKindDigisac},
 		},
-		"no snapshot": {
-			ticketRecord(`{"ticketClose":true}`),
+		"no snapshot and no User": {
+			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","data":{"ticketClose":true}}`,
 			activity.Author{Kind: activity.AuthorKindDigisac},
 		},
 		"a summary": {
@@ -191,9 +199,9 @@ func TestGetEventsAuthorIsTheActingUserDigisacOrTheBot(t *testing.T) {
 	}
 }
 
-// text is the transfer comment of a ticket record and the text of a
-// summary.
-func TestGetEventsTextIsTheTransferCommentOrTheSummary(t *testing.T) {
+// text is the transfer comment of a ticket record, else the record's own
+// text, and the text of a summary.
+func TestGetEventsTextIsTheTransferCommentOrTheRecordsText(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string
 		want *string
@@ -202,9 +210,17 @@ func TestGetEventsTextIsTheTransferCommentOrTheSummary(t *testing.T) {
 			ticketRecord(`{"ticketTransfer":true,"ticketTransferSnapshot":{"byUserId":"u1","comments":"Billing question"}}`),
 			ptr("Billing question"),
 		},
-		"a ticket record without a comment": {
-			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":"ignored",` +
+		"a ticket record without a comment keeps its own text": {
+			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":"Closed by phone",` +
 				`"data":{"ticketClose":true,"ticketTransferSnapshot":{"comments":null}}}`,
+			ptr("Closed by phone"),
+		},
+		"a ticket record without a snapshot keeps its own text": {
+			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":"Opened by phone","data":{"ticketOpen":true}}`,
+			ptr("Opened by phone"),
+		},
+		"a ticket record with neither": {
+			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":null,"data":{"ticketClose":true}}`,
 			nil,
 		},
 		"a summary": {
@@ -295,7 +311,8 @@ func TestGetEventPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testing
 	want := activity.Event{
 		Base: activity.Base{
 			ID: "e1", Timestamp: *at("2026-11-20T13:00:00Z"),
-			Author: activity.Author{Kind: activity.AuthorKindDigisac},
+			// A malformed byUserId is absent: the record's User acted.
+			Author: activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
 		},
 		Type:       activity.EventTypeTicketTransfer,
 		Assignment: &activity.Assignment{From: activity.Party{User: &activity.Ref{ID: "u1"}}},

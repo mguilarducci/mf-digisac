@@ -112,9 +112,10 @@ func eventFromWire(w digisac.Message) (Event, error) {
 		return Event{}, err
 	}
 	e := Event{Base: b, Type: enum.FromWire(eventRawType(w), eventTypes)}
-	if w.Type.Value() == digisac.TypeTicket {
-		// A ticket record keeps its comment in the snapshot, not in text.
-		e.Text = snap.Comments.Ptr()
+	// A ticket record keeps its transfer comment in the snapshot; without
+	// one, its own text stays.
+	if c, ok := snap.Comments.Get(); ok && hasSnap {
+		e.Text = &c
 	}
 	if hasSnap {
 		e.Assignment = &Assignment{
@@ -125,17 +126,25 @@ func eventFromWire(w digisac.Message) (Event, error) {
 	return e, nil
 }
 
-// eventAuthor is who an Event is by: the bot for a bot step, the User who
-// acted on a ticket record, and Digisac for a summary, the automatic
-// distribution and a ticket record no User acted on.
+// eventAuthor is who an Event is by: the bot for a bot step; on a ticket
+// record, the User who acted (the snapshot's byUserId, else the record's
+// userId); and Digisac for a summary, the automatic distribution and a
+// ticket record with no User at all.
 func eventAuthor(w digisac.Message, snap digisac.TicketTransferSnapshot, hasSnap bool) Author {
-	if w.Type.Value() == digisac.TypeBotAction {
+	switch w.Type.Value() {
+	case digisac.TypeBotAction:
 		return Author{Kind: AuthorKindBot}
+	case digisac.TypeTicket:
+	default:
+		return Author{Kind: AuthorKindDigisac}
 	}
-	if !hasSnap || snap.FromDistribution.Value() {
+	if hasSnap && snap.FromDistribution.Value() {
 		return Author{Kind: AuthorKindDigisac}
 	}
 	id, ok := snap.ByUserID.Get()
+	if !hasSnap || !ok {
+		id, ok = w.UserID.Get()
+	}
 	if !ok {
 		return Author{Kind: AuthorKindDigisac}
 	}
