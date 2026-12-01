@@ -200,7 +200,7 @@ func createNew(root *os.Root, path, name string, content io.Reader) error {
 // over name only once the copy and the close succeed, so a failed download
 // leaves the old file as it was; a failure removes only the temp file.
 func replace(root *os.Root, path, name string, content io.Reader) error {
-	tmp := tempName(name)
+	tmp := tempName()
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
@@ -221,8 +221,9 @@ func copyClose(f *os.File, content io.Reader) error {
 	return errors.Join(err, f.Close())
 }
 
-// tempName is a fresh hidden name beside name, for a file that replaces
-// name only once it is whole.
-func tempName(name string) string {
-	return "." + name + "." + rand.Text() + ".tmp"
+// tempName is a fresh hidden name for a file that replaces another only
+// once it is whole. Its length does not depend on the name it replaces, so
+// a name near the file name limit can still be replaced.
+func tempName() string {
+	return ".mf-digisac-" + rand.Text() + ".tmp"
 }

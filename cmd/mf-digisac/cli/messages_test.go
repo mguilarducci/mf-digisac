@@ -570,3 +570,22 @@ func TestMessagesDownloadWithClobberThatBreaksOffKeepsTheOldFile(t *testing.T) {
 		t.Errorf("--dir holds %d entries, want only the old file", len(entries))
 	}
 }
+
+// --clobber replaces a file whose name is near the 255-byte limit of a file
+// name: a name that saves without --clobber saves with it too.
+func TestMessagesDownloadWithClobberReplacesAFileWithALongName(t *testing.T) {
+	name := strings.Repeat("a", 250) + ".jpg"
+	files := testutil.NewFakeFileServer(t, "new")
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
+		`"file":{"id":"f1","url":%q,"publicFilename":%q}}`, files.SignedURL(), name))
+	dir := t.TempDir()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	download(t, srv, "--dir", dir, "--clobber")
+	if content := readFile(t, path); content != "new" {
+		t.Errorf("file content = %q, want the new content", content)
+	}
+}
