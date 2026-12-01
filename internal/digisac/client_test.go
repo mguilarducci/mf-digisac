@@ -233,3 +233,29 @@ func TestDownloadFileWithNoResponseIsANetworkErrorWithoutTheSignature(t *testing
 		t.Errorf("err = %q, shows the signature", err)
 	}
 }
+
+// A non-2xx from the storage host is a plain API error: it never says the
+// Digisac token was rejected or a resource is missing, since the token was
+// never sent. Its body is dropped, as object stores echo the signature in
+// it; the status stays.
+func TestDownloadFileRefusedIsAPlainAPIErrorWithoutTheBody(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			srv := statusServer(t, status, `<Error><SignatureProvided>sig_secret</SignatureProvided></Error>`)
+
+			_, err := newClient(t, "http://127.0.0.1:1", nil).DownloadFile(context.Background(), srv.URL+"/f1.bin?signature=sig_secret")
+			if !errors.Is(err, digisac.ErrAPI) {
+				t.Fatalf("err = %v, want ErrAPI", err)
+			}
+			if errors.Is(err, digisac.ErrUnauthorized) || errors.Is(err, digisac.ErrNotFound) {
+				t.Errorf("err = %v, want neither ErrUnauthorized nor ErrNotFound", err)
+			}
+			if !strings.Contains(err.Error(), http.StatusText(status)) {
+				t.Errorf("err = %q, want the status", err)
+			}
+			if strings.Contains(err.Error(), "sig_secret") || strings.Contains(err.Error(), "SignatureProvided") {
+				t.Errorf("err = %q, echoes the storage body", err)
+			}
+		})
+	}
+}

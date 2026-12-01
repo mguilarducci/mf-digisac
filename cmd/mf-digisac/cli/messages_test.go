@@ -580,6 +580,9 @@ func TestMessagesDownloadOfAMessageWithoutAFileIsNoFile(t *testing.T) {
 	if got.Error.Code != "no_file" || exit != 1 {
 		t.Errorf("code = %q, exit = %d, want no_file, 1 (%s)", got.Error.Code, exit, got.Error.Message)
 	}
+	if n := strings.Count(got.Error.Message, "m1"); n != 1 {
+		t.Errorf("message = %q, names m1 %d times, want once", got.Error.Message, n)
+	}
 	assertEmptyDir(t, dir)
 }
 
@@ -646,4 +649,27 @@ func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
 		t.Errorf("code = %q, exit = %d, want network_error, 1 (%s)", got.Error.Code, exit, got.Error.Message)
 	}
 	assertEmptyDir(t, dir)
+}
+
+// A storage host that refuses the signed URL with 401 is an api_error: the
+// Digisac token was never sent, so it is not token_rejected and has no
+// login hint. Its body never reaches stderr.
+func TestMessagesDownloadRefusedByStorageIsAnAPIError(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "<SignatureProvided>sig_secret</SignatureProvided>", http.StatusUnauthorized)
+	}))
+	t.Cleanup(storage.Close)
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image",`+
+		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=sig_secret"))
+
+	got, exit := failure(t, envCredentials(srv), "messages", "download", "m1", "--dir", t.TempDir())
+	if got.Error.Code != "api_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want api_error, 1 (%s)", got.Error.Code, exit, got.Error.Message)
+	}
+	if got.Error.Hint != "" {
+		t.Errorf("hint = %q, want none", got.Error.Hint)
+	}
+	if strings.Contains(got.Error.Message, "sig_secret") {
+		t.Errorf("message = %q, shows the signature", got.Error.Message)
+	}
 }

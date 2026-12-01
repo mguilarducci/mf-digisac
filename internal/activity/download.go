@@ -68,7 +68,7 @@ func (s *service) file(ctx context.Context, id string) (Download, error) {
 func baseName(raw string) (string, bool) {
 	name := path.Base(strings.ReplaceAll(raw, `\`, "/"))
 	switch name {
-	case "", ".", "..", "/":
+	case ".", "..", "/":
 		return "", false
 	}
 	return name, true

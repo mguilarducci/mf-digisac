@@ -180,7 +180,7 @@ func runMessagesDownload(ctx context.Context, stdout, debug io.Writer, id, dir s
 	}
 	d, err := app.New(creds, debug).Activities.File(ctx, id)
 	if err != nil {
-		return fmt.Errorf("download message %s: %w", id, err)
+		return fmt.Errorf("read file: %w", err)
 	}
 	defer d.Content.Close()
 	if err := writeFile(dir, d.Name, d.Content, clobber); err != nil {

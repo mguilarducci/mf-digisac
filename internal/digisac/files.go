@@ -12,8 +12,9 @@ import (
 // DownloadFile opens signedURL, the url of a File the API returned for a
 // message, and returns its content, which the caller must close. It never
 // sends the Digisac token: the URL carries its own signature, and the token
-// must not reach another host. A non-2xx answer is an error as for any
-// route, and a failure while reading the content wraps ErrNetwork.
+// must not reach another host. Any non-2xx answer is a plain ErrAPI that
+// keeps the status and drops the body, and a failure while reading the
+// content wraps ErrNetwork.
 func (c *Client) DownloadFile(ctx context.Context, signedURL string) (io.ReadCloser, error) {
 	u, err := url.Parse(signedURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
@@ -33,9 +34,11 @@ func (c *Client) DownloadFile(ctx context.Context, signedURL string) (io.ReadClo
 	}
 	c.tracef("< %s\n", resp.Status)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		defer resp.Body.Close()
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096)) //nolint:errcheck // the status is the error; the body only adds detail
-		return nil, fmt.Errorf("GET %s: %w", shown, checkStatus(resp, body))
+		// Not checkStatus: the storage host is not the Digisac API, so a
+		// 401 or 404 is neither a rejected token nor a missing resource.
+		// Its body is dropped, as object stores echo the signature in it.
+		resp.Body.Close()
+		return nil, fmt.Errorf("GET %s: %w: %s", shown, ErrAPI, resp.Status)
 	}
 	return networkBody{resp.Body}, nil
 }
