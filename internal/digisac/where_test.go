@@ -121,3 +121,20 @@ func TestKeepsReadsAContactsFlags(t *testing.T) {
 		}
 	}
 }
+
+// An In or NotIn with no values would send no key, so the API would keep
+// every row while Keeps keeps none: it is refused when it is made.
+func TestInAndNotInRefuseNoValues(t *testing.T) {
+	for name, cond := range map[string]func(digisac.Column, ...string) digisac.Cond{
+		"In": digisac.In, "NotIn": digisac.NotIn,
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s with no values did not panic", name)
+				}
+			}()
+			cond(digisac.ColumnType)
+		})
+	}
+}

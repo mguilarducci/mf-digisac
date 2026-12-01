@@ -55,12 +55,19 @@ func Eq(column Column, value string) Cond {
 	return Cond{column: column, op: opEq, values: []string{value}}
 }
 
-// In is column IN (values).
-func In(column Column, values ...string) Cond { return Cond{column: column, op: opIn, values: values} }
+// In is column IN (values). It panics on no values.
+func In(column Column, values ...string) Cond { return listCond(column, opIn, values) }
 
-// NotIn is column NOT IN (values).
-func NotIn(column Column, values ...string) Cond {
-	return Cond{column: column, op: opNotIn, values: values}
+// NotIn is column NOT IN (values). It panics on no values.
+func NotIn(column Column, values ...string) Cond { return listCond(column, opNotIn, values) }
+
+// listCond refuses an empty list: it would send no key, so the API would
+// keep every row while Keeps kept none.
+func listCond(column Column, o op, values []string) Cond {
+	if len(values) == 0 {
+		panic("digisac: " + string(o) + " on " + column.name + " with no values")
+	}
+	return Cond{column: column, op: o, values: values}
 }
 
 // set adds w to the query q: where[col], where[col][$in|$notIn][i], and
