@@ -90,3 +90,64 @@ func TestTheCommentsViewsAreTheSpecsLists(t *testing.T) {
 		t.Errorf("detailed fields = %v, want %v", all, wantAll)
 	}
 }
+
+// TestEveryEventFieldIsInTheFieldList fails when a field of the Event model
+// (its Base or its own) is not printed by any entry of the field list.
+func TestEveryEventFieldIsInTheFieldList(t *testing.T) {
+	render := func(e activity.Event) []string {
+		var out []string
+		for _, f := range activity.EventFields() {
+			b, err := json.Marshal(f.Value(e))
+			if err != nil {
+				t.Fatalf("marshal %s: %v", f.Name, err)
+			}
+			out = append(out, string(b))
+		}
+		return out
+	}
+	zero := render(activity.Event{})
+	base := reflect.TypeFor[activity.Base]()
+	for i := range base.NumField() {
+		var e activity.Event
+		setNonZero(reflect.ValueOf(&e.Base).Elem().Field(i))
+		if slices.Equal(render(e), zero) {
+			t.Errorf("Base.%s is in no entry of activity.EventFields()", base.Field(i).Name)
+		}
+	}
+	typ := reflect.TypeFor[activity.Event]()
+	for i := 1; i < typ.NumField(); i++ {
+		var e activity.Event
+		setNonZero(reflect.ValueOf(&e).Elem().Field(i))
+		if slices.Equal(render(e), zero) {
+			t.Errorf("Event.%s is in no entry of activity.EventFields()", typ.Field(i).Name)
+		}
+	}
+}
+
+func TestEventFieldNamesAreUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range activity.EventFields() {
+		if seen[f.Name] {
+			t.Errorf("field %q is listed twice", f.Name)
+		}
+		seen[f.Name] = true
+	}
+}
+
+func TestTheEventsViewsAreTheSpecsLists(t *testing.T) {
+	var concise, all []string
+	for _, f := range activity.EventFields() {
+		all = append(all, f.Name)
+		if f.Concise {
+			concise = append(concise, f.Name)
+		}
+	}
+	wantConcise := []string{"id", "timestamp", "contact", "ticket", "author", "text", "type", "assignment"}
+	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department")
+	if !slices.Equal(concise, wantConcise) {
+		t.Errorf("concise fields = %v, want %v", concise, wantConcise)
+	}
+	if !slices.Equal(all, wantAll) {
+		t.Errorf("detailed fields = %v, want %v", all, wantAll)
+	}
+}
