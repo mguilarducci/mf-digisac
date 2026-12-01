@@ -24,6 +24,8 @@ const (
 	CodeNotAuthenticated   Code = "not_authenticated"
 	CodeTokenRejected      Code = "token_rejected"
 	CodeNotFound           Code = "not_found"
+	CodeNoFile             Code = "no_file"
+	CodeFileExists         Code = "file_exists"
 	CodeAPIError           Code = "api_error"
 	CodeNetworkError       Code = "network_error"
 	CodeUnexpectedResponse Code = "unexpected_response"
@@ -44,6 +46,8 @@ var codes = []codeInfo{
 	{CodeNotAuthenticated, 4, "no credentials: the user runs `digisac auth login`"},
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
+	{CodeNoFile, 1, "the Message has no File to download"},
+	{CodeFileExists, 1, "the file to download already exists: pass --clobber to overwrite it"},
 	{CodeAPIError, 1, "any other non-2xx answer from the API"},
 	{CodeNetworkError, 1, "a request that got no answer"},
 	{CodeUnexpectedResponse, 1, "an answer whose shape the CLI cannot read"},
@@ -111,6 +115,10 @@ func AsError(err error) *Error {
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
 	case errors.Is(err, digisac.ErrUnauthorized):
 		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint}
+	case errors.Is(err, activity.ErrNoFile):
+		return &Error{Code: CodeNoFile, Message: err.Error()}
+	case errors.Is(err, errFileExists):
+		return &Error{Code: CodeFileExists, Message: err.Error(), Hint: clobberHint}
 	case errors.Is(err, digisac.ErrNotFound):
 		return &Error{Code: CodeNotFound, Message: err.Error()}
 	case errors.Is(err, digisac.ErrAPI):
@@ -151,6 +159,7 @@ func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 }
 
 const (
-	loginHint = "Run `digisac auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
-	usageHint = "Run `digisac --help` for usage."
+	loginHint   = "Run `digisac auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
+	usageHint   = "Run `digisac --help` for usage."
+	clobberHint = "Pass --clobber to overwrite it, or --dir to save it elsewhere."
 )
