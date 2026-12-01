@@ -236,3 +236,13 @@ func TestAuthLogoutNotesTokenStillInEnv(t *testing.T) {
 		t.Errorf("stdout = %v, want %v", got, want)
 	}
 }
+
+// auth status names its step once, whichever part of reading the current
+// User fails.
+func TestAuthStatusErrorsNameTheTokenCheck(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{mePath: {"": `{"name":"Ada"}`}})
+	got, _ := failure(t, envCredentials(srv), "auth", "status")
+	if want := "check token: unexpected response: current user has no id"; got.Error.Message != want {
+		t.Errorf("message = %q, want %q", got.Error.Message, want)
+	}
+}
