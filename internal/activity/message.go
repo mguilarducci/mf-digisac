@@ -197,7 +197,7 @@ func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 	data := w.Data.Value()
 	return Message{
 		Base:                  b,
-		Type:                  messageTypeFromWire(w.Type),
+		Type:                  enum.FromWirePtr(w.Type.Get, messageTypes),
 		File:                  fileFromWire(w.File),
 		QuotedMessage:         idRef(w.QuotedMessageID, messageRef),
 		ReactionParentMessage: idRef(w.ReactionParentMessageID, messageRef),
@@ -231,17 +231,6 @@ func messageAuthor(w digisac.Message) Author {
 		}
 		return Author{Kind: AuthorKindContact, ID: w.FromID.Ptr(), Name: name}
 	}
-}
-
-// messageTypeFromWire is the Message's type: nil when the API leaves it
-// out or sends null, else unknown{<raw>} for a value the CLI does not know,
-// including one of the wrong JSON type, printed as the API sent it.
-func messageTypeFromWire(t digisac.Opt[string]) *MessageType {
-	if raw, ok := t.MalformedText(); ok {
-		v := enum.FromWire(raw, messageTypes)
-		return &v
-	}
-	return enum.FromWirePtr(t.Get, messageTypes)
 }
 
 // flagFromWire is a data flag the API sends only when true: false when its

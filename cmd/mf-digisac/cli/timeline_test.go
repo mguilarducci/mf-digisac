@@ -35,7 +35,7 @@ const timelineItems = `[
 {"kind":"event","event":{"id":"e1","timestamp":"2026-11-20T13:02:00Z","contact":null,"ticket":null,
   "author":{"kind":"digisac","id":null,"name":null},"text":"sum","type":"summary","assignment":null}},
 {"kind":"message","message":{"id":"x1","timestamp":"2026-11-20T13:03:00Z","contact":null,"ticket":null,
-  "author":{"kind":"contact","id":null,"name":null},"text":"?","type":"unknown{7}","file":null,"quoted_message":null,
+  "author":{"kind":"contact","id":null,"name":null},"text":"?","type":null,"file":null,"quoted_message":null,
   "reaction_parent_message":null,"ack":null,"edited":false,"revoked":false,"has_reaction":false,"location":null,
   "vcards":[],"mentions":[]}},
 {"kind":"unknown{chat}","activity":{"id":"n1","timestamp":"2026-11-20T13:04:00Z","contact":null,"ticket":null,

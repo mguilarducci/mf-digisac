@@ -88,8 +88,8 @@ func TestTimelineClassifiesEachRecordInTheAPIsOrder(t *testing.T) {
 	if m := page.Items[3].Message; m.Type == nil || *m.Type != "unknown{call_log}" {
 		t.Errorf("m2 type = %v, want unknown{call_log}", m.Type)
 	}
-	if m := page.Items[5].Message; m.Type == nil || *m.Type != "unknown{7}" {
-		t.Errorf("m3 type = %v, want unknown{7}", m.Type)
+	if m := page.Items[5].Message; m.Type != nil {
+		t.Errorf("m3 type = %q, want null: a wrong-typed enum prints null", *m.Type)
 	}
 }
 
@@ -171,14 +171,17 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 
 // messages get agrees with the Timeline: a record whose type has the
 // wrong JSON type is a Message, its type unknown{<raw>}.
-func TestGetMessageOfAWrongTypedTypeIsAMessageOfAnUnknownType(t *testing.T) {
+// A type of the wrong JSON type prints null, like every other enum:
+// unknown{<raw>} is only for a well-typed value the CLI does not know. The
+// record is still a Message.
+func TestGetMessageOfAWrongTypedTypeIsAMessageOfANullType(t *testing.T) {
 	svc, _ := newService(t, testutil.Routes{"/api/v1/messages/x1": {"": `{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7,"isComment":false}`}})
 	m, err := svc.GetMessage(context.Background(), "x1")
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}
-	if m.Type == nil || *m.Type != "unknown{7}" {
-		t.Errorf("type = %v, want unknown{7}", m.Type)
+	if m.Type != nil {
+		t.Errorf("type = %q, want null", *m.Type)
 	}
 }
 
@@ -197,5 +200,17 @@ func TestTimelineReadsAnAbsentIsCommentAsFalse(t *testing.T) {
 	}
 	if got := page.Items[1].Kind; got != "unknown{chat}" {
 		t.Errorf("isComment null: kind = %q, want unknown{chat}", got)
+	}
+}
+
+// A record of no kind whose type has the wrong JSON type is unknown{}, as
+// one with no type: unknown{<raw>} names only a well-typed raw type.
+func TestTimelineItemOfNoKindWithAWrongTypedTypeIsUnknownWithoutARawType(t *testing.T) {
+	page, _, err := timeline(t, map[string]string{"1": `{"data":[{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7,"isComment":null}],"lastPage":1}`}, scoped(window, "c1", ""))
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("Timeline = %v, %v; want one item", page.Items, err)
+	}
+	if got := page.Items[0].Kind; got != "unknown{}" {
+		t.Errorf("kind = %q, want unknown{}", got)
 	}
 }

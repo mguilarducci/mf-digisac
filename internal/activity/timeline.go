@@ -51,8 +51,8 @@ func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[Timeli
 // conversion of its kind. A record no list keeps, one with a NULL where a
 // where reads (such as an isComment that is null, or no type), is of no
 // kind: it keeps the record's base, with the Message's author rule, under
-// unknown{<raw type>}, or unknown{} with no type (ADR 0004 amendment),
-// rather than drop it or fail the page.
+// unknown{<raw type>}, or unknown{} with no type or one of the wrong JSON
+// type (ADR 0004 amendment), rather than drop it or fail the page.
 func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 	switch {
 	case isEvent(w):
@@ -65,13 +65,9 @@ func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) 
 		m, err := s.messageFromWire(w)
 		return TimelineItem{Kind: KindMessage, Message: &m}, err
 	default:
-		raw := w.Type.Value()
-		if text, ok := w.Type.MalformedText(); ok {
-			raw = text
-		}
 		b, err := baseFromWire(w, messageAuthor(w))
 		// No table: no raw type is a Kind, so FromWire always gives
 		// unknown{<raw>}, its one rule for that.
-		return TimelineItem{Kind: enum.FromWire[Kind](raw, nil), Activity: &b}, err
+		return TimelineItem{Kind: enum.FromWire[Kind](w.Type.Value(), nil), Activity: &b}, err
 	}
 }
