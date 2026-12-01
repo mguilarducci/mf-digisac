@@ -193,7 +193,7 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 	if id == "" {
 		return Base{}, fmt.Errorf("%w: record has no id", digisac.ErrUnexpectedResponse)
 	}
-	ts := parseTime(w.Timestamp)
+	ts := w.Timestamp.Ptr()
 	if ts == nil {
 		return Base{}, fmt.Errorf("%w: record %s has no usable timestamp", digisac.ErrUnexpectedResponse, id)
 	}
@@ -204,12 +204,12 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 		Ticket:           ticketRef(w),
 		Author:           author,
 		Text:             w.Text.Ptr(),
-		CreatedAt:        parseTime(w.CreatedAt),
-		UpdatedAt:        parseTime(w.UpdatedAt),
+		CreatedAt:        w.CreatedAt.Ptr(),
+		UpdatedAt:        w.UpdatedAt.Ptr(),
 		Service:          idRef(w.ServiceID, unnamed),
 		TicketUser:       idRef(w.TicketUserID, unnamed),
 		TicketDepartment: idRef(w.TicketDepartmentID, unnamed),
-		DeletedAt:        parseTime(w.DeletedAt),
+		DeletedAt:        w.DeletedAt.Ptr(),
 	}, nil
 }
 
@@ -252,18 +252,3 @@ func idRef[R Ref | IDRef](id digisac.Opt[string], ref func(id string) R) *R {
 
 // unnamed is a Ref whose name the call does not return, printed as null.
 func unnamed(id string) Ref { return Ref{ID: id} }
-
-// parseTime is the API timestamp in UTC, or nil when it is absent or not
-// RFC 3339.
-func parseTime(raw digisac.Opt[string]) *time.Time {
-	s, ok := raw.Get()
-	if !ok {
-		return nil
-	}
-	v, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	v = v.UTC()
-	return &v
-}

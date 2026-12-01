@@ -3,6 +3,7 @@ package digisac_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 )
@@ -93,5 +94,36 @@ func TestOptKeepsTheTextOfAValueOfTheWrongType(t *testing.T) {
 		if got, ok := o.MalformedText(); ok {
 			t.Errorf("%s = %q, true; want no text", name, got)
 		}
+	}
+}
+
+// Time is a lenient timestamp: an RFC 3339 string is set, in UTC; an absent
+// key, a null, a value of the wrong JSON type or an unparsable string is
+// unset, so one odd timestamp never fails its object.
+func TestTimeDecodesLeniently(t *testing.T) {
+	want := time.Date(2026, 11, 20, 13, 0, 0, 500_000_000, time.UTC)
+	for name, tc := range map[string]struct {
+		json string
+		want *time.Time
+	}{
+		"RFC 3339 with an offset": {`{"at":"2026-11-20T10:00:00.500-03:00"}`, &want},
+		"RFC 3339 in UTC":         {`{"at":"2026-11-20T13:00:00.5Z"}`, &want},
+		"absent":                  {`{}`, nil},
+		"null":                    {`{"at":null}`, nil},
+		"wrong JSON type":         {`{"at":7}`, nil},
+		"unparsable":              {`{"at":"yesterday"}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var v struct {
+				At digisac.Time `json:"at"`
+			}
+			if err := json.Unmarshal([]byte(tc.json), &v); err != nil {
+				t.Fatalf("Unmarshal: %v", err)
+			}
+			got := v.At.Ptr()
+			if (got == nil) != (tc.want == nil) || (got != nil && (!got.Equal(*tc.want) || got.Location() != time.UTC)) {
+				t.Errorf("Ptr() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

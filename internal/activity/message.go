@@ -207,7 +207,7 @@ func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 		VCards:                vcardsFromWire(data.VCard),
 		Mentions:              mentionsFromWire(w.MentionedList),
 		Obfuscated:            w.Obfuscated.Ptr(),
-		Origin:                enumPtr(w.Origin.Get, origins),
+		Origin:                enum.FromWirePtr(w.Origin.Get, origins),
 	}, nil
 }
 
@@ -236,18 +236,7 @@ func messageTypeFromWire(t digisac.Opt[string]) *MessageType {
 		v := enum.FromWire(raw, messageTypes)
 		return &v
 	}
-	return enumPtr(t.Get, messageTypes)
-}
-
-// enumPtr converts the raw value get returns with table, or nil when it is
-// absent.
-func enumPtr[T ~string](get func() (string, bool), table map[string]T) *T {
-	raw, ok := get()
-	if !ok {
-		return nil
-	}
-	v := enum.FromWire(raw, table)
-	return &v
+	return enum.FromWirePtr(t.Get, messageTypes)
 }
 
 // flagFromWire is a data flag the API sends only when true: false when its
@@ -324,7 +313,7 @@ func reactionsFromWire(list []digisac.Opt[digisac.Message]) []Reaction {
 			continue
 		}
 		out = append(out, Reaction{
-			ID: w.ID.Ptr(), Timestamp: parseTime(w.Timestamp), Author: messageAuthor(w), Text: w.Text.Ptr(),
+			ID: w.ID.Ptr(), Timestamp: w.Timestamp.Ptr(), Author: messageAuthor(w), Text: w.Text.Ptr(),
 			Revoked: w.IsRevokedReaction.Ptr(),
 		})
 	}

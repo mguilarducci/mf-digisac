@@ -14,7 +14,7 @@ import (
 // Opt); the domain checks the required ones.
 type Message struct {
 	ID                 Opt[string]      `json:"id"`
-	Timestamp          Opt[string]      `json:"timestamp"`
+	Timestamp          Time             `json:"timestamp"`
 	Type               Opt[string]      `json:"type"`
 	IsComment          Opt[bool]        `json:"isComment"`
 	IsFromMe           Opt[bool]        `json:"isFromMe"`
@@ -27,9 +27,9 @@ type Message struct {
 	ServiceID          Opt[string]      `json:"serviceId"`
 	TicketUserID       Opt[string]      `json:"ticketUserId"`
 	TicketDepartmentID Opt[string]      `json:"ticketDepartmentId"`
-	CreatedAt          Opt[string]      `json:"createdAt"`
-	UpdatedAt          Opt[string]      `json:"updatedAt"`
-	DeletedAt          Opt[string]      `json:"deletedAt"`
+	CreatedAt          Time             `json:"createdAt"`
+	UpdatedAt          Time             `json:"updatedAt"`
+	DeletedAt          Time             `json:"deletedAt"`
 	Data               Opt[MessageData] `json:"data"`
 
 	QuotedMessageID         Opt[string]                 `json:"quotedMessageId"`

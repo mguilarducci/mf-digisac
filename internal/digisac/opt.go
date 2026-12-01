@@ -3,6 +3,7 @@ package digisac
 import (
 	"bytes"
 	"encoding/json"
+	"time"
 )
 
 // Opt is an optional API value, decoded leniently: an absent key, a JSON
@@ -54,4 +55,34 @@ func (o Opt[T]) Ptr() *T {
 	}
 	v := o.v
 	return &v
+}
+
+// Time is an optional API timestamp, decoded leniently like Opt: an absent
+// key, a null, a value of the wrong JSON type or a string that is not RFC
+// 3339 leaves it unset. A set Time is in UTC. Every domain reads timestamps
+// through it, so "an unusable timestamp is null" is one rule.
+type Time struct {
+	Opt[time.Time]
+}
+
+// UnmarshalJSON sets t when b is an RFC 3339 string, and leaves it unset
+// otherwise.
+func (t *Time) UnmarshalJSON(b []byte) error {
+	var s Opt[string]
+	if err := s.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	*t = Time{}
+	raw, ok := s.Get()
+	if !ok {
+		t.Opt = Opt[time.Time]{bad: s.bad, raw: s.raw}
+		return nil
+	}
+	v, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		t.Opt = Opt[time.Time]{bad: true, raw: string(bytes.TrimSpace(b))}
+		return nil
+	}
+	t.Opt = Opt[time.Time]{v: v.UTC(), set: true}
+	return nil
 }
