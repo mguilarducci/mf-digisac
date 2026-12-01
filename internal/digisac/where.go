@@ -177,15 +177,26 @@ func flagCell(o Opt[bool]) Cell {
 var nullCell = Cell{null: true}
 
 // Column is the message record's column c, for a Where: isComment is a
-// flag, type is text, and a contact's column is NULL.
+// flag, type is a record type, and a contact's column is NULL.
 func (m Message) Column(c Column) Cell {
 	switch c {
 	case ColumnIsComment:
 		return flagCell(m.IsComment)
 	case ColumnType:
-		return stringCell(m.Type)
+		return typeCell(m.Type)
 	}
 	return nullCell
+}
+
+// typeCell is a record type. Every record has one, so a type the answer
+// leaves out is read, like an absent flag, as a value: the empty type, which
+// no noun names, so a Comment by its mark stays a Comment. Only an explicit
+// null is NULL, which no comparison keeps, as in the API's SQL.
+func typeCell(o Opt[string]) Cell {
+	if o.absent() {
+		return Cell{value: ""}
+	}
+	return stringCell(o)
 }
 
 // Column is the contact's column col, for a Where: isMe, isGroup and

@@ -28,6 +28,7 @@ var sampleRecords = map[string]struct {
 	"type absent":                    {map[string]any{"isComment": false, "type": absent{}}, ""},
 	"type of the wrong JSON type":    {map[string]any{"isComment": false, "type": 7}, ""},
 	"a Comment of type null":         {map[string]any{"isComment": true, "type": nil}, ""},
+	"a Comment with no type":         {map[string]any{"isComment": true, "type": absent{}}, "comment"},
 	"a Comment of isComment null":    {map[string]any{"isComment": nil, "type": "comment"}, "comment"},
 	"a Comment by its mark":          {map[string]any{"isComment": true, "type": "chat"}, "comment"},
 	"a Comment by its type":          {map[string]any{"isComment": false, "type": "comment"}, "comment"},
