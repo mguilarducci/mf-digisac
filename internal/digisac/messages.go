@@ -3,6 +3,7 @@ package digisac
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -112,8 +113,10 @@ type IncludedUser struct {
 // silently drops others, such as ticketUser and ticketDepartment.
 var messageIncludes = []string{"file", "contact", "ticket", "from", "user"}
 
-func setMessageIncludes(q url.Values) {
-	for i, inc := range messageIncludes {
+// setMessageIncludes sets the includes of every message-record query,
+// followed by extra, numbered in that order.
+func setMessageIncludes(q url.Values, extra ...string) {
+	for i, inc := range append(slices.Clone(messageIncludes), extra...) {
 		q.Set("include["+strconv.Itoa(i)+"]", inc)
 	}
 }
@@ -130,8 +133,7 @@ func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, erro
 // reactions include (GET /api/v1/messages/:id).
 func (c *Client) GetMessageWithReactions(ctx context.Context, id string) (Message, bool, error) {
 	q := url.Values{}
-	setMessageIncludes(q)
-	q.Set("include["+strconv.Itoa(len(messageIncludes))+"]", "reactions")
+	setMessageIncludes(q, "reactions")
 	return getRecord[Message](ctx, c, "/api/v1/messages", id, q)
 }
 
