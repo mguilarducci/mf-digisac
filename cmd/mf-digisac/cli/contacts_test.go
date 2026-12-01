@@ -458,6 +458,25 @@ func TestContactsListUsageErrors(t *testing.T) {
 	}
 }
 
+// A usage error never depends on the environment: without credentials it
+// is still exit 2, never not_authenticated.
+func TestContactsListUsageErrorsWithoutCredentials(t *testing.T) {
+	tok := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	for name, args := range map[string][]string{
+		"unknown type":    {"--type", "person"},
+		"negative limit":  {"--limit", "-1"},
+		"malformed token": {"--page-token", "garbage!"},
+		"another filter":  {"--type", "self", "--page-token", tok},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, append([]string{"contacts", "list"}, args...)...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2 (%s)", got.Error.Code, exit, got.Error.Message)
+			}
+		})
+	}
+}
+
 func TestContactsListHasNoContactAlias(t *testing.T) {
 	got, exit := failure(t, nil, "contact", "list")
 	if got.Error.Code != "usage_error" || exit != 2 {

@@ -54,7 +54,13 @@ same call with --page-token set to next_page_token; null means the last page.`,
 			if err != nil {
 				return err
 			}
-			return runContactsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), p, fields)
+			// Resolved before the credentials are read, so a usage error
+			// never depends on them.
+			q, err := p.Resolve()
+			if err != nil {
+				return fmt.Errorf("list contacts: %w", err)
+			}
+			return runContactsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
 		},
 	}
 	cmd.Flags().StringVar(&p.Service, "service", "", "Only the Contacts of this Service `id`")
@@ -65,12 +71,12 @@ same call with --page-token set to next_page_token; null means the last page.`,
 	return cmd
 }
 
-func runContactsList(ctx context.Context, stdout, debug io.Writer, p contact.ListParams, fields []field[contact.Contact]) error {
+func runContactsList(ctx context.Context, stdout, debug io.Writer, q contact.ListQuery, fields []field[contact.Contact]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)
 	}
-	page, err := app.New(creds, debug).Contacts.List(ctx, p)
+	page, err := app.New(creds, debug).Contacts.List(ctx, q)
 	if err != nil {
 		return fmt.Errorf("list contacts: %w", err)
 	}

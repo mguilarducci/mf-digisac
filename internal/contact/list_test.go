@@ -28,8 +28,17 @@ func contactsPage(lastPage string, ids ...string) string {
 func list(t *testing.T, pages map[string]string, p contact.ListParams) (paging.Page[contact.Contact], []url.Values, error) {
 	t.Helper()
 	svc, srv := newService(t, testutil.Routes{contactsPath: pages})
-	page, err := svc.List(context.Background(), p)
+	page, err := resolveAndList(svc, p)
 	return page, srv.RequestedQueries(contactsPath), err
+}
+
+// resolveAndList is what contacts list does: resolve p, then list it.
+func resolveAndList(svc contact.Service, p contact.ListParams) (paging.Page[contact.Contact], error) {
+	q, err := p.Resolve()
+	if err != nil {
+		return paging.Page[contact.Contact]{}, err
+	}
+	return svc.List(context.Background(), q)
 }
 
 func ids(cs []contact.Contact) []string {
@@ -135,8 +144,8 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 
 func TestListRejectsAnInvalidType(t *testing.T) {
 	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Type: "person"})
-	if err == nil {
-		t.Error("error = nil, want one")
+	if !errors.Is(err, contact.ErrInvalidType) {
+		t.Errorf("error = %v, want ErrInvalidType", err)
 	}
 	if len(queries) != 0 {
 		t.Errorf("the API was called: %v", queries)
@@ -147,7 +156,7 @@ func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 	pages := map[string]string{"1": contactsPage("2", "c1"), "2": contactsPage("2", "c2")}
 	params := contact.ListParams{Limit: 1, Type: contact.TypeGroup, Service: "s1", Search: "ana"}
 	svc, srv := newService(t, testutil.Routes{contactsPath: pages})
-	first, err := svc.List(context.Background(), params)
+	first, err := resolveAndList(svc, params)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -155,7 +164,7 @@ func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 		t.Fatal("first page has no next token")
 	}
 	params.PageToken = first.Next
-	second, err := svc.List(context.Background(), params)
+	second, err := resolveAndList(svc, params)
 	if err != nil {
 		t.Fatalf("List page 2: %v", err)
 	}
@@ -176,7 +185,7 @@ func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 
 func TestListRejectsATokenOfAnotherQuery(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{contactsPath: {"1": contactsPage("2", "c1")}})
-	first, err := svc.List(context.Background(), contact.ListParams{Type: contact.TypeGroup})
+	first, err := resolveAndList(svc, contact.ListParams{Type: contact.TypeGroup})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -188,7 +197,7 @@ func TestListRejectsATokenOfAnotherQuery(t *testing.T) {
 		"another limit": {Type: contact.TypeGroup, Limit: 20},
 	} {
 		p.PageToken = first.Next
-		if _, err := svc.List(context.Background(), p); !errors.Is(err, paging.ErrTokenMismatch) {
+		if _, err := p.Resolve(); !errors.Is(err, paging.ErrTokenMismatch) {
 			t.Errorf("%s: error = %v, want ErrTokenMismatch", name, err)
 		}
 	}

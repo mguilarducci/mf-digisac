@@ -6,6 +6,7 @@ package contact
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -155,6 +156,38 @@ type ListParams struct {
 	Type Type
 }
 
+// ErrInvalidType is a Type filter that is not one of ValidTypes, a usage
+// error like paging's.
+var ErrInvalidType = errors.New("invalid --type")
+
+// ListQuery is a contacts list call checked and resolved to the page it
+// fetches. Only ListParams.Resolve makes one.
+type ListQuery struct {
+	params ListParams
+	tok    paging.Token
+}
+
+// Resolve checks p and resolves it to the page it asks for, without calling
+// the API, so a command can report a usage error before it reads the
+// credentials. A Type outside ValidTypes is ErrInvalidType, a negative limit
+// paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
+// another limit or other filters, paging.ErrInvalidToken or
+// paging.ErrTokenMismatch.
+func (p ListParams) Resolve() (ListQuery, error) {
+	if p.Type != "" && !p.Type.IsValid() {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w: %q", ErrInvalidType, p.Type)
+	}
+	limit, err := paging.Limit(p.Limit)
+	if err != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	}
+	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Filters: p.filters()})
+	if err != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	}
+	return ListQuery{params: p, tok: tok}, nil
+}
+
 // Service reads Contacts.
 type Service interface {
 	// Get returns the Contact id with its tags and custom fields. It returns
@@ -163,13 +196,10 @@ type Service interface {
 	// lacks a usable id, and the client's other sentinels as they are. Any
 	// other key that is absent or malformed prints as null.
 	Get(ctx context.Context, id string) (Contact, error)
-	// List returns one page of every Contact of the Account that p's
-	// filters keep, oldest first, with no Time window. A negative limit is
-	// paging.ErrInvalidLimit, and a page token the CLI did not make, or made
-	// for another limit or other filters, is paging.ErrInvalidToken or
-	// paging.ErrTokenMismatch; none of them calls the API. A Contact that
-	// lacks a usable id is digisac.ErrUnexpectedResponse.
-	List(ctx context.Context, p ListParams) (paging.Page[Contact], error)
+	// List returns the page q resolved to of every Contact of the Account
+	// that its filters keep, oldest first, with no Time window. A Contact
+	// that lacks a usable id is digisac.ErrUnexpectedResponse.
+	List(ctx context.Context, q ListQuery) (paging.Page[Contact], error)
 }
 
 type service struct {
@@ -192,18 +222,11 @@ func (s *service) Get(ctx context.Context, id string) (Contact, error) {
 	return s.fromWire(w)
 }
 
-func (s *service) List(ctx context.Context, p ListParams) (paging.Page[Contact], error) {
-	if p.Type != "" && !p.Type.IsValid() {
-		return paging.Page[Contact]{}, fmt.Errorf("list contacts: invalid type %q", p.Type)
+func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], error) {
+	if q.tok.Page < 1 {
+		return paging.Page[Contact]{}, errors.New("list contacts: the query was not resolved with ListParams.Resolve")
 	}
-	limit, err := paging.Limit(p.Limit)
-	if err != nil {
-		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
-	}
-	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Filters: p.filters()})
-	if err != nil {
-		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
-	}
+	p, tok := q.params, q.tok
 	params := digisac.ListContactsParams{
 		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},
 		ServiceID:  p.Service,
