@@ -236,3 +236,22 @@ func TestTimelineItemOfNoKindPrintsItsBaseUnderActivity(t *testing.T) {
 		t.Errorf("item =\n%s\nwant\n%s", b.String(), want)
 	}
 }
+
+// The item's Kind picks the key and the model: an item whose Kind names a
+// model it does not carry is an error, never another kind's key.
+func TestTimelineItemWithoutTheModelItsKindNamesIsAnError(t *testing.T) {
+	base := activity.Base{ID: "x1"}
+	for name, it := range map[string]activity.TimelineItem{
+		"message":   {Kind: activity.KindMessage, Comment: &activity.Comment{Base: base}},
+		"comment":   {Kind: activity.KindComment, Event: &activity.Event{Base: base}},
+		"event":     {Kind: activity.KindEvent, Activity: &base},
+		"unknown{}": {Kind: "unknown{fax}", Message: &activity.Message{Base: base}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var b bytes.Buffer
+			if err := writeTimelineItem(&b, it); err == nil {
+				t.Errorf("item = %s, want an error", b.String())
+			}
+		})
+	}
+}
