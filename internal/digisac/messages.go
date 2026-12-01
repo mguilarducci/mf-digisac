@@ -13,28 +13,53 @@ import (
 // ticket events all as message records. Every key decodes leniently (see
 // Opt); the domain checks the required ones.
 type Message struct {
-	ID                 Opt[string] `json:"id"`
-	Timestamp          Opt[string] `json:"timestamp"`
-	Type               Opt[string] `json:"type"`
-	IsComment          Opt[bool]   `json:"isComment"`
-	IsFromMe           Opt[bool]   `json:"isFromMe"`
-	IsFromBot          Opt[bool]   `json:"isFromBot"`
-	Text               Opt[string] `json:"text"`
-	ContactID          Opt[string] `json:"contactId"`
-	TicketID           Opt[string] `json:"ticketId"`
-	UserID             Opt[string] `json:"userId"`
-	FromID             Opt[string] `json:"fromId"`
-	ServiceID          Opt[string] `json:"serviceId"`
-	TicketUserID       Opt[string] `json:"ticketUserId"`
-	TicketDepartmentID Opt[string] `json:"ticketDepartmentId"`
-	CreatedAt          Opt[string] `json:"createdAt"`
-	UpdatedAt          Opt[string] `json:"updatedAt"`
+	ID                 Opt[string]      `json:"id"`
+	Timestamp          Time             `json:"timestamp"`
+	Type               Opt[string]      `json:"type"`
+	IsComment          Opt[bool]        `json:"isComment"`
+	IsFromMe           Opt[bool]        `json:"isFromMe"`
+	IsFromBot          Opt[bool]        `json:"isFromBot"`
+	Text               Opt[string]      `json:"text"`
+	ContactID          Opt[string]      `json:"contactId"`
+	TicketID           Opt[string]      `json:"ticketId"`
+	UserID             Opt[string]      `json:"userId"`
+	FromID             Opt[string]      `json:"fromId"`
+	ServiceID          Opt[string]      `json:"serviceId"`
+	TicketUserID       Opt[string]      `json:"ticketUserId"`
+	TicketDepartmentID Opt[string]      `json:"ticketDepartmentId"`
+	CreatedAt          Time             `json:"createdAt"`
+	UpdatedAt          Time             `json:"updatedAt"`
+	DeletedAt          Time             `json:"deletedAt"`
+	Data               Opt[MessageData] `json:"data"`
 
 	// Relations, present only when the query includes them.
 	Contact Opt[IncludedContact] `json:"contact"`
 	Ticket  Opt[IncludedTicket]  `json:"ticket"`
 	From    Opt[IncludedContact] `json:"from"`
 	User    Opt[IncludedUser]    `json:"user"`
+}
+
+// MessageData is the free-form data of a record, with the keys the CLI
+// reads. Ticket records set exactly one of TicketOpen, TicketTransfer and
+// TicketClose, and a TicketTransferSnapshot.
+type MessageData struct {
+	TicketOpen             Opt[bool]                   `json:"ticketOpen"`
+	TicketTransfer         Opt[bool]                   `json:"ticketTransfer"`
+	TicketClose            Opt[bool]                   `json:"ticketClose"`
+	TicketTransferSnapshot Opt[TicketTransferSnapshot] `json:"ticketTransferSnapshot"`
+}
+
+// TicketTransferSnapshot is the copy of a ticket's transfer step a ticket
+// record holds: who acted, from and to which user and department, the
+// comment, and whether the automatic distribution did it.
+type TicketTransferSnapshot struct {
+	ByUserID         Opt[string] `json:"byUserId"`
+	Comments         Opt[string] `json:"comments"`
+	FromDistribution Opt[bool]   `json:"fromDistribution"`
+	FromUserID       Opt[string] `json:"fromUserId"`
+	FromDepartmentID Opt[string] `json:"fromDepartmentId"`
+	ToUserID         Opt[string] `json:"toUserId"`
+	ToDepartmentID   Opt[string] `json:"toDepartmentId"`
 }
 
 // IncludedContact is the contact of a record, as an include brings it.
@@ -81,16 +106,6 @@ func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, erro
 	return *out, true, nil
 }
 
-// RecordKind selects which message records a list returns, in the API's
-// where, so pages stay full.
-type RecordKind string
-
-// The record kinds a list can select.
-const (
-	// RecordComments keeps the comments: isComment true, or type comment.
-	RecordComments RecordKind = "comment"
-)
-
 // ListMessagesParams selects one page of the message records of one contact
 // or one ticket, in [Since, Until).
 type ListMessagesParams struct {
@@ -101,7 +116,9 @@ type ListMessagesParams struct {
 	TicketID  string
 	Since     time.Time
 	Until     time.Time
-	Kind      RecordKind
+	// Where keeps the records of one kind, as the domain declares it; the
+	// zero Where keeps them all.
+	Where Where
 }
 
 // ListMessages returns one page of message records with the includes of
@@ -119,9 +136,6 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	}
 	q.Set("where[timestamp][$gte]", p.Since.UTC().Format(time.RFC3339Nano))
 	q.Set("where[timestamp][$lt]", p.Until.UTC().Format(time.RFC3339Nano))
-	if p.Kind == RecordComments {
-		q.Set("where[$or][0][isComment]", "true")
-		q.Set("where[$or][1][type]", "comment")
-	}
+	p.Where.set(q)
 	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
 }

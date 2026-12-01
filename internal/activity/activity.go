@@ -12,6 +12,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 // Base is what every Activity starts with: the Concise base (id, timestamp,
@@ -20,35 +21,23 @@ import (
 type Base struct {
 	ID        string
 	Timestamp time.Time
-	Contact   *Ref
-	Ticket    *TicketRef
+	Contact   *schema.Ref
+	Ticket    *schema.TicketRef
 	Author    Author
 	Text      *string
 
 	CreatedAt        *time.Time
 	UpdatedAt        *time.Time
-	Service          *Ref
-	TicketUser       *Ref
-	TicketDepartment *Ref
+	Service          *schema.Ref
+	TicketUser       *schema.Ref
+	TicketDepartment *schema.Ref
+	DeletedAt        *time.Time
 }
 
 // Comment is an internal note a User wrote on a Contact's Timeline: the
 // Activity base only, with an author that is always a User.
 type Comment struct {
 	Base
-}
-
-// Ref is a reference to another resource: its id, and its name when the
-// same API call returns it (else null).
-type Ref struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
-}
-
-// TicketRef is a reference to a Ticket, labelled by its protocol.
-type TicketRef struct {
-	ID       string  `json:"id"`
-	Protocol *string `json:"protocol"`
 }
 
 // Author is who wrote an Activity. It is never null: Kind says which noun ID
@@ -95,7 +84,7 @@ type Service interface {
 	// ListComments returns the page q resolved to of the Comments of its
 	// Contact or Ticket in its Time window, oldest first. A record that
 	// lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
-	ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error)
+	ListComments(ctx context.Context, q CommentQuery) (paging.Page[Comment], error)
 }
 
 type service struct {
@@ -112,17 +101,17 @@ func (s *service) GetComment(ctx context.Context, id string) (Comment, error) {
 	if err != nil {
 		return Comment{}, fmt.Errorf("get comment %s: %w", id, err)
 	}
-	if !isComment(w) {
+	if !commentRecords.Keeps(w) {
 		return Comment{}, fmt.Errorf("get comment %s: %w: the record is not a comment", id, digisac.ErrNotFound)
 	}
-	return commentFromWire(w)
+	return s.commentFromWire(w)
 }
 
 // get reads the record id; an empty answer is digisac.ErrNotFound.
 func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 	w, found, err := s.src.GetMessage(ctx, id)
 	if err != nil {
-		return digisac.Message{}, err
+		return digisac.Message{}, fmt.Errorf("read record: %w", err)
 	}
 	if !found {
 		return digisac.Message{}, fmt.Errorf("%w: the API answered with no record", digisac.ErrNotFound)
@@ -130,12 +119,7 @@ func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 	return w, nil
 }
 
-// isComment tells a Comment record: isComment true, or type comment.
-func isComment(w digisac.Message) bool {
-	return w.IsComment.Value() || w.Type.Value() == "comment"
-}
-
-func commentFromWire(w digisac.Message) (Comment, error) {
+func (s *service) commentFromWire(w digisac.Message) (Comment, error) {
 	b, err := baseFromWire(w, Author{Kind: AuthorKindUser, ID: w.UserID.Ptr(), Name: userName(w)})
 	if err != nil {
 		return Comment{}, err
@@ -152,7 +136,7 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 	if id == "" {
 		return Base{}, fmt.Errorf("%w: record has no id", digisac.ErrUnexpectedResponse)
 	}
-	ts := parseTime(w.Timestamp)
+	ts := w.Timestamp.Ptr()
 	if ts == nil {
 		return Base{}, fmt.Errorf("%w: record %s has no usable timestamp", digisac.ErrUnexpectedResponse, id)
 	}
@@ -163,11 +147,12 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 		Ticket:           ticketRef(w),
 		Author:           author,
 		Text:             w.Text.Ptr(),
-		CreatedAt:        parseTime(w.CreatedAt),
-		UpdatedAt:        parseTime(w.UpdatedAt),
-		Service:          idRef(w.ServiceID),
-		TicketUser:       idRef(w.TicketUserID),
-		TicketDepartment: idRef(w.TicketDepartmentID),
+		CreatedAt:        w.CreatedAt.Ptr(),
+		UpdatedAt:        w.UpdatedAt.Ptr(),
+		Service:          schema.RefTo(w.ServiceID.Get()),
+		TicketUser:       schema.RefTo(w.TicketUserID.Get()),
+		TicketDepartment: schema.RefTo(w.TicketDepartmentID.Get()),
+		DeletedAt:        w.DeletedAt.Ptr(),
 	}, nil
 }
 
@@ -180,42 +165,18 @@ func userName(w digisac.Message) *string {
 	return w.User.Value().Name.Ptr()
 }
 
-func contactRef(w digisac.Message) *Ref {
+func contactRef(w digisac.Message) *schema.Ref {
 	id, ok := w.ContactID.Get()
 	if !ok {
 		return nil
 	}
-	return &Ref{ID: id, Name: w.Contact.Value().Name.Ptr()}
+	return &schema.Ref{ID: id, Name: w.Contact.Value().Name.Ptr()}
 }
 
-func ticketRef(w digisac.Message) *TicketRef {
+func ticketRef(w digisac.Message) *schema.TicketRef {
 	id, ok := w.TicketID.Get()
 	if !ok {
 		return nil
 	}
-	return &TicketRef{ID: id, Protocol: w.Ticket.Value().Protocol.Ptr()}
-}
-
-// idRef is a reference whose name the call does not return.
-func idRef(id digisac.Opt[string]) *Ref {
-	v, ok := id.Get()
-	if !ok {
-		return nil
-	}
-	return &Ref{ID: v}
-}
-
-// parseTime is the API timestamp in UTC, or nil when it is absent or not
-// RFC 3339.
-func parseTime(raw digisac.Opt[string]) *time.Time {
-	s, ok := raw.Get()
-	if !ok {
-		return nil
-	}
-	v, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	v = v.UTC()
-	return &v
+	return &schema.TicketRef{ID: id, Protocol: w.Ticket.Value().Protocol.Ptr()}
 }

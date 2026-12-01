@@ -6,18 +6,25 @@ import (
 )
 
 // Where is the filter of a list route, as the API's where (Sequelize on
-// Postgres) reads it: every condition of All holds. The domain declares one
-// Where per kind of record and both sends it with a list and checks a
-// record read alone with Keeps, so the two never disagree. A column holds
-// at most one condition in All.
+// Postgres) reads it: every condition of All holds and, when Any has some,
+// at least one of Any. The domain declares one Where per kind of record and
+// both sends it with a list and checks a record read alone with Keeps, so
+// the two never disagree. A column holds at most one condition in All.
 type Where struct {
 	All []Cond
+	Any []Cond
 }
 
 // Column is a column of a record the API's where can compare. Only the
 // variables below are columns, so a table can't name one the records don't
 // have: a misspelt column does not compile.
 type Column struct{ name string }
+
+// The columns of a message record.
+var (
+	ColumnIsComment = Column{"isComment"}
+	ColumnType      = Column{"type"}
+)
 
 // The columns of a contact.
 var (
@@ -37,11 +44,18 @@ func Eq(column Column, value string) Cond {
 	return Cond{column: column, value: value}
 }
 
-// set adds w to the query q: where[col] for each condition.
+// set adds w to the query q: where[col], and under where[$or][i] for Any.
 func (w Where) set(q url.Values) {
 	for _, c := range w.All {
-		q.Set("where["+c.column.name+"]", c.value)
+		c.set(q, "where")
 	}
+	for i, c := range w.Any {
+		c.set(q, "where[$or]["+strconv.Itoa(i)+"]")
+	}
+}
+
+func (c Cond) set(q url.Values, prefix string) {
+	q.Set(prefix+"["+c.column.name+"]", c.value)
 }
 
 // Row is a record whose columns a Where reads.
@@ -57,6 +71,13 @@ func (w Where) Keeps(r Row) bool {
 	all := triTrue
 	for _, c := range w.All {
 		all = min(all, c.eval(r))
+	}
+	if len(w.Any) > 0 {
+		anyOf := triFalse
+		for _, c := range w.Any {
+			anyOf = max(anyOf, c.eval(r))
+		}
+		all = min(all, anyOf)
 	}
 	return all == triTrue
 }
@@ -94,6 +115,14 @@ func (c Cell) eq(v string) tri {
 	}
 }
 
+// stringCell is a text column: NULL when absent or null.
+func stringCell(o Opt[string]) Cell {
+	if v, ok := o.Get(); ok {
+		return Cell{value: v}
+	}
+	return Cell{null: !o.bad, other: o.bad}
+}
+
 // flagCell is a flag: the API leaves a false flag out, so an absent one is
 // false; an explicit null is NULL.
 func flagCell(o Opt[bool]) Cell {
@@ -110,8 +139,20 @@ func flagCell(o Opt[bool]) Cell {
 // nullCell is a column the record does not hold: another record's.
 var nullCell = Cell{null: true}
 
+// Column is the message record's column c, for a Where: isComment is a
+// flag, type is text, and a contact's column is NULL.
+func (m Message) Column(c Column) Cell {
+	switch c {
+	case ColumnIsComment:
+		return flagCell(m.IsComment)
+	case ColumnType:
+		return stringCell(m.Type)
+	}
+	return nullCell
+}
+
 // Column is the contact's column col, for a Where: isMe, isGroup and
-// isBroadcast are flags.
+// isBroadcast are flags, and a message record's column is NULL.
 func (c Contact) Column(col Column) Cell {
 	switch col {
 	case ColumnIsMe:

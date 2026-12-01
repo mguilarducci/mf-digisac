@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -110,12 +111,19 @@ var usageSentinels = []usageSentinel{
 	{paging.ErrInvalidLimit, wordInput},
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},
+	{paging.ErrInvalidWindow, wordWindow},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
 var inputFlags = map[paging.Input]string{
 	paging.InputLimit:     "--limit",
 	paging.InputPageToken: "--page-token",
+}
+
+// boundFlags is the flag the user typed for each bound of a Time window.
+var boundFlags = map[paging.Bound]string{
+	paging.BoundSince: "--since",
+	paging.BoundUntil: "--until",
 }
 
 // asUsage is the cli's message for err when it wraps a usage sentinel of
@@ -168,6 +176,19 @@ func wordMismatch(err error) (string, error) {
 	}
 	if e, ok := errors.AsType[*paging.InputError](err); ok {
 		return head + e.Reason + advice, e
+	}
+	return "", nil
+}
+
+// wordWindow words a Time window that can't be used, by its bound
+// (*paging.BoundError) or its order (*paging.OrderError).
+func wordWindow(err error) (string, error) {
+	if e, ok := errors.AsType[*paging.BoundError](err); ok {
+		return fmt.Sprintf("%s: %s %q is not %s", paging.ErrInvalidWindow, boundFlags[e.Bound], e.Value, paging.BoundFormats), e
+	}
+	if e, ok := errors.AsType[*paging.OrderError](err); ok {
+		return fmt.Sprintf("%s: %s %s is not before %s %s", paging.ErrInvalidWindow,
+			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339)), e
 	}
 	return "", nil
 }

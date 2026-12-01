@@ -1,35 +1,37 @@
 package activity
 
-// Field is one field of an Activity schema T: its JSON name, whether the
-// Concise view holds it, and how to read it from the model. The Detailed
-// view holds every field.
-type Field[T any] struct {
-	Name    string
-	Concise bool
-	Value   func(T) any
-}
+import (
+	"slices"
+
+	"github.com/mguilarducci/mf-digisac/internal/schema"
+)
 
 // CommentFields is the Comment schema in print order: the Activity base. The
-// renderer walks it for the Concise view, the Detailed view and --fields; a
+// renderer walks it for the Concise view, the Detailed view and a pick of fields; a
 // test fails when a model field is missing from it.
-func CommentFields() []Field[Comment] {
-	return baseFields(func(c Comment) Base { return c.Base })
+func CommentFields() []schema.Field[Comment] {
+	return baseFields(func(c Comment) Base { return c.Base }, nil)
 }
 
 // baseFields is the Activity base as fields of T, whose Base base returns:
-// the Concise base, then what every Detailed view adds.
-func baseFields[T any](base func(T) Base) []Field[T] {
-	return []Field[T]{
-		{"id", true, func(v T) any { return base(v).ID }},
-		{"timestamp", true, func(v T) any { return base(v).Timestamp }},
-		{"contact", true, func(v T) any { return base(v).Contact }},
-		{"ticket", true, func(v T) any { return base(v).Ticket }},
-		{"author", true, func(v T) any { return base(v).Author }},
-		{"text", true, func(v T) any { return base(v).Text }},
-		{"created_at", false, func(v T) any { return base(v).CreatedAt }},
-		{"updated_at", false, func(v T) any { return base(v).UpdatedAt }},
-		{"service", false, func(v T) any { return base(v).Service }},
-		{"ticket_user", false, func(v T) any { return base(v).TicketUser }},
-		{"ticket_department", false, func(v T) any { return base(v).TicketDepartment }},
+// the Concise base, then own, the Concise fields of T's kind, then what every
+// Detailed view adds, ending with deleted_at.
+func baseFields[T any](base func(T) Base, own []schema.Field[T]) []schema.Field[T] {
+	concise := []schema.Field[T]{
+		schema.Concise("id", func(v T) any { return base(v).ID }),
+		schema.Concise("timestamp", func(v T) any { return base(v).Timestamp }),
+		schema.Concise("contact", func(v T) any { return base(v).Contact }),
+		schema.Concise("ticket", func(v T) any { return base(v).Ticket }),
+		schema.Concise("author", func(v T) any { return base(v).Author }),
+		schema.Concise("text", func(v T) any { return base(v).Text }),
 	}
+	detailed := []schema.Field[T]{
+		schema.Detailed("created_at", func(v T) any { return base(v).CreatedAt }),
+		schema.Detailed("updated_at", func(v T) any { return base(v).UpdatedAt }),
+		schema.Detailed("service", func(v T) any { return base(v).Service }),
+		schema.Detailed("ticket_user", func(v T) any { return base(v).TicketUser }),
+		schema.Detailed("ticket_department", func(v T) any { return base(v).TicketDepartment }),
+		schema.Detailed("deleted_at", func(v T) any { return base(v).DeletedAt }),
+	}
+	return slices.Concat(concise, own, detailed)
 }

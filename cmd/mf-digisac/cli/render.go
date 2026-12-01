@@ -97,6 +97,14 @@ func addPageFlags(cmd *cobra.Command, limit *int, token *string) {
 		"The next_page_token of the previous page; repeat that call's other flags unchanged")
 }
 
+// addWindowFlags adds --since and --until, the Time window of a list.
+func addWindowFlags(cmd *cobra.Command, since, until *string) {
+	cmd.Flags().StringVar(since, "since", paging.DefaultSince,
+		"Start of the time window: a duration before now (30m, 24h, 7d), an RFC 3339 time, or a date (midnight UTC)")
+	cmd.Flags().StringVar(until, "until", "",
+		"End of the time window, in the same forms as --since (default now)")
+}
+
 // printObject prints v as one JSON object holding fields, in their order.
 func printObject[T any](w io.Writer, v T, fields []schema.Field[T]) error {
 	var b bytes.Buffer

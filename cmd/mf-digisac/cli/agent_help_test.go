@@ -320,6 +320,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 	wantCommands := []command{
 		{"agent-help", "read-only", false},
 		{"auth", "user-owned", false},
+		{"comments", "read-only", true},
 		{"contacts", "read-only", true},
 		{"version", "read-only", false},
 	}
@@ -470,7 +471,7 @@ func TestExampleBlocksNeedACall(t *testing.T) {
 func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 	// runs counts the runs of the command named name in text.
 	runs := func(name, text string) int {
-		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|auth|agent-help|version)")
+		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|comments|auth|agent-help|version)")
 		return len(re.FindAllString(text, -1))
 	}
 	// wrongRuns counts the runs of the command in text by a name other than

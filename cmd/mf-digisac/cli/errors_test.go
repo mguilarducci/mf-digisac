@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -81,6 +82,8 @@ func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 		{"auth", "status"},
 		{"contacts", "list"},
 		{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
+		{"comments", "list", "--contact", "c1"},
+		{"comments", "get", "k1"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			got, exit := failure(t, nil, args...)
@@ -155,6 +158,7 @@ func TestAListErrorNamesItsListOnce(t *testing.T) {
 	for prefix, args := range map[string][]string{
 		"list contacts: ": {"contacts", "list"},
 		"get contact 7f8c2b1e-0000-4000-8000-000000000001: ": {"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
+		"list comments: ": {"comments", "list", "--contact", "c1"},
 	} {
 		t.Run(prefix, func(t *testing.T) {
 			got, _ := failure(t, env, args...)
@@ -304,6 +308,15 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			[]string{"contacts", "list", "--limit", "20", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with --limit 15, not 20", "repeat that call's flags"}, "does not match this query",
 		},
+		// The window messages are the ones the CLI printed before the domain
+		// stopped naming flags, byte for byte.
+		"bad since":         {[]string{"comments", "list", "--contact", "c1", "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
+		"bad until":         {[]string{"comments", "list", "--contact", "c1", "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
+		"since after until": {[]string{"comments", "list", "--contact", "c1", "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
+		"activity token of other filters": {
+			[]string{"comments", "list", "--contact", "c1", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
+			[]string{"--page-token belongs to another query: it was made with other filters", "repeat that call's flags"}, "does not match this query",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, exit := failure(t, nil, tc.args...)
@@ -319,7 +332,8 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 				t.Errorf("message = %q, want no %q", got.Error.Message, tc.domain)
 			}
 			// The context of the call comes first, once.
-			if ctx := "list contacts: resolve contacts list: "; !strings.HasPrefix(got.Error.Message, ctx) || strings.Count(got.Error.Message, ctx) != 1 {
+			ctx := map[string]string{"contacts": "list contacts: resolve contacts list: ", "comments": "list comments: resolve list: "}[tc.args[0]]
+			if !strings.HasPrefix(got.Error.Message, ctx) || strings.Count(got.Error.Message, ctx) != 1 {
 				t.Errorf("message = %q, want it to start with %q once", got.Error.Message, ctx)
 			}
 		})
@@ -329,6 +343,8 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 // The cli words each usage error of internal/ from its typed fields, with
 // the flag the user typed, after the context that wraps it.
 func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
+	since := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	for name, tc := range map[string]struct {
 		err  error
 		want string
@@ -349,12 +365,20 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 			&paging.LimitMismatchError{Token: 15, Query: 20},
 			"--page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags",
 		},
+		"bad since": {
+			&paging.BoundError{Bound: paging.BoundSince, Value: "yesterday"},
+			`invalid time window: --since "yesterday" is not ` + paging.BoundFormats,
+		},
+		"since after until": {
+			&paging.OrderError{Since: since, Until: until},
+			"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, wrap := range []string{"", "list contacts: resolve contacts list: "} {
+			for _, wrap := range []string{"", "list comments: resolve list: "} {
 				err := tc.err
 				if wrap != "" {
-					err = fmt.Errorf("list contacts: %w", fmt.Errorf("resolve contacts list: %w", tc.err))
+					err = fmt.Errorf("list comments: %w", fmt.Errorf("resolve list: %w", tc.err))
 				}
 				e := AsError(err)
 				if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint() {
@@ -376,7 +400,7 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 // usage error.
 func TestEveryUsageSentinelIsAUsageError(t *testing.T) {
 	for _, sentinel := range []error{
-		auth.ErrInvalidLogin, paging.ErrInvalidLimit, paging.ErrInvalidToken, paging.ErrTokenMismatch,
+		auth.ErrInvalidLogin, paging.ErrInvalidLimit, paging.ErrInvalidToken, paging.ErrTokenMismatch, paging.ErrInvalidWindow,
 	} {
 		if e := AsError(fmt.Errorf("x: %w", sentinel)); e.Code != CodeUsage {
 			t.Errorf("%v: code = %q, want usage_error", sentinel, e.Code)

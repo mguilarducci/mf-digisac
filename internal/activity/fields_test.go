@@ -51,8 +51,20 @@ func setNonZero(v reflect.Value) {
 		setNonZero(v.Elem())
 	case reflect.String:
 		v.SetString("x")
+	case reflect.Bool:
+		v.SetBool(true)
+	case reflect.Float64:
+		v.SetFloat(1)
 	case reflect.Struct:
 		setNonZero(v.Field(0))
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		setNonZero(v.Index(0))
+	case reflect.Invalid, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Complex64, reflect.Complex128, reflect.Array, reflect.Chan,
+		reflect.Func, reflect.Interface, reflect.Map, reflect.UnsafePointer:
+		panic("setNonZero: unhandled kind " + v.Kind().String())
 	default:
 		panic("setNonZero: unhandled kind " + v.Kind().String())
 	}
@@ -77,7 +89,7 @@ func TestTheCommentsViewsAreTheSpecsLists(t *testing.T) {
 		}
 	}
 	wantConcise := []string{"id", "timestamp", "contact", "ticket", "author", "text"}
-	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department")
+	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department", "deleted_at")
 	if !slices.Equal(concise, wantConcise) {
 		t.Errorf("concise fields = %v, want %v", concise, wantConcise)
 	}
