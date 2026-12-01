@@ -155,7 +155,8 @@ func TestCommentsGetUsageErrors(t *testing.T) {
 
 const messagesPath = "/api/v1/messages"
 
-// The scope ids of comments list.
+// The scope ids of comments list, shaped as the API's ids are, unlike the
+// "c1" and "a/b?x#y" that ids_test.go sends as given.
 const (
 	listContact = "7f8c2b1e-0000-4000-8000-000000000001"
 	listTicket  = "7f8c2b1e-0000-4000-8000-000000000003"

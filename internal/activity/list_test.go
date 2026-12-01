@@ -18,7 +18,7 @@ import (
 
 const messagesPath = "/api/v1/messages"
 
-// The scope ids of the lists.
+// The scope ids of the lists, shaped as the API's ids are.
 const (
 	contactID      = "7f8c2b1e-0000-4000-8000-000000000001"
 	otherContactID = "7f8c2b1e-0000-4000-8000-000000000002"

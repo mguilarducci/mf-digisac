@@ -59,9 +59,9 @@ const (
 // matched as typed, and the window is the token's, frozen when the first
 // page resolved it. The caller sets exactly one of Contact and Ticket, as
 // the cli's checkScope does: Resolve checks only what the caller can't know.
-// A window paging.Window cannot read is paging.ErrInvalidWindow, a negative limit
-// paging.ErrInvalidLimit, and a page token the CLI did not make, or made
-// for another noun, limit, scope or window, paging.ErrInvalidToken or
+// A window paging.Window cannot read is paging.ErrInvalidWindow, a negative
+// limit paging.ErrInvalidLimit, and a page token the CLI did not make, or
+// made for another noun, limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
 func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
 	q, err := p.resolve(now, listComments, p.filters())
