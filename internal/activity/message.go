@@ -63,9 +63,10 @@ type Location struct {
 }
 
 // Reaction is one reaction to a Message: who reacted, when, with what, and
-// whether it was later removed.
+// whether it was later removed. ID is null when the API sends none, so the
+// reaction still prints.
 type Reaction struct {
-	ID        string     `json:"id"`
+	ID        *string    `json:"id"`
 	Timestamp *time.Time `json:"timestamp"`
 	Author    Author     `json:"author"`
 	Text      *string    `json:"text"`
@@ -321,7 +322,7 @@ func mentionsFromWire(list digisac.Opt[[]digisac.Opt[digisac.IncludedContact]]) 
 }
 
 // reactionsFromWire is the reactions to a Message; one without a usable id
-// is skipped.
+// prints with its id null, and only a null entry is skipped.
 func reactionsFromWire(list []digisac.Opt[digisac.Message]) []Reaction {
 	out := []Reaction{}
 	for _, item := range list {
@@ -329,12 +330,8 @@ func reactionsFromWire(list []digisac.Opt[digisac.Message]) []Reaction {
 		if !ok {
 			continue
 		}
-		id, ok := w.ID.Get()
-		if !ok {
-			continue
-		}
 		out = append(out, Reaction{
-			ID: id, Timestamp: parseTime(w.Timestamp), Author: messageAuthor(w), Text: w.Text.Ptr(),
+			ID: w.ID.Ptr(), Timestamp: parseTime(w.Timestamp), Author: messageAuthor(w), Text: w.Text.Ptr(),
 			Revoked: w.IsRevokedReaction.Ptr(),
 		})
 	}

@@ -369,3 +369,22 @@ func TestGetMessageReadsAnAbsentFlagAsFalseAndAMalformedOneAsNull(t *testing.T) 
 		})
 	}
 }
+
+// A reaction without a usable id still prints, its id null: no row is
+// hidden. A null entry of the list is no reaction.
+func TestGetMessagePrintsAReactionWithoutAnIDWithANullID(t *testing.T) {
+	got, err := getMessage(t, msg(`"reactions":[null,{"id":"r1","timestamp":"2026-11-20T13:05:00Z","text":"👍"},`+
+		`{"timestamp":"2026-11-20T13:06:00Z","text":"❤️"},{"id":7,"text":"😮"}]`))
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	contact := activity.Author{Kind: activity.AuthorKindContact}
+	want := []activity.Reaction{
+		{ID: ptr("r1"), Timestamp: at("2026-11-20T13:05:00Z"), Author: contact, Text: ptr("👍")},
+		{Timestamp: at("2026-11-20T13:06:00Z"), Author: contact, Text: ptr("❤️")},
+		{Author: contact, Text: ptr("😮")},
+	}
+	if !reflect.DeepEqual(got.Reactions, want) {
+		t.Errorf("reactions =\n%s\nwant\n%s", dump(got.Reactions), dump(want))
+	}
+}
