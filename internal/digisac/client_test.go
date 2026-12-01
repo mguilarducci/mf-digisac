@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -343,6 +344,8 @@ func TestAListResponseWithoutADataArrayIsUnexpected(t *testing.T) {
 	}
 }
 
+// The signed URL's query is its signature: the trace leaves it out, and it
+// never sends the token nor traces the File's bytes.
 func TestDownloadFileTracesTheRequestWithoutTheSignature(t *testing.T) {
 	files := testutil.NewFakeFileServer(t, "JPEG bytes")
 	var debug bytes.Buffer
@@ -404,16 +407,19 @@ func TestDownloadFileRefusedIsAPlainAPIErrorWithoutTheBody(t *testing.T) {
 	}
 }
 
-// An empty id would name the collection, another route: the client refuses
-// it before any request, whatever its caller checked.
-func TestAOneRecordRouteRefusesAnEmptyID(t *testing.T) {
+// An id goes into the path of its record's route, and every Digisac id is a
+// UUID: anything else, such as "", "exists" or "..", could name another
+// route of the API, so the client refuses it before any request.
+func TestAOneRecordRouteRefusesAnIDThatIsNotAUUID(t *testing.T) {
 	srv := testutil.NewFakeDigisac(t, testutil.Routes{})
 	c := newClient(t, srv.URL, nil)
-	if _, _, err := c.GetMessage(context.Background(), ""); err == nil {
-		t.Error("GetMessage(\"\") err = nil, want an error")
-	}
-	if _, _, err := c.GetContact(context.Background(), ""); err == nil {
-		t.Error("GetContact(\"\") err = nil, want an error")
+	for _, id := range []string{"", "exists", "k1", ".", "..", "../me", "a/b", "7f8c2b1e-0000-4000-8000-00000000000g"} {
+		if _, _, err := c.GetMessage(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) || !strings.Contains(err.Error(), strconv.Quote(id)) {
+			t.Errorf("GetMessage(%q) err = %v, want ErrInvalidID naming the id", id, err)
+		}
+		if _, _, err := c.GetContact(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) || !strings.Contains(err.Error(), strconv.Quote(id)) {
+			t.Errorf("GetContact(%q) err = %v, want ErrInvalidID naming the id", id, err)
+		}
 	}
 	if paths := srv.RequestedPaths(); len(paths) != 0 {
 		t.Errorf("requested %q, want none", paths)

@@ -174,6 +174,7 @@ func (p ListParams) Resolve() (ListQuery, error) {
 // Service reads Contacts.
 type Service interface {
 	// Get returns the Contact id with its tags and custom fields. It returns
+	// digisac.ErrInvalidID for an id that is not a UUID, before any request,
 	// digisac.ErrNotFound when the API has no such Contact, including a 200
 	// with an empty body, digisac.ErrUnexpectedResponse when the answer
 	// lacks a usable id, and the client's other sentinels as they are. Any

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
@@ -20,57 +22,32 @@ var idCommands = []struct {
 	{[]string{"messages", "download"}, "/api/v1/messages/"},
 }
 
-// The CLI does not guess the API's id format: an id that is not a UUID is
-// sent, and a record the API doesn't have is not_found.
-func TestAnIDThatIsNotAUUIDIsSentToTheAPI(t *testing.T) {
-	for _, c := range idCommands {
-		srv := fakeDigisac(t)
-		got, exit := failure(t, envCredentials(srv), append(c.args, "k1")...)
-		if got.Error.Code != "not_found" || exit != 1 {
-			t.Errorf("%v k1: code = %q, exit = %d, want not_found, 1 (%s)", c.args, got.Error.Code, exit, got.Error.Message)
-		}
-		if want := c.collection + "k1"; !slices.Contains(srv.RequestedPaths(), want) {
-			t.Errorf("%v k1: requested %q, want %q", c.args, srv.RequestedPaths(), want)
-		}
-	}
-}
-
-// An id is one segment of its collection's route, whatever it holds: no
-// character of it can reach another route of the API.
-func TestAnIDIsSentEscapedOnItsOwnRoute(t *testing.T) {
-	for id, escaped := range map[string]string{
-		"a/b":   "a%2Fb",
-		"../me": "..%2Fme",
-		"..":    "%2E%2E",
-		".":     "%2E",
-		"k?x=1": "k%3Fx=1",
-		"k#x":   "k%23x",
-		"k 1%":  "k%201%25",
-	} {
+// An id goes into the path of its record's route, so it must be a UUID:
+// any other id, which could name another route of the API, is a usage error
+// naming it, and no request is made.
+func TestAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
+	for _, id := range []string{"", "exists", "k1", ".", "..", "../me", "a/b", "k?x=1", "k#x"} {
 		for _, c := range idCommands {
 			srv := fakeDigisac(t)
 			got, exit := failure(t, envCredentials(srv), append(c.args, id)...)
-			if got.Error.Code != "not_found" || exit != 1 {
-				t.Errorf("%v %q: code = %q, exit = %d, want not_found, 1 (%s)", c.args, id, got.Error.Code, exit, got.Error.Message)
+			if got.Error.Code != "usage_error" || exit != 2 || !strings.Contains(got.Error.Message, strconv.Quote(id)) {
+				t.Errorf("%v %q: code = %q, exit = %d, message %q, want usage_error, 2, naming the id", c.args, id, got.Error.Code, exit, got.Error.Message)
 			}
-			if want := []string{c.collection + escaped}; !slices.Equal(srv.RequestedPaths(), want) {
-				t.Errorf("%v %q: requested %q, want %q", c.args, id, srv.RequestedPaths(), want)
+			if paths := srv.RequestedPaths(); len(paths) != 0 {
+				t.Errorf("%v %q: requested %q, want none", c.args, id, paths)
 			}
 		}
 	}
 }
 
-// An empty id is no id: it would name the collection itself, so it is a
-// usage error and no request is made.
-func TestAnEmptyIDIsAUsageError(t *testing.T) {
+// A UUID is sent on its record's route.
+func TestAUUIDIsSentOnItsRecordsRoute(t *testing.T) {
+	const id = "7f8c2b1e-0000-4000-8000-0000000000ff"
 	for _, c := range idCommands {
 		srv := fakeDigisac(t)
-		got, exit := failure(t, envCredentials(srv), append(c.args, "")...)
-		if got.Error.Code != "usage_error" || exit != 2 {
-			t.Errorf("%v \"\": code = %q, exit = %d, want usage_error, 2 (%s)", c.args, got.Error.Code, exit, got.Error.Message)
-		}
-		if paths := srv.RequestedPaths(); len(paths) != 0 {
-			t.Errorf("%v \"\": requested %q, want none", c.args, paths)
+		failure(t, envCredentials(srv), append(c.args, id)...)
+		if want := []string{c.collection + id}; !slices.Equal(srv.RequestedPaths(), want) {
+			t.Errorf("%v: requested %q, want %q", c.args, srv.RequestedPaths(), want)
 		}
 	}
 }

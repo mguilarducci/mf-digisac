@@ -82,7 +82,7 @@ not_found. The Concise view is the default; --detailed adds every field, and
 
   # Every field
   mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
-		Args: usageArgs(oneID),
+		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, activity.EventFields())
 			if err != nil {

@@ -95,7 +95,7 @@ adds every field, and --fields picks some.`,
 
   # Every field
   mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
-		Args: usageArgs(oneID),
+		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, activity.MessageGetFields())
 			if err != nil {
@@ -126,7 +126,7 @@ Comment or an Event is not_found.`,
 
   # Into another directory, replacing a file of the same name
   mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
-		Args: usageArgs(oneID),
+		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 				return &usageError{err: fmt.Errorf("--dir %q is not a directory", dir)}
