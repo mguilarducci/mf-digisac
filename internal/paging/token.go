@@ -60,8 +60,9 @@ type tokenJSON struct {
 
 // Resume is the page a call fetches: the 1st page of q when token is
 // empty, else the page token names. A token this package did not make is
-// ErrInvalidToken, and one made for another page size (a
-// *LimitMismatchError) or other filters is ErrTokenMismatch. The Time window is the token's, resolved by the call
+// ErrInvalidToken and one made with other filters ErrTokenMismatch, both as
+// an *InputError; one made for another page size is a *LimitMismatchError,
+// ErrTokenMismatch too. The Time window is the token's, resolved by the call
 // that made it.
 func Resume(token string, q Query) (Token, error) {
 	if token == "" {
@@ -75,7 +76,7 @@ func Resume(token string, q Query) (Token, error) {
 		return Token{}, &LimitMismatchError{Token: t.PerPage, Query: q.PerPage}
 	}
 	if !maps.Equal(t.Filters, q.Filters) {
-		return Token{}, fmt.Errorf("%w: it was made with other filters", ErrTokenMismatch)
+		return Token{}, &InputError{Input: InputPageToken, Err: ErrTokenMismatch, Reason: "it was made with other filters"}
 	}
 	return t, nil
 }
@@ -96,16 +97,17 @@ func (t Token) String() string {
 }
 
 func decode(token string) (Token, error) {
+	notOurs := &InputError{Input: InputPageToken, Err: ErrInvalidToken, Reason: "not a token this CLI made"}
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil {
-		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
+		return Token{}, notOurs
 	}
 	var j tokenJSON
 	if err := json.Unmarshal(raw, &j); err != nil {
-		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
+		return Token{}, notOurs
 	}
 	if j.Page < 1 || j.PerPage < 1 || j.PerPage > MaxLimit {
-		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
+		return Token{}, notOurs
 	}
 	return Token{Page: j.Page, Query: Query{PerPage: j.PerPage, Since: j.Since, Until: j.Until, Filters: j.Filters}}, nil
 }

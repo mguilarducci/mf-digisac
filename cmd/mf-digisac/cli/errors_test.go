@@ -13,9 +13,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -293,23 +296,70 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 	}
 }
 
-// One table holds every usage sentinel of internal/ with its flag words, so
-// listing a sentinel there is all it takes for it to exit 2 naming its flag.
-func TestEveryUsageSentinelIsAUsageErrorInItsFlagWords(t *testing.T) {
-	for _, u := range usageSentinels {
-		t.Run(u.sentinel.Error(), func(t *testing.T) {
-			e := AsError(fmt.Errorf("list: %w: detail", u.sentinel))
+// The cli words each usage error of internal/ from its typed fields, with
+// the flag the user typed, whatever wraps it: the message is the cli's
+// sentence alone, and the domain's text is never rewritten.
+func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
+	since := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"negative limit": {
+			&paging.InputError{Input: paging.InputLimit, Err: paging.ErrInvalidLimit, Reason: "-1 is negative"},
+			"invalid --limit: -1 is negative",
+		},
+		"malformed token": {
+			&paging.InputError{Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "not a token this CLI made"},
+			"invalid --page-token: not a token this CLI made",
+		},
+		"other filters": {
+			&paging.InputError{Input: paging.InputPageToken, Err: paging.ErrTokenMismatch, Reason: "it was made with other filters"},
+			"--page-token belongs to another query: it was made with other filters; repeat that call's flags",
+		},
+		"another limit": {
+			&paging.LimitMismatchError{Token: 15, Query: 20},
+			"--page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags",
+		},
+		"bad since": {
+			&paging.BoundError{Bound: paging.BoundSince, Value: "yesterday"},
+			`invalid time window: --since "yesterday" is not ` + paging.BoundFormats,
+		},
+		"since after until": {
+			&paging.OrderError{Since: since, Until: until},
+			"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z",
+		},
+		"invalid login": {
+			fmt.Errorf("%w: the URL is required", auth.ErrInvalidLogin),
+			"read login: invalid login: the URL is required",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wrapped := fmt.Errorf("read login: %w", tc.err)
+			if !errors.Is(tc.err, auth.ErrInvalidLogin) {
+				wrapped = fmt.Errorf("list comments: resolve list: %w", tc.err)
+			}
+			e := AsError(wrapped)
 			if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint() {
 				t.Errorf("AsError = %+v, want usage_error, exit 2, the usage hint", e)
 			}
-			words := u.flag
-			if words == "" {
-				words = u.sentinel.Error()
-			}
-			if !strings.Contains(e.Message, words) || !strings.HasSuffix(e.Message, u.advice) {
-				t.Errorf("message = %q, want %q and the advice %q", e.Message, words, u.advice)
+			if e.Message != tc.want {
+				t.Errorf("message = %q, want %q", e.Message, tc.want)
 			}
 		})
+	}
+}
+
+// Every usage sentinel of internal/ is in the one table that makes it a
+// usage error.
+func TestEveryUsageSentinelIsAUsageError(t *testing.T) {
+	for _, sentinel := range []error{
+		auth.ErrInvalidLogin, paging.ErrInvalidLimit, paging.ErrInvalidToken, paging.ErrTokenMismatch, paging.ErrInvalidWindow,
+	} {
+		if e := AsError(fmt.Errorf("x: %w", sentinel)); e.Code != CodeUsage {
+			t.Errorf("%v: code = %q, want usage_error", sentinel, e.Code)
+		}
 	}
 }
 

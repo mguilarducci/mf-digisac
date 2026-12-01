@@ -95,7 +95,9 @@ func (p ListParams) resolve(now time.Time, list string, filters map[string]strin
 		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
 	}
 	if tok.Since == nil || tok.Until == nil {
-		return ListQuery{}, fmt.Errorf("resolve list: %w: it has no time window", paging.ErrInvalidToken)
+		return ListQuery{}, fmt.Errorf("resolve list: %w", &paging.InputError{
+			Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "it has no time window",
+		})
 	}
 	return ListQuery{params: p, list: list, tok: tok}, nil
 }

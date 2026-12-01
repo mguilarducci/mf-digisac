@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -95,59 +94,87 @@ type errorJSON struct {
 	Hint    *string `json:"hint"`
 }
 
-// usageSentinel is one usage error of internal/ (exit 2) with the cli's
-// words for it: the flag the user typed in place of the domain's words,
-// which name no flag, and the advice to add. An empty flag keeps the
-// domain's words.
+// usageSentinel is one usage sentinel of internal/ (exit 2) and how the
+// cli words an error that wraps it. A nil message keeps the error's own
+// words.
 type usageSentinel struct {
 	sentinel error
-	flag     string
-	advice   string
+	message  func(err error) string
 }
 
 // usageSentinels is every usage sentinel of internal/, the one place that
-// makes one a usage error and names its flag. A Time window error names its
-// flag through its BoundError or OrderError (flagMessage).
+// makes one a usage error and names its flag. The domain words its errors
+// without CLI flags and gives their parts in typed fields; the message is
+// built from those fields, with the flag the user typed.
 var usageSentinels = []usageSentinel{
-	{auth.ErrInvalidLogin, "", ""},
-	{paging.ErrInvalidLimit, "invalid --limit", ""},
-	{paging.ErrInvalidToken, "invalid --page-token", ""},
-	{paging.ErrTokenMismatch, "--page-token belongs to another query", "repeat that call's flags"},
-	{paging.ErrInvalidWindow, "", ""},
+	{auth.ErrInvalidLogin, nil},
+	{paging.ErrInvalidLimit, inputMessage},
+	{paging.ErrInvalidToken, inputMessage},
+	{paging.ErrTokenMismatch, mismatchMessage},
+	{paging.ErrInvalidWindow, windowMessage},
 }
 
-// asUsage is the entry of usageSentinels err wraps, if any.
-func asUsage(err error) (usageSentinel, bool) {
+// inputFlags is the flag the user typed for each input of a list.
+var inputFlags = map[paging.Input]string{
+	paging.InputLimit:     "--limit",
+	paging.InputPageToken: "--page-token",
+}
+
+// boundFlags is the flag the user typed for each bound of a Time window.
+var boundFlags = map[paging.Bound]string{
+	paging.BoundSince: "--since",
+	paging.BoundUntil: "--until",
+}
+
+// asUsage is the cli's message for err when it wraps a usage sentinel of
+// internal/, and whether it does.
+func asUsage(err error) (string, bool) {
 	for _, u := range usageSentinels {
-		if errors.Is(err, u.sentinel) {
-			return u, true
+		if !errors.Is(err, u.sentinel) {
+			continue
 		}
+		if u.message == nil {
+			return err.Error(), true
+		}
+		return u.message(err), true
 	}
-	return usageSentinel{}, false
+	return "", false
 }
 
-// flagMessage is the message of a domain usage error u, with the domain's
-// words for what went wrong replaced by the flag the user typed. The
-// domain's detail is kept.
-func flagMessage(err error, u usageSentinel) string {
-	msg := err.Error()
+// inputMessage words a *paging.InputError of an invalid input: "invalid
+// --limit: <reason>".
+func inputMessage(err error) string {
+	e, ok := errors.AsType[*paging.InputError](err)
+	if !ok {
+		return err.Error()
+	}
+	return "invalid " + inputFlags[e.Input] + ": " + e.Reason
+}
+
+// mismatchMessage words a page token of another query, by its page size
+// (*paging.LimitMismatchError) or its filters (*paging.InputError).
+func mismatchMessage(err error) string {
+	const head, advice = "--page-token belongs to another query: ", "; repeat that call's flags"
+	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
+		return fmt.Sprintf("%sit was made with --limit %d, not %d%s", head, e.Token, e.Query, advice)
+	}
+	if e, ok := errors.AsType[*paging.InputError](err); ok {
+		return head + e.Reason + advice
+	}
+	return err.Error()
+}
+
+// windowMessage words a Time window that can't be used, by its bound
+// (*paging.BoundError) or its order (*paging.OrderError).
+func windowMessage(err error) string {
 	if e, ok := errors.AsType[*paging.BoundError](err); ok {
-		return strings.Replace(msg, e.Error(), fmt.Sprintf("%s: --%s %q is not %s", paging.ErrInvalidWindow, e.Bound, e.Value, paging.BoundFormats), 1)
+		return fmt.Sprintf("%s: %s %q is not %s", paging.ErrInvalidWindow, boundFlags[e.Bound], e.Value, paging.BoundFormats)
 	}
 	if e, ok := errors.AsType[*paging.OrderError](err); ok {
-		return strings.Replace(msg, e.Error(), fmt.Sprintf("%s: --since %s is not before --until %s",
-			paging.ErrInvalidWindow, e.Since.Format(time.RFC3339), e.Until.Format(time.RFC3339)), 1)
+		return fmt.Sprintf("%s: %s %s is not before %s %s", paging.ErrInvalidWindow,
+			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339))
 	}
-	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
-		return strings.Replace(msg, e.Error(), fmt.Sprintf("--page-token belongs to another query: it was made with --limit %d, not %d; repeat that call's flags", e.Token, e.Query), 1)
-	}
-	if u.flag != "" {
-		msg = strings.Replace(msg, u.sentinel.Error(), u.flag, 1)
-	}
-	if u.advice != "" {
-		msg += "; " + u.advice
-	}
-	return msg
+	return err.Error()
 }
 
 // AsError turns what the root command returned into the Error main
@@ -158,8 +185,8 @@ func AsError(err error) *Error {
 	if _, ok := errors.AsType[*usageError](err); ok {
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
 	}
-	if u, ok := asUsage(err); ok {
-		return &Error{Code: CodeUsage, Message: flagMessage(err, u), Hint: usageHint()}
+	if msg, ok := asUsage(err); ok {
+		return &Error{Code: CodeUsage, Message: msg, Hint: usageHint()}
 	}
 	switch {
 	case errors.Is(err, auth.ErrNotAuthenticated):

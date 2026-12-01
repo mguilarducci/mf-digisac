@@ -25,12 +25,35 @@ var (
 	ErrInvalidLimit = errors.New("invalid limit")
 )
 
+// Input is a list input a usage error can be about, in domain words.
+type Input string
+
+// The inputs of a list.
+const (
+	InputLimit     Input = "limit"
+	InputPageToken Input = "page token"
+)
+
+// InputError is a list input that can't be used: which Input, the usage
+// sentinel it is (Err), and why, in words that name no CLI flag (Reason),
+// so the CLI can word it with the flag the user typed.
+type InputError struct {
+	Input  Input
+	Err    error
+	Reason string
+}
+
+func (e *InputError) Error() string { return e.Err.Error() + ": " + e.Reason }
+func (e *InputError) Unwrap() error { return e.Err }
+
 // Limit is the page size a request for n gives: 0 is DefaultLimit, more than
-// MaxLimit is MaxLimit, and a negative n is ErrInvalidLimit.
+// MaxLimit is MaxLimit, and a negative n is ErrInvalidLimit, as an
+// *InputError.
 func Limit(n int) (int, error) {
 	switch {
 	case n < 0:
-		return 0, fmt.Errorf("%w: %d is negative; use 1 to %d, or 0 for %d", ErrInvalidLimit, n, MaxLimit, DefaultLimit)
+		return 0, &InputError{Input: InputLimit, Err: ErrInvalidLimit,
+			Reason: fmt.Sprintf("%d is negative; use 1 to %d, or 0 for %d", n, MaxLimit, DefaultLimit)}
 	case n == 0:
 		return DefaultLimit, nil
 	case n > MaxLimit:
