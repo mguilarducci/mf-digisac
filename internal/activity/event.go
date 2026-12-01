@@ -53,13 +53,20 @@ func ValidEventTypes() []EventType {
 // IsValid reports whether t is a known EventType.
 func (t EventType) IsValid() bool { return slices.Contains(ValidEventTypes(), t) }
 
+// The raw types of a ticket record, one per flag of its data.
+const (
+	rawTicketOpen     = "ticketOpen"
+	rawTicketTransfer = "ticketTransfer"
+	rawTicketClose    = "ticketClose"
+)
+
 // eventTypes maps the raw Event type, eventRawType, to ours.
 var eventTypes = map[string]EventType{
-	"ticketOpen":     EventTypeTicketOpen,
-	"ticketTransfer": EventTypeTicketTransfer,
-	"ticketClose":    EventTypeTicketClose,
-	typeSummary:      EventTypeSummary,
-	typeBotAction:    EventTypeBotAction,
+	rawTicketOpen:     EventTypeTicketOpen,
+	rawTicketTransfer: EventTypeTicketTransfer,
+	rawTicketClose:    EventTypeTicketClose,
+	typeSummary:       EventTypeSummary,
+	typeBotAction:     EventTypeBotAction,
 }
 
 func (s *service) GetEvent(ctx context.Context, id string) (Event, error) {
@@ -83,11 +90,14 @@ func eventRawType(w digisac.Message) string {
 	}
 	d := w.Data.Value()
 	var set []string
-	for name, flag := range map[string]digisac.Opt[bool]{
-		"ticketOpen": d.TicketOpen, "ticketTransfer": d.TicketTransfer, "ticketClose": d.TicketClose,
+	for _, f := range []struct {
+		name string
+		flag digisac.Opt[bool]
+	}{
+		{rawTicketOpen, d.TicketOpen}, {rawTicketTransfer, d.TicketTransfer}, {rawTicketClose, d.TicketClose},
 	} {
-		if flag.Value() {
-			set = append(set, name)
+		if f.flag.Value() {
+			set = append(set, f.name)
 		}
 	}
 	if len(set) != 1 {
@@ -123,13 +133,13 @@ func (s *service) eventFromWire(w digisac.Message) (Event, error) {
 // eventAuthor is who an Event is by: the bot for a bot step; on a ticket
 // record, the User who acted (the snapshot's byUserId, else the record's
 // userId); and Digisac for a summary, the automatic distribution and a
-// ticket record with no User at all.
+// ticket record with no User at all. hasSnap is true only on a ticket
+// record.
 func eventAuthor(w digisac.Message, snap digisac.TicketTransferSnapshot, hasSnap bool) Author {
-	switch w.Type.Value() {
-	case typeBotAction:
+	if w.Type.Value() == typeBotAction {
 		return Author{Kind: AuthorKindBot}
-	case typeTicket:
-	default:
+	}
+	if w.Type.Value() != typeTicket {
 		return Author{Kind: AuthorKindDigisac}
 	}
 	if hasSnap && snap.FromDistribution.Value() {
