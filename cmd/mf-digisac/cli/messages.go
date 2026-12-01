@@ -60,7 +60,7 @@ until are the window used. To read the next page, repeat the same call with
 					return &usageError{err: fmt.Errorf("invalid --author %q; valid authors: %s", author, joinValues(activity.ValidAuthorFilters()))}
 				}
 			}
-			fields, err := selectFields(cmd, messageFields())
+			fields, err := selectFields(cmd, fieldsOf(activity.MessageFields()))
 			if err != nil {
 				return err
 			}
@@ -108,7 +108,7 @@ adds every field, and --fields picks some.`,
   mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, messageGetFields())
+			fields, err := selectFields(cmd, fieldsOf(activity.MessageGetFields()))
 			if err != nil {
 				return err
 			}

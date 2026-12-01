@@ -126,7 +126,7 @@ func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 		return fmt.Errorf("check token: %w", err)
 	}
 	status := user.Status{URL: creds.URL, User: me, Token: creds.MaskedToken()}
-	return printObject(stdout, status, authStatusFields())
+	return printObject(stdout, status, fieldsOf(user.StatusFields()))
 }
 
 func newAuthLogoutCmd() *cobra.Command {

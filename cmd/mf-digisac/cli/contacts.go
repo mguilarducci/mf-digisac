@@ -50,7 +50,7 @@ same call with --page-token set to next_page_token; null means the last page.`,
 					return &usageError{err: fmt.Errorf("invalid --type %q; valid types: %s", typ, joinValues(contact.ValidTypes()))}
 				}
 			}
-			fields, err := selectFields(cmd, contactFields(contact.Fields()))
+			fields, err := selectFields(cmd, fieldsOf(contact.Fields()))
 			if err != nil {
 				return err
 			}
@@ -99,7 +99,7 @@ adds every field, including tags and custom fields, and --fields picks some.`,
   mf-digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --fields id,name,tags`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, contactFields(contact.GetFields()))
+			fields, err := selectFields(cmd, fieldsOf(contact.GetFields()))
 			if err != nil {
 				return err
 			}

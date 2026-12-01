@@ -51,7 +51,7 @@ next_page_token; null means the last page.`,
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
 				return err
 			}
-			fields, err := selectFields(cmd, eventFields())
+			fields, err := selectFields(cmd, fieldsOf(activity.EventFields()))
 			if err != nil {
 				return err
 			}
@@ -97,7 +97,7 @@ not_found. The Concise view is the default; --detailed adds every field, and
   mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, eventFields())
+			fields, err := selectFields(cmd, fieldsOf(activity.EventFields()))
 			if err != nil {
 				return err
 			}

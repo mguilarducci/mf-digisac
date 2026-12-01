@@ -12,10 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mguilarducci/mf-digisac/internal/activity"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
-	"github.com/mguilarducci/mf-digisac/internal/user"
 )
 
 func printJSON(w io.Writer, v any) error {
@@ -29,58 +26,24 @@ func printJSON(w io.Writer, v any) error {
 
 // field is one entry of a resource's field list, as each domain package
 // declares it: the JSON name, whether the Concise view holds it, and its
-// value on a model.
+// value on a model. Every domain field type has this shape.
 type field[T any] struct {
-	name    string
-	concise bool
-	value   func(T) any
+	Name    string
+	Concise bool
+	Value   func(T) any
 }
 
-// activityFields turns an Activity field list into the renderer's.
-func activityFields[T any](fs []activity.Field[T]) []field[T] {
-	out := make([]field[T], 0, len(fs))
-	for _, f := range fs {
-		out = append(out, field[T]{name: f.Name, concise: f.Concise, value: f.Value})
-	}
-	return out
-}
-
-// commentFields is the domain's field list, as the renderer reads it.
-func commentFields() []field[activity.Comment] {
-	return activityFields(activity.CommentFields())
-}
-
-// eventFields is the domain's field list, as the renderer reads it.
-func eventFields() []field[activity.Event] {
-	return activityFields(activity.EventFields())
-}
-
-// messageFields is the domain's field list of messages list, as the
-// renderer reads it.
-func messageFields() []field[activity.Message] {
-	return activityFields(activity.MessageFields())
-}
-
-// messageGetFields is the domain's field list of messages get, as the
-// renderer reads it.
-func messageGetFields() []field[activity.Message] {
-	return activityFields(activity.MessageGetFields())
-}
-
-// contactFields is a domain field list, as the renderer reads it.
-func contactFields(fields []contact.Field) []field[contact.Contact] {
-	var out []field[contact.Contact]
-	for _, f := range fields {
-		out = append(out, field[contact.Contact]{name: f.Name, concise: f.Concise, value: f.Value})
-	}
-	return out
-}
-
-// authStatusFields is user's Status field list, as the renderer reads it.
-func authStatusFields() []field[user.Status] {
-	var out []field[user.Status]
-	for _, f := range user.StatusFields() {
-		out = append(out, field[user.Status]{name: f.Name, concise: f.Concise, value: f.Value})
+// fieldsOf is a domain field list as the renderer reads it. Every domain's
+// field type (activity.Field, contact.Field, user.StatusField) has field's
+// shape, so each entry converts directly.
+func fieldsOf[T any, F ~struct {
+	Name    string
+	Concise bool
+	Value   func(T) any
+}](fs []F) []field[T] {
+	out := make([]field[T], len(fs))
+	for i, f := range fs {
+		out[i] = field[T](f)
 	}
 	return out
 }
@@ -119,7 +82,7 @@ func selectFields[T any](cmd *cobra.Command, all []field[T]) ([]field[T], error)
 func conciseFields[T any](all []field[T]) []field[T] {
 	var out []field[T]
 	for _, f := range all {
-		if f.concise {
+		if f.Concise {
 			out = append(out, f)
 		}
 	}
@@ -131,7 +94,7 @@ func conciseFields[T any](all []field[T]) []field[T] {
 func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
 	valid := make([]string, 0, len(all))
 	for _, f := range all {
-		valid = append(valid, f.name)
+		valid = append(valid, f.Name)
 	}
 	want := map[string]bool{}
 	for _, n := range names {
@@ -146,7 +109,7 @@ func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
 	}
 	var out []field[T]
 	for _, f := range all {
-		if want[f.name] {
+		if want[f.Name] {
 			out = append(out, f)
 		}
 	}
@@ -232,13 +195,13 @@ func writeObject[T any](b *bytes.Buffer, v T, fields []field[T]) error {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		key, err := json.Marshal(f.name)
+		key, err := json.Marshal(f.Name)
 		if err != nil {
 			return fmt.Errorf("write JSON: %w", err)
 		}
-		value, err := json.Marshal(f.value(v))
+		value, err := json.Marshal(f.Value(v))
 		if err != nil {
-			return fmt.Errorf("write JSON field %s: %w", f.name, err)
+			return fmt.Errorf("write JSON field %s: %w", f.Name, err)
 		}
 		b.Write(key)
 		b.WriteByte(':')

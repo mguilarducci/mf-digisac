@@ -89,13 +89,13 @@ func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 func writeTimelineItem(b *bytes.Buffer, it activity.TimelineItem) error {
 	switch it.Kind {
 	case activity.KindMessage:
-		return writeTimelineObject(b, it.Kind, it.Message, messageFields())
+		return writeTimelineObject(b, it.Kind, it.Message, fieldsOf(activity.MessageFields()))
 	case activity.KindComment:
-		return writeTimelineObject(b, it.Kind, it.Comment, commentFields())
+		return writeTimelineObject(b, it.Kind, it.Comment, fieldsOf(activity.CommentFields()))
 	case activity.KindEvent:
-		return writeTimelineObject(b, it.Kind, it.Event, eventFields())
+		return writeTimelineObject(b, it.Kind, it.Event, fieldsOf(activity.EventFields()))
 	default:
-		return writeTimelineObject(b, it.Kind, it.Activity, activityFields(activity.BaseFields()))
+		return writeTimelineObject(b, it.Kind, it.Activity, fieldsOf(activity.BaseFields()))
 	}
 }
 
