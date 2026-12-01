@@ -284,7 +284,7 @@ func TestMessagesListPrintsTheEnvelopeWithReactionsAsMessages(t *testing.T) {
 	srv := messagesServer(t, map[string]string{"1": messagesPage1})
 	got := listMessagesCmd(t, srv, append([]string{"--contact", "c1", "--author", "contact"}, messagesWindow...)...)
 	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
-		`"filters":{"author":"contact","contact":"c1","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
+		`"filters":{"author":"contact","contact":"c1","list":"messages","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	reaction := `{
   "id": "m2",
   "timestamp": "2026-11-20T13:06:00Z",
@@ -383,7 +383,7 @@ func TestMessagesListAsksTheAPIForOneScopesMessagesInTheWindow(t *testing.T) {
 
 func TestMessagesListUsageErrors(t *testing.T) {
 	tok := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
-		`"filters":{"author":"user","contact":"c1","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
+		`"filters":{"author":"user","contact":"c1","list":"messages","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	for name, tc := range map[string]struct {
 		args []string
 		want []string

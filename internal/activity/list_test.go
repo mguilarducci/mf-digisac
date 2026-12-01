@@ -39,7 +39,7 @@ func scoped(p activity.ListParams, contact, ticket string) activity.ListParams {
 func listComments(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.Comment], []url.Values, error) {
 	t.Helper()
 	svc, srv := newService(t, testutil.Routes{messagesPath: pages})
-	q, err := p.Resolve(time.Now())
+	q, err := p.ResolveComments(time.Now())
 	if err != nil {
 		return paging.Page[activity.Comment]{}, nil, err
 	}
@@ -164,7 +164,7 @@ func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *t
 	firstAt := time.Date(2026, 11, 30, 12, 30, 0, 0, time.UTC)
 	p := activity.ListParams{Contact: "c1", Since: "1h", Until: "2026-11-30T12:00:00Z"}
 	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("2", "k1"), "2": commentsPage("2", "k2")}})
-	q, err := p.Resolve(firstAt)
+	q, err := p.ResolveComments(firstAt)
 	if err != nil {
 		t.Fatalf("Resolve page 1: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *t
 	}
 
 	p.PageToken = first.Next
-	q, err = p.Resolve(firstAt.Add(2 * time.Hour))
+	q, err = p.ResolveComments(firstAt.Add(2 * time.Hour))
 	if err != nil {
 		t.Fatalf("Resolve page 2, two hours later: %v", err)
 	}
@@ -207,7 +207,7 @@ func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p.PageToken = first.Next
-			if _, err := p.Resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
+			if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
 				t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
 			}
 		})
@@ -223,7 +223,7 @@ func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 		"with a token": {Contact: "c1", Since: "yesterday", PageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"page":2,"per_page":15}`))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := p.Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidWindow) {
+			if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidWindow) {
 				t.Errorf("Resolve = %v, want ErrInvalidWindow", err)
 			}
 		})
@@ -231,10 +231,10 @@ func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 }
 
 func TestResolveRejectsALimitOrTokenItCannotRead(t *testing.T) {
-	if _, err := (activity.ListParams{Contact: "c1", Limit: -1}).Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
+	if _, err := (activity.ListParams{Contact: "c1", Limit: -1}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
 		t.Errorf("negative limit: %v, want ErrInvalidLimit", err)
 	}
-	if _, err := (activity.ListParams{Contact: "c1", PageToken: "garbage!"}).Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
+	if _, err := (activity.ListParams{Contact: "c1", PageToken: "garbage!"}).ResolveComments(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
 		t.Errorf("malformed token: %v, want ErrInvalidToken", err)
 	}
 }
@@ -246,8 +246,13 @@ func TestResolveRejectsBothScopesOrNeither(t *testing.T) {
 		"both":    {Contact: "c1", Ticket: "t1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := p.Resolve(time.Now()); !errors.Is(err, activity.ErrInvalidScope) {
+			_, err := p.ResolveComments(time.Now())
+			if !errors.Is(err, activity.ErrInvalidScope) {
 				t.Errorf("Resolve = %v, want ErrInvalidScope", err)
+			}
+			// The domain never sees the CLI, so its message names no flag.
+			if err != nil && strings.Contains(err.Error(), "--") {
+				t.Errorf("Resolve = %q, want a domain message that names no flag", err)
 			}
 		})
 	}
@@ -265,5 +270,39 @@ func TestListCommentsOfAnUnresolvedQueryFails(t *testing.T) {
 	svc, _ := newService(t, testutil.Routes{})
 	if _, err := svc.ListComments(context.Background(), activity.ListQuery{}); err == nil {
 		t.Error("ListComments(ListQuery{}) = nil error, want one")
+	}
+}
+
+func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
+	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, "c1", ""))
+	if err != nil {
+		t.Fatalf("page 1: %v", err)
+	}
+	p := scoped(window, "c1", "")
+	p.PageToken = first.Next
+	for name, resolve := range map[string]func(time.Time) (activity.ListQuery, error){
+		"events":   p.ResolveEvents,
+		"timeline": p.ResolveTimeline,
+		"messages": activity.MessageListParams{ListParams: p}.Resolve,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
+				t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
+			}
+		})
+	}
+}
+
+func TestListCommentsOfAQueryResolvedForAnotherNounFails(t *testing.T) {
+	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("1", "k1")}})
+	q, err := scoped(window, "c1", "").ResolveEvents(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ListComments(context.Background(), q); err == nil {
+		t.Error("ListComments of an events query = nil error, want one")
+	}
+	if n := len(srv.RequestedQueries(messagesPath)); n != 0 {
+		t.Errorf("API calls = %d, want 0", n)
 	}
 }

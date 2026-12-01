@@ -50,7 +50,7 @@ same call with --page-token set to next_page_token; null means the last page.`,
 					return &usageError{err: fmt.Errorf("invalid --type %q; valid types: %s", typ, joinValues(contact.ValidTypes()))}
 				}
 			}
-			fields, err := selectFields(cmd, contactFields())
+			fields, err := selectFields(cmd, contactFields(contact.Fields()))
 			if err != nil {
 				return err
 			}
@@ -99,7 +99,7 @@ adds every field, including tags and custom fields, and --fields picks some.`,
   digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --fields id,name,tags`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, contactFields())
+			fields, err := selectFields(cmd, contactFields(contact.GetFields()))
 			if err != nil {
 				return err
 			}
@@ -122,10 +122,10 @@ func runContactsGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 	return printObject(stdout, c, fields)
 }
 
-// contactFields is the domain's field list, as the renderer reads it.
-func contactFields() []field[contact.Contact] {
+// contactFields is a domain field list, as the renderer reads it.
+func contactFields(fields []contact.Field) []field[contact.Contact] {
 	var out []field[contact.Contact]
-	for _, f := range contact.Fields() {
+	for _, f := range fields {
 		out = append(out, field[contact.Contact]{name: f.Name, concise: f.Concise, value: f.Value})
 	}
 	return out

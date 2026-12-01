@@ -234,7 +234,7 @@ func TestCommentsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 	srv := commentsServer(t, map[string]string{"1": commentsPage1})
 	got := listComments(t, srv, append([]string{"--contact", "c1"}, commentsWindow...)...)
 	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
-		`"filters":{"contact":"c1","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
+		`"filters":{"contact":"c1","list":"comments","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(commentConcise, "\n")) + "\n  ],\n" +
 		"  \"next_page_token\": \"" + next + "\",\n" +
 		"  \"since\": \"2026-11-01T00:00:00Z\",\n" +
@@ -368,7 +368,7 @@ func TestCommentsListFreezesTheWindowInThePageToken(t *testing.T) {
 
 func TestCommentsListUsageErrors(t *testing.T) {
 	tok := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
-		`"filters":{"contact":"c1","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
+		`"filters":{"contact":"c1","list":"comments","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	for name, tc := range map[string]struct {
 		args []string
 		want []string

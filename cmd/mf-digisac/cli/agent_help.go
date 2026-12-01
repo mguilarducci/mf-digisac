@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -288,7 +289,7 @@ func (t agentHelpTables) top(root *cobra.Command) agentHelpTop {
 		root:     root.DisplayName(),
 	}
 	for _, c := range codes {
-		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: c.Meaning})
+		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: runAs(c.Meaning, root.DisplayName())})
 	}
 	return top
 }
@@ -301,13 +302,23 @@ func (t agentHelpTables) command(cmd *cobra.Command) agentHelpCommand {
 		Long:           strings.TrimSpace(cmd.Long),
 		Audience:       string(t.classify(cmd).audience),
 		AudienceNote:   t.audienceNote(cmd),
-		Guidance:       t.guidanceFor(cmd),
-		Examples:       strings.TrimRight(cmd.Example, "\n"),
+		Guidance:       runAs(t.guidanceFor(cmd), cmd.Root().DisplayName()),
+		Examples:       runAs(strings.TrimRight(cmd.Example, "\n"), cmd.Root().DisplayName()),
 		Flags:          flagList(cmd.LocalFlags()),
 		InheritedFlags: flagList(cmd.InheritedFlags()),
 		Subcommands:    t.entries(cmd),
 		root:           cmd.Root().DisplayName(),
 	}
+}
+
+// commandRun is a run of the command as examples and guidance write it:
+// digisac at the start of a word, then a space.
+var commandRun = regexp.MustCompile("(^|[\\s`])digisac ")
+
+// runAs rewrites every run of the command in text as a run of root, the name
+// the overview resolves, so an agent copies the command it can run.
+func runAs(text, root string) string {
+	return commandRun.ReplaceAllString(text, "${1}"+root+" ")
 }
 
 func flagList(fs *pflag.FlagSet) []agentHelpFlag {

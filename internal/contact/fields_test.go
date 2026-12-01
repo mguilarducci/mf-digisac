@@ -16,7 +16,7 @@ import (
 func TestEveryModelFieldIsInTheFieldList(t *testing.T) {
 	render := func(c contact.Contact) []string {
 		var out []string
-		for _, f := range contact.Fields() {
+		for _, f := range contact.GetFields() {
 			b, err := json.Marshal(f.Value(c))
 			if err != nil {
 				t.Fatalf("marshal %s: %v", f.Name, err)
@@ -31,7 +31,7 @@ func TestEveryModelFieldIsInTheFieldList(t *testing.T) {
 		var c contact.Contact
 		setNonZero(reflect.ValueOf(&c).Elem().Field(i))
 		if slices.Equal(render(c), zero) {
-			t.Errorf("Contact.%s is in no entry of contact.Fields()", typ.Field(i).Name)
+			t.Errorf("Contact.%s is in no entry of contact.GetFields()", typ.Field(i).Name)
 		}
 	}
 }
@@ -71,7 +71,7 @@ func setNonZero(v reflect.Value) {
 
 func TestFieldNamesAreUnique(t *testing.T) {
 	seen := map[string]bool{}
-	for _, f := range contact.Fields() {
+	for _, f := range contact.GetFields() {
 		if seen[f.Name] {
 			t.Errorf("field %q is listed twice", f.Name)
 		}

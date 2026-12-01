@@ -145,7 +145,7 @@ type ListContactsParams struct {
 	IsBroadcast *bool
 }
 
-// contactSearchKeys are the keys --search matches, in the API's where
+// contactSearchKeys are the keys a Contact search matches, in the API's where
 // syntax.
 var contactSearchKeys = []string{"name", "internalName", "alternativeName", "data.number", "data.email", "idFromService"}
 

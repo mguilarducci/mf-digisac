@@ -308,7 +308,7 @@ func TestGetEventPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testing
 func listEvents(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.Event], []url.Values, error) {
 	t.Helper()
 	svc, srv := newService(t, testutil.Routes{messagesPath: pages})
-	q, err := p.Resolve(time.Now())
+	q, err := p.ResolveEvents(time.Now())
 	if err != nil {
 		return paging.Page[activity.Event]{}, nil, err
 	}

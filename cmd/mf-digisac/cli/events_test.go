@@ -238,7 +238,7 @@ func TestEventsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 	srv := eventsServer(t, map[string]string{"1": eventsPage1})
 	got := listEvents(t, srv, append([]string{"--contact", "c1"}, commentsWindow...)...)
 	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
-		`"filters":{"contact":"c1","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
+		`"filters":{"contact":"c1","list":"events","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(eventConcise, "\n")) + "\n  ],\n" +
 		"  \"next_page_token\": \"" + next + "\",\n" +
 		"  \"since\": \"2026-11-01T00:00:00Z\",\n" +

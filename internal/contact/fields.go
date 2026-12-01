@@ -9,9 +9,10 @@ type Field struct {
 	Value   func(Contact) any
 }
 
-// Fields is the Contact schema in print order. The renderer walks it for the
-// Concise view, the Detailed view and --fields; a test fails when a model
-// field is missing from it.
+// Fields is the Contact schema of contacts list in print order. The renderer
+// walks it for the Concise view, the Detailed view and a pick of fields. It leaves out
+// tags and custom fields: the list never fetches them, so printing them empty
+// would claim the Contact has none.
 func Fields() []Field {
 	return []Field{
 		{"id", true, func(c Contact) any { return c.ID }},
@@ -51,7 +52,15 @@ func Fields() []Field {
 		{"info", false, func(c Contact) any { return c.Info }},
 		{"whatsapp", false, func(c Contact) any { return c.WhatsApp }},
 		{"group", false, func(c Contact) any { return c.Group }},
-		{"tags", false, func(c Contact) any { return c.Tags }},
-		{"custom_fields", false, func(c Contact) any { return c.CustomFields }},
 	}
+}
+
+// GetFields is the Contact schema of contacts get: Fields with tags and
+// custom fields at the end of the Detailed view. A test fails when a model
+// field is missing from it.
+func GetFields() []Field {
+	return append(Fields(),
+		Field{"tags", false, func(c Contact) any { return c.Tags }},
+		Field{"custom_fields", false, func(c Contact) any { return c.CustomFields }},
+	)
 }

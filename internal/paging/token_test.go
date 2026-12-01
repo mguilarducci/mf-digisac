@@ -70,9 +70,11 @@ func TestResumeRejectsAMalformedToken(t *testing.T) {
 		"no per_page":    enc([]byte(`{"page":2,"since":null,"until":null,"filters":{}}`)),
 		"per_page > max": enc([]byte(`{"page":2,"per_page":51,"since":null,"until":null,"filters":{}}`)),
 	} {
-		if _, err := paging.Resume(token, paging.Query{PerPage: 15}); !errors.Is(err, paging.ErrInvalidToken) {
+		_, err := paging.Resume(token, paging.Query{PerPage: 15})
+		if !errors.Is(err, paging.ErrInvalidToken) {
 			t.Errorf("%s: error = %v, want ErrInvalidToken", name, err)
 		}
+		noFlag(t, err)
 	}
 }
 
@@ -87,9 +89,11 @@ func TestResumeRejectsATokenOfAnotherQuery(t *testing.T) {
 	} {
 		q := query()
 		change(&q)
-		if _, err := paging.Resume(token, q); !errors.Is(err, paging.ErrTokenMismatch) {
+		_, err := paging.Resume(token, q)
+		if !errors.Is(err, paging.ErrTokenMismatch) {
 			t.Errorf("%s: error = %v, want ErrTokenMismatch", name, err)
 		}
+		noFlag(t, err)
 	}
 }
 
