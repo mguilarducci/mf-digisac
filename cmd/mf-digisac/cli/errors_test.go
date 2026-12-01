@@ -345,9 +345,6 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			if !strings.HasPrefix(got.Error.Message, ctx) || strings.Count(got.Error.Message, ctx) != 1 {
 				t.Errorf("message = %q, want it to start with %q once", got.Error.Message, ctx)
 			}
-			if !strings.HasPrefix(got.Error.Message, ctx) || strings.Count(got.Error.Message, ctx) != 1 {
-				t.Errorf("message = %q, want it to start with %q once", got.Error.Message, ctx)
-			}
 		})
 	}
 }
