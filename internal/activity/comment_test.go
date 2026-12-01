@@ -130,11 +130,11 @@ func TestGetCommentTellsACommentByEitherMark(t *testing.T) {
 
 func TestGetCommentOfAnotherKindOfRecordIsNotFound(t *testing.T) {
 	for name, body := range map[string]string{
-		"a message":         `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`,
-		"an event":          `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":false}`,
-		"no type nor mark":  `{"id":"k1","timestamp":"2026-11-20T13:00:00Z"}`,
-		"an empty 200":      ``,
-		"a JSON null":       `null`,
+		"a message":        `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`,
+		"an event":         `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":false}`,
+		"no type nor mark": `{"id":"k1","timestamp":"2026-11-20T13:00:00Z"}`,
+		"an empty 200":     ``,
+		"a JSON null":      `null`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := getComment(t, body)

@@ -196,4 +196,3 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		t.Errorf("queries = %v, want one with perPage=10", q)
 	}
 }
-

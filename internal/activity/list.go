@@ -108,7 +108,7 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 	if tok.Page < 1 {
 		return digisac.Page[digisac.Message]{}, errors.New("the query was not resolved with ListParams.Resolve")
 	}
-	return s.src.ListMessages(ctx, digisac.ListMessagesParams{
+	w, err := s.src.ListMessages(ctx, digisac.ListMessagesParams{
 		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},
 		ContactID:  q.params.Contact,
 		TicketID:   q.params.Ticket,
@@ -116,6 +116,10 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 		Until:      *tok.Until,
 		Kind:       kind,
 	})
+	if err != nil {
+		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)
+	}
+	return w, nil
 }
 
 // hasNext tells whether a page follows the page tok fetched: by the API's

@@ -122,7 +122,7 @@ func (s *service) GetComment(ctx context.Context, id string) (Comment, error) {
 func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 	w, found, err := s.src.GetMessage(ctx, id)
 	if err != nil {
-		return digisac.Message{}, err
+		return digisac.Message{}, fmt.Errorf("read record: %w", err)
 	}
 	if !found {
 		return digisac.Message{}, fmt.Errorf("%w: the API answered with no record", digisac.ErrNotFound)
