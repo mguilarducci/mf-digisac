@@ -6,13 +6,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
 // timelinePage is a page of the API's message records, oldest first: a
-// Message, a Comment, an Event and a record whose type is of the wrong
-// JSON type, whose kind can't be told.
+// Message, a Comment, an Event and a Message whose type has the wrong JSON
+// type.
 const timelinePage = `{"data":[
   {"id":"m1","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isFromMe":false,"text":"hi","accountId":"acc_should_not_print"},
   {"id":"k1","timestamp":"2026-11-20T13:01:00.000Z","type":"comment","isComment":true,"userId":"u1","text":"note"},
@@ -21,7 +23,7 @@ const timelinePage = `{"data":[
 ],"total":5,"lastPage":2}`
 
 // timelineItems is what timelinePage prints: each item its kind and the
-// Concise view of that kind, the unknown one its Activity base.
+// Concise view of that kind.
 const timelineItems = `[
 {"kind":"message","message":{"id":"m1","timestamp":"2026-11-20T13:00:00Z","contact":null,"ticket":null,
   "author":{"kind":"contact","id":null,"name":null},"text":"hi","type":"chat","file":null,"quoted_message":null,
@@ -31,8 +33,10 @@ const timelineItems = `[
   "author":{"kind":"user","id":"u1","name":null},"text":"note"}},
 {"kind":"event","event":{"id":"e1","timestamp":"2026-11-20T13:02:00Z","contact":null,"ticket":null,
   "author":{"kind":"digisac","id":null,"name":null},"text":"sum","type":"summary","assignment":null}},
-{"kind":"unknown{}","activity":{"id":"x1","timestamp":"2026-11-20T13:03:00Z","contact":null,"ticket":null,
-  "author":{"kind":"contact","id":null,"name":null},"text":"?"}}
+{"kind":"message","message":{"id":"x1","timestamp":"2026-11-20T13:03:00Z","contact":null,"ticket":null,
+  "author":{"kind":"contact","id":null,"name":null},"text":"?","type":"unknown{7}","file":null,"quoted_message":null,
+  "reaction_parent_message":null,"ack":null,"edited":false,"revoked":false,"has_reaction":false,"location":null,
+  "vcards":[],"mentions":[]}}
 ]`
 
 // timelineWindow is an absolute Time window, so the output is fixed.
@@ -213,5 +217,22 @@ func TestAgentHelpForTimelineIsReadOnlyWithExamplesAndGuidance(t *testing.T) {
 	}
 	if !strings.Contains(top, "\n  timeline ") {
 		t.Errorf("agent-help does not list timeline:\n%s", top)
+	}
+}
+
+// An Activity of no kind, which the domain keeps as a defensive path,
+// prints its kind and its base under activity.
+func TestTimelineItemOfNoKindPrintsItsBaseUnderActivity(t *testing.T) {
+	var b bytes.Buffer
+	it := activity.TimelineItem{Kind: "unknown{fax}", Activity: &activity.Base{
+		ID: "x1", Timestamp: time.Date(2026, 11, 20, 13, 0, 0, 0, time.UTC), Author: activity.Author{Kind: activity.AuthorKindContact},
+	}}
+	if err := writeTimelineItem(&b, it); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"unknown{fax}","activity":{"id":"x1","timestamp":"2026-11-20T13:00:00Z","contact":null,"ticket":null,` +
+		`"author":{"kind":"contact","id":null,"name":null},"text":null}}`
+	if b.String() != want {
+		t.Errorf("item =\n%s\nwant\n%s", b.String(), want)
 	}
 }

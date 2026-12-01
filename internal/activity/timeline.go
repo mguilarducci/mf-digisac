@@ -46,10 +46,14 @@ func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[Timeli
 	return page, nil
 }
 
-// timelineItemFromWire classifies the record once, as the typed nouns do,
-// and converts it with the conversion of its kind. A record of no kind
-// keeps its base, with the Message's author rule, under
-// unknown{<raw type>}.
+// timelineItemFromWire classifies the record once, with the same rule as
+// the typed nouns, and converts it with the conversion of its kind. Every
+// record is an Event, a Comment or a Message today: a type the CLI does not
+// know, no type, or a type of the wrong JSON type is a Message. The last
+// branch is defensive, for a record that matches no kind should that rule
+// ever narrow: it keeps the record's base, with the Message's author rule,
+// under unknown{<raw type>} (ADR 0004 amendment), rather than drop it or
+// fail the page.
 func timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 	switch {
 	case isEvent(w):
@@ -62,7 +66,13 @@ func timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 		m, err := messageFromWire(w)
 		return TimelineItem{Kind: KindMessage, Message: &m}, err
 	default:
+		raw := w.Type.Value()
+		if text, ok := w.Type.MalformedText(); ok {
+			raw = text
+		}
 		b, err := baseFromWire(w, messageAuthor(w))
-		return TimelineItem{Kind: enum.FromWire[Kind](w.Type.Value(), nil), Activity: &b}, err
+		// No table: no raw type is a Kind, so FromWire always gives
+		// unknown{<raw>}, its one rule for that.
+		return TimelineItem{Kind: enum.FromWire[Kind](raw, nil), Activity: &b}, err
 	}
 }

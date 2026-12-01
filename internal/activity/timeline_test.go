@@ -16,13 +16,15 @@ import (
 
 // mixedPage is a page of the API's message records, oldest first: a
 // Message, a Comment, an Event, a Message of a type the CLI does not know,
-// and a comment-marked Event, whose type wins.
+// a comment-marked Event, whose type wins, and a Message whose type has the
+// wrong JSON type.
 const mixedPage = `{"data":[
   {"id":"m1","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false,"isFromMe":false,"text":"hi"},
   {"id":"k1","timestamp":"2026-11-20T13:01:00.000Z","type":"chat","isComment":true,"userId":"u1","text":"note"},
   {"id":"e1","timestamp":"2026-11-20T13:02:00.000Z","type":"summary","isComment":false},
   {"id":"m2","timestamp":"2026-11-20T13:03:00.000Z","type":"call_log","isComment":false,"isFromMe":true},
-  {"id":"e2","timestamp":"2026-11-20T13:04:00.000Z","type":"bot_action","isComment":true}
+  {"id":"e2","timestamp":"2026-11-20T13:04:00.000Z","type":"bot_action","isComment":true},
+  {"id":"m3","timestamp":"2026-11-20T13:05:00.000Z","type":7,"isComment":false}
 ],"lastPage":1}`
 
 func timeline(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.TimelineItem], []url.Values, error) {
@@ -71,6 +73,7 @@ func TestTimelineClassifiesEachRecordInTheAPIsOrder(t *testing.T) {
 		{"e1", activity.KindEvent},
 		{"m2", activity.KindMessage},
 		{"e2", activity.KindEvent},
+		{"m3", activity.KindMessage},
 	}
 	if len(page.Items) != len(want) {
 		t.Fatalf("items = %d, want %d", len(page.Items), len(want))
@@ -84,6 +87,9 @@ func TestTimelineClassifiesEachRecordInTheAPIsOrder(t *testing.T) {
 	}
 	if m := page.Items[3].Message; m.Type == nil || *m.Type != "unknown{call_log}" {
 		t.Errorf("m2 type = %v, want unknown{call_log}", m.Type)
+	}
+	if m := page.Items[5].Message; m.Type == nil || *m.Type != "unknown{7}" {
+		t.Errorf("m3 type = %v, want unknown{7}", m.Type)
 	}
 }
 
@@ -116,34 +122,6 @@ func TestTimelineAsksTheAPIForEveryRecordOfOneScopeInTheWindow(t *testing.T) {
 				t.Errorf("queries =\n%v\nwant\n%v", queries, []url.Values{want})
 			}
 		})
-	}
-}
-
-// A record whose type holds a value of the wrong JSON type, not marked a
-// Comment, is of no kind the CLI can tell: it keeps its place with its
-// base, never failing the page. (No type at all is a Message whose type
-// prints null.)
-func TestTimelineKeepsARecordOfNoKnownKindWithItsBase(t *testing.T) {
-	page, _, err := timeline(t, map[string]string{"1": `{"data":[
-  {"id":"m1","timestamp":"2026-11-20T13:00:00.000Z","type":"chat"},
-  {"id":"x1","timestamp":"2026-11-20T13:01:00.000Z","type":7,"isComment":false,"isFromMe":false,"contactId":"c1","text":"?"},
-  {"id":"m2","timestamp":"2026-11-20T13:02:00.000Z"}
-],"lastPage":1}`}, scoped(window, "c1", ""))
-	if err != nil {
-		t.Fatalf("Timeline: %v", err)
-	}
-	if len(page.Items) != 3 {
-		t.Fatalf("items = %d, want 3", len(page.Items))
-	}
-	want := activity.TimelineItem{Kind: "unknown{}", Activity: &activity.Base{
-		ID: "x1", Timestamp: *at("2026-11-20T13:01:00Z"), Contact: &activity.Ref{ID: "c1"},
-		Author: activity.Author{Kind: activity.AuthorKindContact}, Text: ptr("?"),
-	}}
-	if !reflect.DeepEqual(page.Items[1], want) {
-		t.Errorf("item 1 =\n%s\nwant\n%s", dump(page.Items[1]), dump(want))
-	}
-	if it := page.Items[2]; it.Kind != activity.KindMessage || it.Message == nil || it.Message.Type != nil {
-		t.Errorf("item 2 = %s, want a Message whose type is null", dump(it))
 	}
 }
 
@@ -191,11 +169,15 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 	}
 }
 
-// messages get agrees with the Timeline: a record of no kind it can tell is
-// no Message.
-func TestGetMessageOfARecordOfNoKindIsNotFound(t *testing.T) {
+// messages get agrees with the Timeline: a record whose type has the
+// wrong JSON type is a Message, its type unknown{<raw>}.
+func TestGetMessageOfAWrongTypedTypeIsAMessageOfAnUnknownType(t *testing.T) {
 	svc, _ := newService(t, testutil.Routes{"/api/v1/messages/x1": {"": `{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7}`}})
-	if _, err := svc.GetMessage(context.Background(), "x1"); !errors.Is(err, digisac.ErrNotFound) {
-		t.Errorf("err = %v, want it to wrap ErrNotFound", err)
+	m, err := svc.GetMessage(context.Background(), "x1")
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if m.Type == nil || *m.Type != "unknown{7}" {
+		t.Errorf("type = %v, want unknown{7}", m.Type)
 	}
 }
