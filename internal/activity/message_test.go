@@ -318,6 +318,7 @@ func TestGetMessageReadsEachVCardShape(t *testing.T) {
 		"strings":             {`["A","B"]`, []string{"A", "B"}},
 		"something else":      {`7`, []string{}},
 		"an odd item skipped": {`[{"vcard":"A"},{"x":1}]`, []string{"A"}},
+		"a null item skipped": {`[null,"A",{"vcard":null}]`, []string{"A"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := getMessage(t, msg(`"data":{"vcard":`+tc.raw+`}`))
