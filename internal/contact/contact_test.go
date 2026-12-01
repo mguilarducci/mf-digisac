@@ -100,7 +100,7 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 		Name:                 testutil.Ptr("Maria"),
 		InternalName:         testutil.Ptr("Maria (billing)"),
 		AlternativeName:      testutil.Ptr("Mary"),
-		Type:                 testutil.Ptr(contact.TypeIndividual),
+		Type:                 contact.TypeIndividual,
 		Phone:                testutil.Ptr("5511900000000"),
 		Email:                testutil.Ptr("maria@example.com"),
 		Handle:               testutil.Ptr("5511900000000@c.us"),
@@ -193,7 +193,7 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 	}
 	want := contact.Contact{
 		ID:           "c1",
-		Type:         testutil.Ptr(contact.TypeIndividual), // no flag: each is false
+		Type:         contact.TypeIndividual, // no flag: each is false
 		Service:      &schema.Ref{ID: "s1"},
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{},
@@ -285,7 +285,7 @@ func TestGetPrintsAValueOfTheWrongJSONTypeAsNullAndTheRestAsUsual(t *testing.T) 
 	want := contact.Contact{
 		ID:           "c1",
 		InternalName: testutil.Ptr("Mary"),
-		Type:         testutil.Ptr(contact.TypeIndividual), // no flag: each is false
+		Type:         contact.TypeIndividual, // no flag: each is false
 		Email:        testutil.Ptr("m@example.com"),
 		Service:      &schema.Ref{ID: "s1"},
 		Info:         &contact.Info{City: testutil.Ptr("Sao Paulo")},
@@ -309,21 +309,6 @@ func TestGetPassesTheClientSentinelsThrough(t *testing.T) {
 	_, err := svc.Get(context.Background(), "7f8c2b1e-0000-4000-8000-000000000001")
 	if !errors.Is(err, digisac.ErrNotFound) {
 		t.Errorf("err = %v, want it to wrap ErrNotFound", err)
-	}
-}
-
-// An id that is not a UUID never reaches the API: "exists" would otherwise
-// hit GET /contacts/exists, a route the CLI does not call.
-func TestGetRefusesAnIDThatIsNotAUUID(t *testing.T) {
-	for _, id := range []string{"exists", "", "c1", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
-		svc, srv := newService(t, testutil.Routes{})
-		_, err := svc.Get(context.Background(), id)
-		if !errors.Is(err, digisac.ErrInvalidID) {
-			t.Errorf("Get(%q) err = %v, want ErrInvalidID", id, err)
-		}
-		if q := srv.RequestedQueries("/api/v1/contacts/" + id); len(q) != 0 {
-			t.Errorf("Get(%q) sent %d requests, want none", id, len(q))
-		}
 	}
 }
 

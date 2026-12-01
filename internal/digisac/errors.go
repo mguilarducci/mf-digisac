@@ -22,9 +22,9 @@ var (
 	// ErrNetwork is a request that got no response, or a 2xx response whose
 	// body could not be read.
 	ErrNetwork = errors.New("network error")
-	// ErrInvalidID is an id that is not a UUID, the form of every Digisac
-	// id. A one-record route refuses it before any request, so an empty id
-	// or a word such as "exists" never reaches another route of the API.
+	// ErrInvalidID is an id for the path of a one-record route that is not a
+	// UUID, the form of every Digisac id. It is refused before any request,
+	// so an id such as "", "exists" or ".." never reaches another route.
 	ErrInvalidID = errors.New("not a Digisac id: want a UUID")
 	// ErrUnexpectedResponse is a response body that does not decode, or
 	// lacks a field the object cannot exist without.

@@ -253,7 +253,7 @@ func TestEveryActivityKeepsDeletedAt(t *testing.T) {
 
 // The API leaves a false flag out, so an absent isComment is false: a
 // record of type chat without it is no Comment, one of type comment still
-// is. An explicit null is SQL's NULL, which the type comment still keeps.
+// is. A null isComment is false too, so the type comment still decides.
 func TestGetCommentReadsAnAbsentIsCommentAsFalse(t *testing.T) {
 	_, err := getComment(t, `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"chat"}`)
 	if !errors.Is(err, digisac.ErrNotFound) {

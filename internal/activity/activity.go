@@ -140,8 +140,8 @@ func (s *service) GetComment(ctx context.Context, id string) (Comment, error) {
 	if err != nil {
 		return Comment{}, fmt.Errorf("get comment %s: %w", id, err)
 	}
-	if !commentRecords.Keeps(w) {
-		return Comment{}, fmt.Errorf("get comment %s: %w: the record is not a comment", id, digisac.ErrNotFound)
+	if kindOf(w) != KindComment {
+		return Comment{}, fmt.Errorf("get comment %s: %w", id, digisac.ErrNotFound)
 	}
 	return s.commentFromWire(w)
 }

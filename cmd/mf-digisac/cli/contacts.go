@@ -27,7 +27,6 @@ func newContactsCmd() *cobra.Command {
 
 func newContactsListCmd() *cobra.Command {
 	var p contact.ListParams
-	var typ string
 	cmd := &cobra.Command{
 		Use:   useList,
 		Short: "List the Contacts of the Account",
@@ -45,13 +44,6 @@ same call with --page-token set to next_page_token; null means the last page.`,
   mf-digisac contacts list --type individual --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// An explicit --type "" is a mistake, not "every type".
-			if cmd.Flags().Changed("type") {
-				p.Type = contact.Type(typ)
-				if !p.Type.IsValid() {
-					return &usageError{err: fmt.Errorf("invalid --type %q; valid types: %s", typ, joinValues(contact.ValidTypes()))}
-				}
-			}
 			fields, err := selectFields(cmd, contact.Fields())
 			if err != nil {
 				return err
@@ -67,7 +59,7 @@ same call with --page-token set to next_page_token; null means the last page.`,
 	}
 	cmd.Flags().StringVar(&p.Service, "service", "", "Only the Contacts of this Service `id`")
 	cmd.Flags().StringVar(&p.Search, "search", "", "Only the Contacts whose names, phone, e-mail or handle hold this `text`, ignoring case")
-	cmd.Flags().StringVar(&typ, "type", "", "Only the Contacts of this type: "+joinValues(contact.ValidTypes()))
+	cmd.Flags().Var(optionalFlag[contact.Type]{&p.Type}, "type", "Only the Contacts of this type: "+joinValues(contact.ValidTypes()))
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	addViewFlags(cmd)
 	return cmd

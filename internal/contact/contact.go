@@ -6,6 +6,7 @@ package contact
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,7 +25,7 @@ type Contact struct {
 	Name                 *string
 	InternalName         *string
 	AlternativeName      *string
-	Type                 *Type
+	Type                 Type
 	Phone                *string
 	Email                *string
 	Handle               *string
@@ -125,8 +126,8 @@ type Source interface {
 
 // ListParams is what contacts list asks for. A zero filter leaves it out.
 type ListParams struct {
-	// Limit is the requested page size, coerced by paging.Limit.
-	Limit int
+	// Limit is the page size sent to the API as given; nil sends none.
+	Limit *int
 	// PageToken resumes a list at the page it names; "" starts it.
 	PageToken string
 	// Service keeps the Contacts of one Service.
@@ -134,9 +135,25 @@ type ListParams struct {
 	// Search keeps the Contacts whose three names, phone, e-mail or handle
 	// hold it, ignoring case.
 	Search string
-	// Type keeps the Contacts of one Type; "" keeps every one.
-	Type Type
+	// Type keeps the Contacts of one Type; nil keeps every one. A Type
+	// given empty is no Type: a *TypeError.
+	Type *Type
 }
+
+// ErrInvalidType is a type filter that is no Type, as a *TypeError.
+var ErrInvalidType = errors.New("invalid contact type")
+
+// TypeError is a type filter that is no Type: Value is the one given. It is
+// ErrInvalidType.
+type TypeError struct {
+	Value Type
+}
+
+func (e *TypeError) Error() string {
+	return fmt.Sprintf("%s %q", ErrInvalidType, e.Value)
+}
+
+func (e *TypeError) Unwrap() error { return ErrInvalidType }
 
 // ListQuery is a contacts list call checked and resolved to the page it
 // fetches. Only ListParams.Resolve makes one.
@@ -147,17 +164,14 @@ type ListQuery struct {
 
 // Resolve checks p and resolves it to the page it asks for, without calling
 // the API, so a command can report a usage error before it reads the
-// credentials. The caller checks Type against ValidTypes, as the cli checks
-// --type: Resolve checks only what the caller can't know. A negative limit is
-// paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
-// another limit or other filters, paging.ErrInvalidToken or
-// paging.ErrTokenMismatch.
+// credentials. A type filter that is no Type is ErrInvalidType, and a page
+// token the CLI did not make, or made for another limit or other filters,
+// paging.ErrInvalidToken or paging.ErrTokenMismatch.
 func (p ListParams) Resolve() (ListQuery, error) {
-	limit, err := paging.Limit(p.Limit)
-	if err != nil {
-		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	if p.Type != nil && !p.Type.IsValid() {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", &TypeError{Value: *p.Type})
 	}
-	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Filters: p.filters()})
+	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: p.Limit, Filters: p.filters()})
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
 	}
@@ -174,7 +188,8 @@ func (p ListParams) Resolve() (ListQuery, error) {
 // Service reads Contacts.
 type Service interface {
 	// Get returns the Contact id with its tags and custom fields. It returns
-	// digisac.ErrInvalidID for an id that is not a UUID, digisac.ErrNotFound when the API has no such Contact, including a 200
+	// digisac.ErrInvalidID for an id that is not a UUID, before any request,
+	// digisac.ErrNotFound when the API has no such Contact, including a 200
 	// with an empty body, digisac.ErrUnexpectedResponse when the answer
 	// lacks a usable id, and the client's other sentinels as they are. Any
 	// other key that is absent or malformed prints as null.
@@ -212,8 +227,8 @@ func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], 
 		ServiceID:  p.Service,
 		Search:     p.Search,
 	}
-	if p.Type != "" {
-		params.Where = typeRecords[p.Type]
+	if p.Type != nil {
+		params.Where = typeWheres[*p.Type]
 	}
 	w, err := s.src.ListContacts(ctx, params)
 	if err != nil {
@@ -237,19 +252,21 @@ func (p ListParams) filters() map[string]string {
 	if p.Search != "" {
 		f["search"] = p.Search
 	}
-	if p.Type != "" {
-		f["type"] = string(p.Type)
+	if p.Type != nil {
+		f["type"] = string(*p.Type)
 	}
 	return f
 }
 
-// typeRecords is the Contacts of each Type, declared once as the API's
-// where: --type sends it, and a Contact's type is the one Type whose Where
-// keeps it (contactType), so the type get prints is the filter that keeps
-// the Contact. self wins over group, and group over broadcast. An absent
-// flag is false (the API leaves a false flag out); a null one matches no
-// Type.
-var typeRecords = map[Type][]digisac.Cond{
+// typeWheres is the where --type sends the API for each Type. It states
+// contactType's rule again, as the API's SQL reads it (self wins over group,
+// and group over broadcast), and disagrees with it only on a null flag, which
+// no SQL comparison keeps: contactType reads a null flag as false, but a
+// Contact with one is missing from every --type list whose where names that
+// flag. A Contact with isMe null and isGroup true prints as group, yet --type
+// group (isMe = false) does not return it; one with every flag null prints as
+// individual, yet no --type returns it.
+var typeWheres = map[Type][]digisac.Cond{
 	TypeSelf:       {digisac.Eq(digisac.ColumnIsMe, "true")},
 	TypeGroup:      {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "true")},
 	TypeBroadcast:  {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "false"), digisac.Eq(digisac.ColumnIsBroadcast, "true")},
@@ -310,15 +327,20 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 	return c, nil
 }
 
-// contactType is the one Type whose Where keeps the Contact, or nil when
-// none does.
-func contactType(w digisac.Contact) *Type {
-	for _, t := range ValidTypes() {
-		if (digisac.Where{All: typeRecords[t]}).Keeps(w) {
-			return &t
-		}
+// contactType is the Contact's Type: isMe gives self, else isGroup gives
+// group, else isBroadcast gives broadcast, else individual. A flag that is
+// absent, null or not a boolean is false.
+func contactType(w digisac.Contact) Type {
+	switch {
+	case w.IsMe.Value():
+		return TypeSelf
+	case w.IsGroup.Value():
+		return TypeGroup
+	case w.IsBroadcast.Value():
+		return TypeBroadcast
+	default:
+		return TypeIndividual
 	}
-	return nil
 }
 
 func serviceRef(w digisac.Contact) *schema.Ref {

@@ -57,7 +57,7 @@ func TestListReturnsTheContactModelsOfThe1stPage(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	want := contact.Contact{
-		ID: "c1", Name: testutil.Ptr("c1"), Type: testutil.Ptr(contact.TypeIndividual),
+		ID: "c1", Name: testutil.Ptr("c1"), Type: contact.TypeIndividual,
 		Service: &schema.Ref{ID: "s1", Name: testutil.Ptr("Support")}, Tags: []contact.Tag{}, CustomFields: []contact.CustomField{},
 	}
 	if !reflect.DeepEqual(page.Items[0], want) {
@@ -77,32 +77,12 @@ func TestListAsksForTheServiceAndTicketInCreationOrder(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	want := url.Values{
-		"page": {"1"}, "perPage": {"15"},
+		"page":       {"1"},
 		"include[0]": {"service"}, "include[1]": {"currentTicket"},
 		"order[0][0]": {"createdAt"}, "order[0][1]": {"ASC"},
 	}
 	if len(queries) != 1 || !reflect.DeepEqual(queries[0], want) {
 		t.Errorf("queries = %v, want [%v]", queries, want)
-	}
-}
-
-func TestListSendsTheCoercedLimitAsThePageSize(t *testing.T) {
-	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Limit: 80})
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if got := queries[0].Get("perPage"); got != "50" {
-		t.Errorf("perPage = %s, want 50", got)
-	}
-}
-
-func TestListRejectsANegativeLimit(t *testing.T) {
-	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Limit: -1})
-	if !errors.Is(err, paging.ErrInvalidLimit) {
-		t.Errorf("error = %v, want ErrInvalidLimit", err)
-	}
-	if len(queries) != 0 {
-		t.Errorf("the API was called: %v", queries)
 	}
 }
 
@@ -121,10 +101,10 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 	}{
 		"service":         {contact.ListParams{Service: "s1"}, url.Values{"where[serviceId]": {"s1"}}},
 		"search":          {contact.ListParams{Search: "ana"}, search},
-		"type individual": {contact.ListParams{Type: contact.TypeIndividual}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"false"}}},
-		"type group":      {contact.ListParams{Type: contact.TypeGroup}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"true"}}},
-		"type broadcast":  {contact.ListParams{Type: contact.TypeBroadcast}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"true"}}},
-		"type self":       {contact.ListParams{Type: contact.TypeSelf}, url.Values{"where[isMe]": {"true"}}},
+		"type individual": {contact.ListParams{Type: new(contact.TypeIndividual)}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"false"}}},
+		"type group":      {contact.ListParams{Type: new(contact.TypeGroup)}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"true"}}},
+		"type broadcast":  {contact.ListParams{Type: new(contact.TypeBroadcast)}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"true"}}},
+		"type self":       {contact.ListParams{Type: new(contact.TypeSelf)}, url.Values{"where[isMe]": {"true"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, tc.params)
@@ -146,7 +126,7 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 
 func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 	pages := map[string]string{"1": contactsPage("2", "c1"), "2": contactsPage("2", "c2")}
-	params := contact.ListParams{Limit: 1, Type: contact.TypeGroup, Service: "s1", Search: "ana"}
+	params := contact.ListParams{Limit: new(1), Type: new(contact.TypeGroup), Service: "s1", Search: "ana"}
 	svc, srv := newService(t, testutil.Routes{contactsPath: pages})
 	first, err := resolveAndList(svc, params)
 	if err != nil {
@@ -177,16 +157,16 @@ func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 
 func TestListRejectsATokenOfAnotherQuery(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{contactsPath: {"1": contactsPage("2", "c1")}})
-	first, err := resolveAndList(svc, contact.ListParams{Type: contact.TypeGroup})
+	first, err := resolveAndList(svc, contact.ListParams{Type: new(contact.TypeGroup)})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
 	for name, p := range map[string]contact.ListParams{
-		"another type":  {Type: contact.TypeSelf},
+		"another type":  {Type: new(contact.TypeSelf)},
 		"no type":       {},
-		"a service":     {Type: contact.TypeGroup, Service: "s1"},
-		"a search":      {Type: contact.TypeGroup, Search: "ana"},
-		"another limit": {Type: contact.TypeGroup, Limit: 20},
+		"a service":     {Type: new(contact.TypeGroup), Service: "s1"},
+		"a search":      {Type: new(contact.TypeGroup), Search: "ana"},
+		"another limit": {Type: new(contact.TypeGroup), Limit: new(20)},
 	} {
 		p.PageToken = first.Next
 		if _, err := p.Resolve(); !errors.Is(err, paging.ErrTokenMismatch) {
@@ -215,19 +195,6 @@ func TestListOfNoContactsIsAnEmptyLastPage(t *testing.T) {
 	}
 }
 
-// Without lastPage, a full page may have a next one and a short page is the
-// last.
-func TestListWithoutALastPageTellsTheEndByAShortPage(t *testing.T) {
-	full, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: 1})
-	if err != nil || full.Next == "" {
-		t.Errorf("full page: Next = %q, err = %v; want a token", full.Next, err)
-	}
-	short, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: 2})
-	if err != nil || short.Next != "" {
-		t.Errorf("short page: Next = %q, err = %v; want none", short.Next, err)
-	}
-}
-
 func TestListOfAContactWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 	_, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"},{"name":"x"}],"lastPage":1}`}, contact.ListParams{})
 	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
@@ -242,28 +209,10 @@ func TestListPassesTheClientSentinelsThrough(t *testing.T) {
 	}
 }
 
-// contacts list prints the type by the same rule as get: an absent flag is
-// false.
-func TestListReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
-	page, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"},{"id":"c2","isGroup":true},{"id":"c3","isBroadcast":null}],"lastPage":1}`}, contact.ListParams{})
-	if err != nil || len(page.Items) != 3 {
-		t.Fatalf("List = %v, %v; want three Contacts", page.Items, err)
-	}
-	if got := page.Items[0].Type; got == nil || *got != contact.TypeIndividual {
-		t.Errorf("no flags: type = %v, want individual", got)
-	}
-	if got := page.Items[1].Type; got == nil || *got != contact.TypeGroup {
-		t.Errorf("isGroup true: type = %v, want group", got)
-	}
-	if got := page.Items[2].Type; got != nil {
-		t.Errorf("isBroadcast null: type = %q, want null", *got)
-	}
-}
-
 // A page token of an Activity list holds its noun, scope and window, so
 // contacts list never resumes it.
 func TestListRejectsAPageTokenOfAnActivityList(t *testing.T) {
-	activity := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Filters: map[string]string{
+	activity := paging.Token{Page: 2, Query: paging.Query{PerPage: new(15), Filters: map[string]string{
 		"list": "comments", "contact": "c1", "since": "24h", "until": "",
 	}}}
 	_, err := contact.ListParams{PageToken: activity.String()}.Resolve()
@@ -278,12 +227,30 @@ func TestListRejectsAPageTokenOfAnActivityList(t *testing.T) {
 func TestListRejectsAPageTokenWithATimeWindow(t *testing.T) {
 	since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	for name, q := range map[string]paging.Query{
-		"since": {PerPage: 15, Since: &since, Filters: map[string]string{}},
-		"until": {PerPage: 15, Until: &since, Filters: map[string]string{}},
+		"since": {PerPage: new(15), Since: &since, Filters: map[string]string{}},
+		"until": {PerPage: new(15), Until: &since, Filters: map[string]string{}},
 	} {
 		_, err := contact.ListParams{PageToken: paging.Token{Page: 2, Query: q}.String()}.Resolve()
 		if !errors.Is(err, paging.ErrTokenMismatch) {
 			t.Errorf("%s: Resolve = %v, want ErrTokenMismatch", name, err)
+		}
+	}
+}
+
+// A type filter that is no Type, even an empty one, is refused before any
+// request, with a *TypeError holding the value given.
+func TestListRefusesATypeThatIsNoType(t *testing.T) {
+	for _, typ := range []contact.Type{"person", "", "Group"} {
+		_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Type: &typ})
+		e, ok := errors.AsType[*contact.TypeError](err)
+		if !ok || !errors.Is(err, contact.ErrInvalidType) {
+			t.Fatalf("%q: List = %v, want a *TypeError that is ErrInvalidType", typ, err)
+		}
+		if e.Value != typ {
+			t.Errorf("Value = %q, want %q", e.Value, typ)
+		}
+		if len(queries) != 0 {
+			t.Errorf("%q: the API was called %d times, want 0", typ, len(queries))
 		}
 	}
 }

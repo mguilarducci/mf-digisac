@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -112,15 +114,16 @@ type usageSentinel struct {
 var usageSentinels = []usageSentinel{
 	{auth.ErrInvalidLogin, nil},
 	{digisac.ErrInvalidID, nil},
-	{paging.ErrInvalidLimit, wordInput},
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},
 	{paging.ErrInvalidWindow, wordWindow},
+	{activity.ErrInvalidScope, wordScope},
+	{contact.ErrInvalidType, wordType},
+	{activity.ErrInvalidAuthor, wordAuthor},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
 var inputFlags = map[paging.Input]string{
-	paging.InputLimit:     "--limit",
 	paging.InputPageToken: "--page-token",
 }
 
@@ -128,6 +131,12 @@ var inputFlags = map[paging.Input]string{
 var boundFlags = map[paging.Bound]string{
 	paging.BoundSince: "--since",
 	paging.BoundUntil: "--until",
+}
+
+// scopeFlags is the flag the user typed for each scope of an Activity list.
+var scopeFlags = map[activity.Scope]string{
+	activity.ScopeContact: "--contact",
+	activity.ScopeTicket:  "--ticket",
 }
 
 // asUsage is the cli's message for err when it wraps a usage sentinel of
@@ -162,7 +171,7 @@ func wrapContext(err, inner error) string {
 }
 
 // wordInput words a *paging.InputError of an invalid input: "invalid
-// --limit: <reason>".
+// --page-token: <reason>".
 func wordInput(err error) (string, error) {
 	e, ok := errors.AsType[*paging.InputError](err)
 	if !ok {
@@ -176,12 +185,20 @@ func wordInput(err error) (string, error) {
 func wordMismatch(err error) (string, error) {
 	const head, advice = "--page-token belongs to another query: ", "; repeat that call's flags"
 	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
-		return fmt.Sprintf("%sit was made with --limit %d, not %d%s", head, e.Token, e.Query, advice), e
+		return fmt.Sprintf("%sit was made with %s, and this call has %s%s", head, limitWords(e.Token), limitWords(e.Query), advice), e
 	}
 	if e, ok := errors.AsType[*paging.InputError](err); ok {
 		return head + e.Reason + advice, e
 	}
 	return "", nil
+}
+
+// limitWords words a page size as the --limit that gave it; nil is none.
+func limitWords(n *int) string {
+	if n == nil {
+		return "no --limit"
+	}
+	return "--limit " + strconv.Itoa(*n)
 }
 
 // wordWindow words a Time window that can't be used, by its bound
@@ -195,6 +212,43 @@ func wordWindow(err error) (string, error) {
 			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339)), e
 	}
 	return "", nil
+}
+
+// wordScope words an Activity list not scoped by exactly one non-empty id
+// (*activity.ScopeError), by the scopes given.
+func wordScope(err error) (string, error) {
+	e, ok := errors.AsType[*activity.ScopeError](err)
+	if !ok {
+		return "", nil
+	}
+	switch len(e.Given) {
+	case 0:
+		return "exactly one of " + scopeFlags[activity.ScopeContact] + " or " + scopeFlags[activity.ScopeTicket] + " is required", e
+	case 1:
+		return scopeFlags[e.Given[0]] + " must not be empty", e
+	default:
+		return scopeFlags[e.Given[0]] + " and " + scopeFlags[e.Given[1]] + " cannot be used together; pass exactly one", e
+	}
+}
+
+// wordType words a --type that is no Contact Type (*contact.TypeError), with
+// the valid ones.
+func wordType(err error) (string, error) {
+	e, ok := errors.AsType[*contact.TypeError](err)
+	if !ok {
+		return "", nil
+	}
+	return fmt.Sprintf("invalid --type %q; valid types: %s", e.Value, joinValues(contact.ValidTypes())), e
+}
+
+// wordAuthor words an --author that is no AuthorFilter
+// (*activity.AuthorError), with the valid ones.
+func wordAuthor(err error) (string, error) {
+	e, ok := errors.AsType[*activity.AuthorError](err)
+	if !ok {
+		return "", nil
+	}
+	return fmt.Sprintf("invalid --author %q; valid authors: %s", e.Value, joinValues(activity.ValidAuthorFilters())), e
 }
 
 // AsError turns what the root command returned into the Error main

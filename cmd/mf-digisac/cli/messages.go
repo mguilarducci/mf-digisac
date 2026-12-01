@@ -32,7 +32,6 @@ other (texts, media, reactions), written by the Contact, a User or a bot.`,
 
 func newMessagesListCmd() *cobra.Command {
 	var p activity.MessageListParams
-	var author string
 	cmd := &cobra.Command{
 		Use:   useList,
 		Short: "List the Messages of one Contact or one Ticket",
@@ -52,15 +51,6 @@ until are the window used. To read the next page, repeat the same call with
   mf-digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
-				return err
-			}
-			if author != "" {
-				p.Author = activity.AuthorFilter(author)
-				if !p.Author.IsValid() {
-					return &usageError{err: fmt.Errorf("invalid --author %q; valid authors: %s", author, joinValues(activity.ValidAuthorFilters()))}
-				}
-			}
 			fields, err := selectFields(cmd, activity.MessageFields())
 			if err != nil {
 				return err
@@ -75,7 +65,7 @@ until are the window used. To read the next page, repeat the same call with
 		},
 	}
 	addScopeFlags(cmd, &p.Contact, &p.Ticket)
-	cmd.Flags().StringVar(&author, "author", "",
+	cmd.Flags().StringVar((*string)(&p.Author), "author", "",
 		"Only the Messages this `author` wrote: "+joinValues(activity.ValidAuthorFilters())+" (default all)")
 	addWindowFlags(cmd, &p.Since, &p.Until)
 	addPageFlags(cmd, &p.Limit, &p.PageToken)

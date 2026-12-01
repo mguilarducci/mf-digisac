@@ -37,10 +37,9 @@ func newTimelineListCmd() *cobra.Command {
 		Short: "List every Activity of one Contact or one Ticket in time order",
 		Long: `List the Messages, Comments and Events of exactly one Contact (--contact) or
 one Ticket (--ticket) in a time window, oldest first, one page per call. Each
-item is {"kind": "message"|"comment"|"event", "<kind>": {…its Concise view…}};
-an Activity whose kind can't be told prints as {"kind": "unknown{<raw type>}",
-"activity": {…its base…}}. There is no --detailed or --fields: read one item
-in full with messages get, comments get or events get. The output is
+item is {"kind": "message"|"comment"|"event", "<kind>": {…its Concise view…}}.
+There is no --detailed or --fields: read one item in full with messages get,
+comments get or events get. The output is
 {items, next_page_token, since, until}; since and until are the window used.
 To read the next page, repeat the same call with --page-token set to
 next_page_token; null means the last page.`,
@@ -54,9 +53,6 @@ next_page_token; null means the last page.`,
   mf-digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
-				return err
-			}
 			q, err := p.ResolveTimeline(time.Now())
 			if err != nil {
 				return fmt.Errorf("list timeline: %w", err)
@@ -74,9 +70,8 @@ next_page_token; null means the last page.`,
 	return cmd
 }
 
-// writeTimelineItem writes it as {"kind", "<kind>": {…Concise view…}}, or
-// for an Activity whose kind can't be told {"kind", "activity": {…base…}}.
-// The key is the item's Kind, so the kind names live only in activity.
+// writeTimelineItem writes it as {"kind", "<kind>": {…Concise view…}}. The
+// key is the item's Kind, so the kind names live only in activity.
 func writeTimelineItem(b *bytes.Buffer, it activity.TimelineItem) error {
 	switch it := it.(type) {
 	case activity.Message:
@@ -85,19 +80,14 @@ func writeTimelineItem(b *bytes.Buffer, it activity.TimelineItem) error {
 		return writeTimelineObject(b, it.Kind(), it, activity.CommentFields())
 	case activity.Event:
 		return writeTimelineObject(b, it.Kind(), it, activity.EventFields())
-	case activity.UnknownActivity:
-		return writeTimelineObject(b, it.Kind(), it.Base, activity.BaseFields())
 	}
 	panic(fmt.Sprintf("write timeline item: %T is no TimelineItem", it)) // unreachable: gochecksumtype checks the switch
 }
 
-// writeTimelineObject writes {"kind": kind, "<key>": {…the Concise view of
-// v…}}, the key being kind, or activity for a kind that can't be told.
+// writeTimelineObject writes {"kind": kind, "<kind>": {…the Concise view of
+// v…}}.
 func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v T, fields []schema.Field[T]) error {
 	key := string(kind)
-	if !kind.IsValid() {
-		key = "activity"
-	}
 	head, err := json.Marshal(kind)
 	if err != nil {
 		return fmt.Errorf("write JSON: %w", err)

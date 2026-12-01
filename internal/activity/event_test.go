@@ -364,7 +364,7 @@ func TestListEventsReturnsTheEventModelsAndTheWindow(t *testing.T) {
 // The Event filter is in the API's where, so pages stay full.
 func TestListEventsAsksTheAPIForOneScopesEventsInTheWindow(t *testing.T) {
 	base := url.Values{
-		"page": {"1"}, "perPage": {"15"},
+		"page":       {"1"},
 		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
 		"include[3]": {"from"}, "include[4]": {"user"},
 		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},

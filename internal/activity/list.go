@@ -2,6 +2,7 @@ package activity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,17 +12,69 @@ import (
 
 // ListParams is what a list of Activities asks for.
 type ListParams struct {
-	// Limit is the requested page size, coerced by paging.Limit.
-	Limit int
+	// Limit is the page size sent to the API as given; nil sends none.
+	Limit *int
 	// PageToken resumes a list at the page it names; "" starts it.
 	PageToken string
-	// Exactly one of Contact and Ticket scopes the list.
-	Contact string
-	Ticket  string
+	// Exactly one of Contact and Ticket scopes the list, with a non-empty
+	// id; nil is not given. A given empty id is not "not given": it is a
+	// *ScopeError, as both or neither are.
+	Contact *string
+	Ticket  *string
 	// Since and Until are the Time window bounds as given, read by
 	// paging.Window; "" is its default.
 	Since string
 	Until string
+}
+
+// ErrInvalidScope is a list not scoped by exactly one non-empty Contact or
+// Ticket id, as a *ScopeError.
+var ErrInvalidScope = errors.New("invalid scope")
+
+// Scope is what an Activity list is scoped by.
+type Scope string
+
+// The scopes.
+const (
+	ScopeContact Scope = "contact"
+	ScopeTicket  Scope = "ticket"
+)
+
+// ScopeError is a list not scoped by exactly one non-empty id. Given is the
+// scopes given, contact first: none, both, or the one whose id is empty.
+// It is ErrInvalidScope.
+type ScopeError struct {
+	Given []Scope
+}
+
+func (e *ScopeError) Error() string {
+	switch len(e.Given) {
+	case 0:
+		return fmt.Sprintf("%s: neither a contact nor a ticket; give exactly one", ErrInvalidScope)
+	case 1:
+		return fmt.Sprintf("%s: the %s id is empty", ErrInvalidScope, e.Given[0])
+	default:
+		return fmt.Sprintf("%s: both a contact and a ticket; give exactly one", ErrInvalidScope)
+	}
+}
+
+func (e *ScopeError) Unwrap() error { return ErrInvalidScope }
+
+// checkScope is a *ScopeError unless exactly one of p's scopes is given,
+// with a non-empty id.
+func (p ListParams) checkScope() error {
+	var given []Scope
+	var id string
+	if p.Contact != nil {
+		given, id = append(given, ScopeContact), *p.Contact
+	}
+	if p.Ticket != nil {
+		given, id = append(given, ScopeTicket), *p.Ticket
+	}
+	if len(given) != 1 || id == "" {
+		return &ScopeError{Given: given}
+	}
+	return nil
 }
 
 // query is a list call checked and resolved to the page it fetches: what
@@ -57,10 +110,9 @@ const (
 // before it reads the credentials. The Time window is resolved at the
 // instant now on the first page; on a later one the flags are only read and
 // matched as typed, and the window is the token's, frozen when the first
-// page resolved it. The caller sets exactly one of Contact and Ticket, as
-// the cli's checkScope does: Resolve checks only what the caller can't know.
-// A scope id that is not a UUID is digisac.ErrInvalidID, a window paging.Window cannot read paging.ErrInvalidWindow, a negative limit
-// paging.ErrInvalidLimit, and a page token the CLI did not make, or made
+// page resolved it. A scope other than exactly one non-empty Contact or
+// Ticket id is ErrInvalidScope, a window paging.Window cannot read
+// paging.ErrInvalidWindow, and a page token the CLI did not make, or made
 // for another noun, limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
 func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
@@ -83,15 +135,8 @@ func (p ListParams) ResolveTimeline(now time.Time) (TimelineQuery, error) {
 // resolve resolves p for the noun list, which the page token's filters
 // hold beside the others given, so one noun never resumes another's pages.
 func (p ListParams) resolve(now time.Time, list string, filters map[string]string) (query, error) {
-	if p.Contact != "" {
-		if err := digisac.CheckID(p.Contact); err != nil {
-			return query{}, fmt.Errorf("resolve list: contact %w", err)
-		}
-	}
-	if p.Ticket != "" {
-		if err := digisac.CheckID(p.Ticket); err != nil {
-			return query{}, fmt.Errorf("resolve list: ticket %w", err)
-		}
+	if err := p.checkScope(); err != nil {
+		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
 	filters["list"] = list
 	q := paging.Query{Filters: filters}
@@ -104,11 +149,7 @@ func (p ListParams) resolve(now time.Time, list string, filters map[string]strin
 	} else if err := paging.CheckWindowFlags(p.Since, p.Until); err != nil {
 		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
-	limit, err := paging.Limit(p.Limit)
-	if err != nil {
-		return query{}, fmt.Errorf("resolve list: %w", err)
-	}
-	q.PerPage = limit
+	q.PerPage = p.Limit
 	tok, err := paging.Resume(p.PageToken, q)
 	if err != nil {
 		return query{}, fmt.Errorf("resolve list: %w", err)
@@ -131,11 +172,11 @@ func (p ListParams) filters() map[string]string {
 	if f["since"] == "" {
 		f["since"] = paging.DefaultSince
 	}
-	if p.Contact != "" {
-		f["contact"] = p.Contact
+	if p.Contact != nil {
+		f["contact"] = *p.Contact
 	}
-	if p.Ticket != "" {
-		f["ticket"] = p.Ticket
+	if p.Ticket != nil {
+		f["ticket"] = *p.Ticket
 	}
 	return f
 }
@@ -172,8 +213,8 @@ func (s *service) list(ctx context.Context, q query, where digisac.Where) (digis
 	tok := q.tok
 	w, err := s.src.ListMessages(ctx, digisac.ListMessagesParams{
 		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},
-		ContactID:  q.params.Contact,
-		TicketID:   q.params.Ticket,
+		ContactID:  deref(q.params.Contact),
+		TicketID:   deref(q.params.Ticket),
 		Since:      *tok.Since,
 		Until:      *tok.Until,
 		Where:      where,
@@ -182,4 +223,12 @@ func (s *service) list(ctx context.Context, q query, where digisac.Where) (digis
 		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)
 	}
 	return w, nil
+}
+
+// deref is *s, or "" for nil.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

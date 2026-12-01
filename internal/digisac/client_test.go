@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -181,7 +182,7 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		"/api/v1/contacts": {"2": `{"data":[{"id":"c1","name":"Ada Lovelace","serviceId":"s1","data":{"number":"5511999990001"},"extra":true}],"total":11,"lastPage":2}`},
 	})
 
-	page, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 2, PerPage: 10}})
+	page, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 2, PerPage: new(10)}})
 	if err != nil {
 		t.Fatalf("ListContacts: %v", err)
 	}
@@ -303,7 +304,7 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 		"/api/v1/contacts": {"1": `{"data":[{"id":"c1","name":"Ada","serviceId":"s1","data":{"number":"1"}}],"total":"3","lastPage":"many"}`},
 	})
 
-	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 1}})
+	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(1)}})
 	if err != nil || len(got.Data) != 1 || got.Data[0].ID.Value() != "c1" {
 		t.Errorf("ListContacts = %+v, %v, want c1", got, err)
 	}
@@ -313,7 +314,7 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 // without DIGISAC_DEBUG, show the query's keys but never its values.
 func TestListErrorsLeaveTheQueryValuesOut(t *testing.T) {
 	const secret = "maria@example.com"
-	params := digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}, Search: secret, ServiceID: "s-secret"}
+	params := digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}, Search: secret, ServiceID: "s-secret"}
 	failing := statusServer(t, http.StatusInternalServerError, `{"message":"boom"}`)
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
@@ -332,32 +333,14 @@ func TestListErrorsLeaveTheQueryValuesOut(t *testing.T) {
 func TestAListResponseWithoutADataArrayIsUnexpected(t *testing.T) {
 	for _, body := range []string{`{}`, `{"data":null}`, `{"lastPage":1}`} {
 		srv := statusServer(t, http.StatusOK, body)
-		_, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}})
+		_, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}})
 		if !errors.Is(err, digisac.ErrUnexpectedResponse) {
 			t.Errorf("%s: err = %v, want ErrUnexpectedResponse", body, err)
 		}
 	}
 	srv := statusServer(t, http.StatusOK, `{"data":[]}`)
-	if _, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}}); err != nil {
+	if _, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: new(15)}}); err != nil {
 		t.Errorf(`{"data":[]}: err = %v, want an empty page`, err)
-	}
-}
-
-func TestAOneRecordRouteRefusesAnIDThatIsNotAUUID(t *testing.T) {
-	srv := testutil.NewFakeDigisac(t, testutil.Routes{})
-	c := newClient(t, srv.URL, nil)
-	for _, id := range []string{"", "exists", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
-		if _, _, err := c.GetMessage(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) {
-			t.Errorf("GetMessage(%q) err = %v, want ErrInvalidID", id, err)
-		}
-		if _, _, err := c.GetContact(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) {
-			t.Errorf("GetContact(%q) err = %v, want ErrInvalidID", id, err)
-		}
-	}
-	for _, path := range []string{"/api/v1/messages/", "/api/v1/messages", "/api/v1/contacts/exists", "/api/v1/messages/exists"} {
-		if n := len(srv.RequestedQueries(path)); n != 0 {
-			t.Errorf("%s got %d requests, want none", path, n)
-		}
 	}
 }
 
@@ -421,5 +404,24 @@ func TestDownloadFileRefusedIsAPlainAPIErrorWithoutTheBody(t *testing.T) {
 				t.Errorf("err = %q, echoes the storage body", err)
 			}
 		})
+	}
+}
+
+// An id goes into the path of its record's route, and every Digisac id is a
+// UUID: anything else, such as "", "exists" or "..", could name another
+// route of the API, so the client refuses it before any request.
+func TestAOneRecordRouteRefusesAnIDThatIsNotAUUID(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{})
+	c := newClient(t, srv.URL, nil)
+	for _, id := range []string{"", "exists", "k1", ".", "..", "../me", "a/b", "7f8c2b1e-0000-4000-8000-00000000000g"} {
+		if _, _, err := c.GetMessage(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) || !strings.Contains(err.Error(), strconv.Quote(id)) {
+			t.Errorf("GetMessage(%q) err = %v, want ErrInvalidID naming the id", id, err)
+		}
+		if _, _, err := c.GetContact(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) || !strings.Contains(err.Error(), strconv.Quote(id)) {
+			t.Errorf("GetContact(%q) err = %v, want ErrInvalidID naming the id", id, err)
+		}
+	}
+	if paths := srv.RequestedPaths(); len(paths) != 0 {
+		t.Errorf("requested %q, want none", paths)
 	}
 }

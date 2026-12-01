@@ -37,8 +37,8 @@ func (s *service) file(ctx context.Context, id string) (Download, error) {
 	if err != nil {
 		return Download{}, err
 	}
-	if !messageRecords.Keeps(w) {
-		return Download{}, fmt.Errorf("%w: the record is not a message", digisac.ErrNotFound)
+	if kindOf(w) != KindMessage {
+		return Download{}, digisac.ErrNotFound
 	}
 	if w.File.Malformed() {
 		return Download{}, fmt.Errorf("%w: the file is not an object", digisac.ErrUnexpectedResponse)

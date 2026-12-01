@@ -17,7 +17,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
@@ -307,23 +309,33 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 		want   []string
 		domain string
 	}{
-		"negative limit":  {[]string{"contacts", "list", "--limit", "-1"}, []string{"invalid --limit: -1 is negative"}, "invalid limit"},
 		"malformed token": {[]string{"contacts", "list", "--page-token", "garbage!"}, []string{"invalid --page-token: not a token this CLI made"}, "invalid page token"},
 		"another filter": {
-			[]string{"contacts", "list", "--type", "self", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)},
+			[]string{"contacts", "list", "--type", "self", "--page-token", token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{"type":"group"}}`)},
 			[]string{"--page-token belongs to another query", "repeat that call's flags"}, "does not match this query",
 		},
 		"another limit": {
 			[]string{"contacts", "list", "--limit", "20", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
-			[]string{"--page-token belongs to another query: it was made with --limit 15, not 20", "repeat that call's flags"}, "does not match this query",
+			[]string{"--page-token belongs to another query: it was made with --limit 15, and this call has --limit 20", "repeat that call's flags"}, "does not match this query",
 		},
 		// The domain words a window error without flags; the cli names the
 		// flag the user typed.
 		"bad since":         {[]string{"comments", "list", "--contact", listContact, "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
 		"bad until":         {[]string{"comments", "list", "--contact", listContact, "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
 		"since after until": {[]string{"comments", "list", "--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
+		"neither scope":     {[]string{"comments", "list"}, []string{"exactly one of --contact or --ticket is required"}, "invalid scope"},
+		"both scopes": {
+			[]string{"events", "list", "--contact", listContact, "--ticket", listTicket},
+			[]string{"--contact and --ticket cannot be used together; pass exactly one"}, "invalid scope",
+		},
+		"an empty scope": {[]string{"timeline", "list", "--ticket="}, []string{"--ticket must not be empty"}, "invalid scope"},
+		"unknown type":   {[]string{"contacts", "list", "--type", "person"}, []string{`invalid --type "person"; valid types: individual, group, broadcast, self`}, "invalid contact type"},
+		"unknown author": {
+			[]string{"messages", "list", "--contact", listContact, "--author", "digisac"},
+			[]string{`invalid --author "digisac"; valid authors: contact, user, bot`}, "invalid author filter",
+		},
 		"activity token of other filters": {
-			[]string{"comments", "list", "--contact", listContact, "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
+			[]string{"comments", "list", "--contact", listContact, "--page-token", token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with other filters", "repeat that call's flags"}, "does not match this query",
 		},
 	} {
@@ -361,10 +373,6 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 		err  error
 		want string
 	}{
-		"negative limit": {
-			&paging.InputError{Input: paging.InputLimit, Err: paging.ErrInvalidLimit, Reason: "-1 is negative"},
-			"invalid --limit: -1 is negative",
-		},
 		"malformed token": {
 			&paging.InputError{Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "not a token this CLI made"},
 			"invalid --page-token: not a token this CLI made",
@@ -374,8 +382,16 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 			"--page-token belongs to another query: it was made with other filters; repeat that call's flags",
 		},
 		"another limit": {
-			&paging.LimitMismatchError{Token: 15, Query: 20},
-			"--page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags",
+			&paging.LimitMismatchError{Token: new(15), Query: new(20)},
+			"--page-token belongs to another query: it was made with --limit 15, and this call has --limit 20; repeat that call's flags",
+		},
+		"a dropped limit": {
+			&paging.LimitMismatchError{Token: new(15)},
+			"--page-token belongs to another query: it was made with --limit 15, and this call has no --limit; repeat that call's flags",
+		},
+		"an added limit": {
+			&paging.LimitMismatchError{Query: new(20)},
+			"--page-token belongs to another query: it was made with no --limit, and this call has --limit 20; repeat that call's flags",
 		},
 		"bad since": {
 			&paging.BoundError{Bound: paging.BoundSince, Value: "yesterday"},
@@ -385,6 +401,16 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 			&paging.OrderError{Since: since, Until: until},
 			"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z",
 		},
+		"neither scope": {&activity.ScopeError{}, "exactly one of --contact or --ticket is required"},
+		"both scopes": {
+			&activity.ScopeError{Given: []activity.Scope{activity.ScopeContact, activity.ScopeTicket}},
+			"--contact and --ticket cannot be used together; pass exactly one",
+		},
+		"an empty contact": {&activity.ScopeError{Given: []activity.Scope{activity.ScopeContact}}, "--contact must not be empty"},
+		"an empty ticket":  {&activity.ScopeError{Given: []activity.Scope{activity.ScopeTicket}}, "--ticket must not be empty"},
+		"unknown type":     {&contact.TypeError{Value: "person"}, `invalid --type "person"; valid types: individual, group, broadcast, self`},
+		"empty type":       {&contact.TypeError{}, `invalid --type ""; valid types: individual, group, broadcast, self`},
+		"unknown author":   {&activity.AuthorError{Value: "digisac"}, `invalid --author "digisac"; valid authors: contact, user, bot`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, wrap := range []string{"", "list comments: resolve list: "} {
@@ -412,7 +438,8 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 // usage error.
 func TestEveryUsageSentinelIsAUsageError(t *testing.T) {
 	for _, sentinel := range []error{
-		auth.ErrInvalidLogin, paging.ErrInvalidLimit, paging.ErrInvalidToken, paging.ErrTokenMismatch, paging.ErrInvalidWindow,
+		auth.ErrInvalidLogin, paging.ErrInvalidToken, paging.ErrTokenMismatch, paging.ErrInvalidWindow,
+		activity.ErrInvalidScope, contact.ErrInvalidType, activity.ErrInvalidAuthor,
 	} {
 		if e := AsError(fmt.Errorf("x: %w", sentinel)); e.Code != CodeUsage {
 			t.Errorf("%v: code = %q, want usage_error", sentinel, e.Code)
@@ -432,7 +459,7 @@ func TestHintsNameTheCommandAsItRuns(t *testing.T) {
 			if want := "Run `" + root + " auth login`"; !strings.HasPrefix(got.Error.Hint, want) {
 				t.Errorf("login hint = %q, want it to start with %q", got.Error.Hint, want)
 			}
-			got, _ = failure(t, env, "contacts", "list", "--limit", "-1")
+			got, _ = failure(t, env, "contacts", "list", "--page-token", "garbage!")
 			if want := "Run `" + root + " --help` for usage."; got.Error.Hint != want {
 				t.Errorf("usage hint = %q, want %q", got.Error.Hint, want)
 			}

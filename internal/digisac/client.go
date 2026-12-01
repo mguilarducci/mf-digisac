@@ -53,16 +53,19 @@ type Page[T any] struct {
 	LastPage Opt[int] `json:"lastPage"`
 }
 
-// PageParams selects one page of PerPage items of a list.
+// PageParams selects one page of PerPage items of a list; a nil PerPage
+// sends none, so the API's own default applies.
 type PageParams struct {
 	Page    int
-	PerPage int
+	PerPage *int
 }
 
 // getPage fetches the page of path that p selects.
 func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p PageParams) (Page[T], error) {
 	q.Set("page", strconv.Itoa(p.Page))
-	q.Set("perPage", strconv.Itoa(p.PerPage))
+	if p.PerPage != nil {
+		q.Set("perPage", strconv.Itoa(*p.PerPage))
+	}
 	var res Page[T]
 	full := path + "?" + q.Encode()
 	if err := c.get(ctx, full, &res); err != nil {
@@ -87,26 +90,18 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 // uuid is the form of every Digisac id.
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// CheckID is ErrInvalidID for an id that is not a UUID, the form of every
-// Digisac id, so a caller can refuse it before any request.
-func CheckID(id string) error {
-	if !uuid.MatchString(id) {
-		return fmt.Errorf("%q: %w", id, ErrInvalidID)
-	}
-	return nil
-}
-
 // getRecord reads the one record id of collection (such as
-// "/api/v1/contacts") with the query q. An id that is not a UUID is
-// ErrInvalidID, before any request. The API answers a missing id with 200
-// and an empty or null body: that is found false, and the caller decides
-// what it means.
+// "/api/v1/contacts") with the query q. The id goes into the route's path,
+// so it must be a UUID: any other id, such as "", "exists" or "..", could
+// name another route of the API, and is ErrInvalidID before any request.
+// The API answers a missing id with 200 and an empty or null body: that is
+// found false, and the caller decides what it means.
 func getRecord[T any](ctx context.Context, c *Client, collection, id string, q url.Values) (T, bool, error) {
 	var zero T
 	if !uuid.MatchString(id) {
-		return zero, false, fmt.Errorf("GET %s/%q: %w", collection, id, ErrInvalidID)
+		return zero, false, fmt.Errorf("id %q: %w", id, ErrInvalidID)
 	}
-	path := collection + "/" + id + "?" + q.Encode()
+	path := collection + "/" + url.PathEscape(id) + "?" + q.Encode()
 	raw, err := c.fetch(ctx, path)
 	if err != nil {
 		return zero, false, err

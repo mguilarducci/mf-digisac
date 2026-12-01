@@ -3,10 +3,8 @@ package activity
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
-	"github.com/mguilarducci/mf-digisac/internal/enum"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
@@ -20,20 +18,12 @@ const (
 	KindEvent   Kind = "event"
 )
 
-// ValidKinds lists every Kind.
-func ValidKinds() []Kind { return []Kind{KindMessage, KindComment, KindEvent} }
-
-// IsValid reports whether k is a known Kind.
-func (k Kind) IsValid() bool { return slices.Contains(ValidKinds(), k) }
-
-// TimelineItem is one Activity of a Timeline: a Message, a Comment, an
-// Event, or an UnknownActivity, a record whose kind can't be told. The
-// item is its model, so a kind never lacks the model it names.
+// TimelineItem is one Activity of a Timeline: a Message, a Comment or an
+// Event. The item is its model, so a kind never lacks the model it names.
 //
 //sumtype:decl
 type TimelineItem interface {
-	// Kind is the item's noun, or unknown{<raw type>} for an
-	// UnknownActivity.
+	// Kind is the item's noun.
 	Kind() Kind
 	timelineItem()
 }
@@ -47,23 +37,9 @@ func (Comment) Kind() Kind { return KindComment }
 // Kind is KindEvent.
 func (Event) Kind() Kind { return KindEvent }
 
-func (Message) timelineItem()         {}
-func (Comment) timelineItem()         {}
-func (Event) timelineItem()           {}
-func (UnknownActivity) timelineItem() {}
-
-// UnknownActivity is a Timeline item whose kind can't be told: the base of
-// its record, with the record's raw type ("" for none, or one of the wrong
-// JSON type).
-type UnknownActivity struct {
-	Base
-
-	RawType string
-}
-
-// Kind is unknown{<raw type>}: no raw type is a Kind, so enum.FromWire,
-// with no table, gives its one rule for that.
-func (u UnknownActivity) Kind() Kind { return enum.FromWire[Kind](u.RawType, nil) }
+func (Message) timelineItem() {}
+func (Comment) timelineItem() {}
+func (Event) timelineItem()   {}
 
 func (s *service) Timeline(ctx context.Context, q TimelineQuery) (paging.Page[TimelineItem], error) {
 	page, err := listPage(ctx, s, q.query, digisac.Where{}, s.timelineItemFromWire)
@@ -73,23 +49,17 @@ func (s *service) Timeline(ctx context.Context, q TimelineQuery) (paging.Page[Ti
 	return page, nil
 }
 
-// timelineItemFromWire classifies the record once, with the same rules as
-// the typed nouns and their lists' where, and converts it with the
-// conversion of its kind. A record no list keeps, one with a NULL where a
-// where reads (such as an isComment that is null, or no type), is of no
-// kind: it keeps the record's base, with the Message's author rule, under
-// unknown{<raw type>}, or unknown{} with no type or one of the wrong JSON
-// type (ADR 0004 amendment), rather than drop it or fail the page.
+// timelineItemFromWire converts the record with the conversion of its one
+// kind, kindOf, as every get reads it.
 func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
-	switch {
-	case eventRecords.Keeps(w):
+	k := kindOf(w)
+	switch k {
+	case KindEvent:
 		return s.eventFromWire(w)
-	case commentRecords.Keeps(w):
+	case KindComment:
 		return s.commentFromWire(w)
-	case messageRecords.Keeps(w):
+	case KindMessage:
 		return s.messageFromWire(w)
-	default:
-		b, err := baseFromWire(w, messageAuthor(w))
-		return UnknownActivity{Base: b, RawType: w.Type.Value()}, err
 	}
+	panic(fmt.Sprintf("timeline item: %q is no Kind", k)) // unreachable: kindOf returns one of the three
 }

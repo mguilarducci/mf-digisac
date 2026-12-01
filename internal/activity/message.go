@@ -159,8 +159,8 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	if !found {
 		return Message{}, fmt.Errorf("get message %s: %w: the API answered with no record", id, digisac.ErrNotFound)
 	}
-	if !messageRecords.Keeps(w) {
-		return Message{}, fmt.Errorf("get message %s: %w: the record is not a message", id, digisac.ErrNotFound)
+	if kindOf(w) != KindMessage {
+		return Message{}, fmt.Errorf("get message %s: %w", id, digisac.ErrNotFound)
 	}
 	m, err := s.messageFromWire(w)
 	if err != nil {
