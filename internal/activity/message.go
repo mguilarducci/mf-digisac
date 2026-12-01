@@ -37,7 +37,6 @@ type Message struct {
 
 	Obfuscated *bool
 	Origin     *Origin
-	DeletedAt  *time.Time
 }
 
 // File is the metadata of a Message's File. Its signed URL is never part of
@@ -209,7 +208,6 @@ func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 		Mentions:              mentionsFromWire(w.MentionedList),
 		Obfuscated:            w.Obfuscated.Ptr(),
 		Origin:                enumPtr(w.Origin.Get, origins),
-		DeletedAt:             parseTime(w.DeletedAt),
 	}, nil
 }
 

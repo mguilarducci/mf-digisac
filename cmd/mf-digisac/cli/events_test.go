@@ -93,7 +93,8 @@ const eventDetailedTail = `  "created_at": "2026-11-20T13:00:01Z",
   "ticket_department": {
     "id": "d2",
     "name": null
-  }
+  },
+  "deleted_at": null
 }
 `
 

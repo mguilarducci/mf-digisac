@@ -238,3 +238,33 @@ func TestGetCommentPassesTheClientSentinelsThrough(t *testing.T) {
 		t.Errorf("err = %v, want it to wrap ErrNotFound", err)
 	}
 }
+
+// deleted_at is kept on every Activity (ADR 0002, #93): a Comment and an
+// Event keep the record's deletedAt as a Message does.
+func TestEveryActivityKeepsDeletedAt(t *testing.T) {
+	const deleted = `"deletedAt":"2026-11-21T09:00:00.000-03:00"`
+	svc, _ := newService(t, testutil.Routes{
+		"/api/v1/messages/c1": {"": `{"id":"c1","timestamp":"2026-11-20T13:00:00Z","type":"comment","isComment":true,` + deleted + `}`},
+		"/api/v1/messages/e1": {"": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary",` + deleted + `}`},
+		"/api/v1/messages/m1": {"": `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat",` + deleted + `}`},
+	})
+	ctx := context.Background()
+	c, err := svc.GetComment(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := svc.GetEvent(ctx, "e1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := svc.GetMessage(ctx, "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := at("2026-11-21T12:00:00Z")
+	for kind, got := range map[string]*time.Time{"comment": c.DeletedAt, "event": e.DeletedAt, "message": m.DeletedAt} {
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s deleted_at = %s, want %s", kind, dump(got), dump(want))
+		}
+	}
+}

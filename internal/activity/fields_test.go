@@ -89,7 +89,7 @@ func TestTheCommentsViewsAreTheSpecsLists(t *testing.T) {
 		}
 	}
 	wantConcise := []string{"id", "timestamp", "contact", "ticket", "author", "text"}
-	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department")
+	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department", "deleted_at")
 	if !slices.Equal(concise, wantConcise) {
 		t.Errorf("concise fields = %v, want %v", concise, wantConcise)
 	}
@@ -150,7 +150,7 @@ func TestTheEventsViewsAreTheSpecsLists(t *testing.T) {
 		}
 	}
 	wantConcise := []string{"id", "timestamp", "contact", "ticket", "author", "text", "type", "assignment"}
-	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department")
+	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department", "deleted_at")
 	if !slices.Equal(concise, wantConcise) {
 		t.Errorf("concise fields = %v, want %v", concise, wantConcise)
 	}
@@ -263,7 +263,7 @@ func TestEveryBaseFieldIsInTheBaseFieldList(t *testing.T) {
 	for _, f := range activity.BaseFields() {
 		names = append(names, f.Name)
 	}
-	want := []string{"id", "timestamp", "contact", "ticket", "author", "text", "created_at", "updated_at", "service", "ticket_user", "ticket_department"}
+	want := []string{"id", "timestamp", "contact", "ticket", "author", "text", "created_at", "updated_at", "service", "ticket_user", "ticket_department", "deleted_at"}
 	if !slices.Equal(names, want) {
 		t.Errorf("fields = %v, want %v", names, want)
 	}

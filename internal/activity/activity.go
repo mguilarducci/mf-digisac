@@ -31,6 +31,7 @@ type Base struct {
 	Service          *Ref
 	TicketUser       *Ref
 	TicketDepartment *Ref
+	DeletedAt        *time.Time
 }
 
 // Comment is an internal note a User wrote on a Contact's Timeline: the
@@ -208,6 +209,7 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 		Service:          idRef(w.ServiceID, unnamed),
 		TicketUser:       idRef(w.TicketUserID, unnamed),
 		TicketDepartment: idRef(w.TicketDepartmentID, unnamed),
+		DeletedAt:        parseTime(w.DeletedAt),
 	}, nil
 }
 
