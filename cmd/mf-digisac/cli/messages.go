@@ -52,9 +52,6 @@ until are the window used. To read the next page, repeat the same call with
   mf-digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
-				return err
-			}
 			if author != "" {
 				p.Author = activity.AuthorFilter(author)
 				if !p.Author.IsValid() {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
@@ -321,6 +322,12 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 		"bad since":         {[]string{"comments", "list", "--contact", listContact, "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
 		"bad until":         {[]string{"comments", "list", "--contact", listContact, "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
 		"since after until": {[]string{"comments", "list", "--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
+		"neither scope": {[]string{"comments", "list"}, []string{"exactly one of --contact or --ticket is required"}, "invalid scope"},
+		"both scopes": {
+			[]string{"events", "list", "--contact", listContact, "--ticket", listTicket},
+			[]string{"--contact and --ticket cannot be used together; pass exactly one"}, "invalid scope",
+		},
+		"an empty scope": {[]string{"timeline", "list", "--ticket="}, []string{"--ticket must not be empty"}, "invalid scope"},
 		"activity token of other filters": {
 			[]string{"comments", "list", "--contact", listContact, "--page-token", token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with other filters", "repeat that call's flags"}, "does not match this query",
@@ -388,6 +395,13 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 			&paging.OrderError{Since: since, Until: until},
 			"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z",
 		},
+		"neither scope": {&activity.ScopeError{}, "exactly one of --contact or --ticket is required"},
+		"both scopes": {
+			&activity.ScopeError{Given: []activity.Scope{activity.ScopeContact, activity.ScopeTicket}},
+			"--contact and --ticket cannot be used together; pass exactly one",
+		},
+		"an empty contact": {&activity.ScopeError{Given: []activity.Scope{activity.ScopeContact}}, "--contact must not be empty"},
+		"an empty ticket":  {&activity.ScopeError{Given: []activity.Scope{activity.ScopeTicket}}, "--ticket must not be empty"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, wrap := range []string{"", "list comments: resolve list: "} {
@@ -416,6 +430,7 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 func TestEveryUsageSentinelIsAUsageError(t *testing.T) {
 	for _, sentinel := range []error{
 		auth.ErrInvalidLogin, paging.ErrInvalidToken, paging.ErrTokenMismatch, paging.ErrInvalidWindow,
+		activity.ErrInvalidScope,
 	} {
 		if e := AsError(fmt.Errorf("x: %w", sentinel)); e.Code != CodeUsage {
 			t.Errorf("%v: code = %q, want usage_error", sentinel, e.Code)

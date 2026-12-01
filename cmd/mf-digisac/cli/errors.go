@@ -116,6 +116,7 @@ var usageSentinels = []usageSentinel{
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},
 	{paging.ErrInvalidWindow, wordWindow},
+	{activity.ErrInvalidScope, wordScope},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
@@ -127,6 +128,12 @@ var inputFlags = map[paging.Input]string{
 var boundFlags = map[paging.Bound]string{
 	paging.BoundSince: "--since",
 	paging.BoundUntil: "--until",
+}
+
+// scopeFlags is the flag the user typed for each scope of an Activity list.
+var scopeFlags = map[activity.Scope]string{
+	activity.ScopeContact: "--contact",
+	activity.ScopeTicket:  "--ticket",
 }
 
 // asUsage is the cli's message for err when it wraps a usage sentinel of
@@ -202,6 +209,23 @@ func wordWindow(err error) (string, error) {
 			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339)), e
 	}
 	return "", nil
+}
+
+// wordScope words an Activity list not scoped by exactly one non-empty id
+// (*activity.ScopeError), by the scopes given.
+func wordScope(err error) (string, error) {
+	e, ok := errors.AsType[*activity.ScopeError](err)
+	if !ok {
+		return "", nil
+	}
+	switch len(e.Given) {
+	case 0:
+		return "exactly one of " + scopeFlags[activity.ScopeContact] + " or " + scopeFlags[activity.ScopeTicket] + " is required", e
+	case 1:
+		return scopeFlags[e.Given[0]] + " must not be empty", e
+	default:
+		return scopeFlags[e.Given[0]] + " and " + scopeFlags[e.Given[1]] + " cannot be used together; pass exactly one", e
+	}
 }
 
 // AsError turns what the root command returned into the Error main

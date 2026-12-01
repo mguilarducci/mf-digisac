@@ -47,9 +47,6 @@ next_page_token; null means the last page.`,
   mf-digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
-				return err
-			}
 			fields, err := selectFields(cmd, activity.EventFields())
 			if err != nil {
 				return err

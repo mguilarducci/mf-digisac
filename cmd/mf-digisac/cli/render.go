@@ -235,3 +235,22 @@ func (f limitFlag) String() string {
 }
 
 func (limitFlag) Type() string { return "int" }
+
+// optionalFlag is a string flag that stays nil until it is given, so the
+// domain tells a flag not given from one given empty.
+type optionalFlag[T ~string] struct{ v **T }
+
+func (f optionalFlag[T]) Set(s string) error {
+	v := T(s)
+	*f.v = &v
+	return nil
+}
+
+func (f optionalFlag[T]) String() string {
+	if f.v == nil || *f.v == nil {
+		return ""
+	}
+	return string(**f.v)
+}
+
+func (optionalFlag[T]) Type() string { return "string" }

@@ -53,9 +53,6 @@ next_page_token; null means the last page.`,
   mf-digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
-				return err
-			}
 			q, err := p.ResolveTimeline(time.Now())
 			if err != nil {
 				return fmt.Errorf("list timeline: %w", err)
