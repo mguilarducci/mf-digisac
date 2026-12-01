@@ -21,12 +21,15 @@ type Message struct {
 	QuotedMessage         *IDRef
 	ReactionParentMessage *IDRef
 	Ack                   *Ack
-	Edited                *bool
-	Revoked               *bool
-	HasReaction           *bool
-	Location              *Location
-	VCards                []string
-	Mentions              []Ref
+	// Edited, Revoked and HasReaction are false when the API leaves their
+	// key out or sends null, since it sends them only when true, and nil
+	// (null) only when the key holds a value of the wrong type.
+	Edited      *bool
+	Revoked     *bool
+	HasReaction *bool
+	Location    *Location
+	VCards      []string
+	Mentions    []Ref
 
 	// Reactions are the reaction Messages on this one. Only GetMessage
 	// reads them; nil (null) when the API does not send them.
@@ -199,9 +202,9 @@ func messageFromWire(w digisac.Message) (Message, error) {
 		QuotedMessage:         idRefOf(w.QuotedMessageID),
 		ReactionParentMessage: idRefOf(w.ReactionParentMessageID),
 		Ack:                   ackFromWire(data.Ack),
-		Edited:                data.Edited.Ptr(),
-		Revoked:               data.SoftRevoked.Ptr(),
-		HasReaction:           data.HasReaction.Ptr(),
+		Edited:                flagFromWire(data.Edited),
+		Revoked:               flagFromWire(data.SoftRevoked),
+		HasReaction:           flagFromWire(data.HasReaction),
 		Location:              locationFromWire(data.Location),
 		VCards:                vcardsFromWire(data.VCard),
 		Mentions:              mentionsFromWire(w.MentionedList),
@@ -236,6 +239,16 @@ func enumPtr[T ~string](get func() (string, bool), table map[string]T) *T {
 		return nil
 	}
 	v := enum.FromWire(raw, table)
+	return &v
+}
+
+// flagFromWire is a data flag the API sends only when true: false when its
+// key is absent or null, nil when it holds a value of the wrong type.
+func flagFromWire(f digisac.Opt[bool]) *bool {
+	if f.Malformed() {
+		return nil
+	}
+	v := f.Value()
 	return &v
 }
 

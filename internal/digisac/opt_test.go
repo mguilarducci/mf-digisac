@@ -47,3 +47,25 @@ func TestScalarReadsAStringOrANumberAsText(t *testing.T) {
 		t.Errorf("bool = %q, want unset", v.Bool.Value())
 	}
 }
+
+// Malformed tells a value of the wrong JSON type from an absent key or a
+// null, which are both only unset.
+func TestOptIsMalformedOnlyForAValueOfTheWrongType(t *testing.T) {
+	var v struct {
+		Present  digisac.Opt[bool] `json:"present"`
+		Null     digisac.Opt[bool] `json:"null"`
+		Mismatch digisac.Opt[bool] `json:"mismatch"`
+		Absent   digisac.Opt[bool] `json:"absent"`
+	}
+	if err := json.Unmarshal([]byte(`{"present":true,"null":null,"mismatch":"yes"}`), &v); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		o    digisac.Opt[bool]
+		want bool
+	}{"present": {v.Present, false}, "null": {v.Null, false}, "mismatch": {v.Mismatch, true}, "absent": {v.Absent, false}} {
+		if got := tc.o.Malformed(); got != tc.want {
+			t.Errorf("%s.Malformed() = %v, want %v", name, got, tc.want)
+		}
+	}
+}

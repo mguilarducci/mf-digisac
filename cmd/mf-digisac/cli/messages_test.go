@@ -64,8 +64,8 @@ const messageConcise = `{
   },
   "reaction_parent_message": null,
   "ack": "read",
-  "edited": null,
-  "revoked": null,
+  "edited": false,
+  "revoked": false,
   "has_reaction": true,
   "location": null,
   "vcards": [],
@@ -298,9 +298,9 @@ func TestMessagesListPrintsTheEnvelopeWithReactionsAsMessages(t *testing.T) {
     "id": "m1"
   },
   "ack": null,
-  "edited": null,
-  "revoked": null,
-  "has_reaction": null,
+  "edited": false,
+  "revoked": false,
+  "has_reaction": false,
   "location": null,
   "vcards": [],
   "mentions": []

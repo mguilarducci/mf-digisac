@@ -114,15 +114,18 @@ func TestGetMessageReturnsTheMessageModel(t *testing.T) {
 	}
 }
 
-func TestGetMessageOfAMinimalMessageMakesEveryOptionalPartNullAndListsEmpty(t *testing.T) {
+func TestGetMessageOfAMinimalMessageMakesEveryOptionalPartNullTheFlagsFalseAndListsEmpty(t *testing.T) {
 	got, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z"}`)
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}
 	want := activity.Message{
-		Base:     activity.Base{ID: "m1", Timestamp: *at("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindContact}},
-		VCards:   []string{},
-		Mentions: []activity.Ref{},
+		Base:        activity.Base{ID: "m1", Timestamp: *at("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindContact}},
+		Edited:      ptr(false),
+		Revoked:     ptr(false),
+		HasReaction: ptr(false),
+		VCards:      []string{},
+		Mentions:    []activity.Ref{},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("message =\n%s\nwant\n%s", dump(got), dump(want))
@@ -336,5 +339,33 @@ func TestGetMessagePrintsMalformedOptionalValuesAsNullAndTheRestAsUsual(t *testi
 	}
 	if got.Text == nil || *got.Text != "hi" {
 		t.Errorf("text = %v, want hi", got.Text)
+	}
+}
+
+// The API sends edited, softRevoked and hasReaction only when true: an
+// absent key or a null is false, and only a value of the wrong type is null.
+func TestGetMessageReadsAnAbsentFlagAsFalseAndAMalformedOneAsNull(t *testing.T) {
+	for name, tc := range map[string]struct {
+		data string
+		want *bool
+	}{
+		"no data":     {``, ptr(false)},
+		"key absent":  {`"data":{}`, ptr(false)},
+		"null":        {`"data":{"edited":null,"softRevoked":null,"hasReaction":null}`, ptr(false)},
+		"true":        {`"data":{"edited":true,"softRevoked":true,"hasReaction":true}`, ptr(true)},
+		"false":       {`"data":{"edited":false,"softRevoked":false,"hasReaction":false}`, ptr(false)},
+		"wrong types": {`"data":{"edited":"yes","softRevoked":1,"hasReaction":{}}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := getMessage(t, msg(tc.data))
+			if err != nil {
+				t.Fatalf("GetMessage: %v", err)
+			}
+			for flag, v := range map[string]*bool{"edited": got.Edited, "revoked": got.Revoked, "has_reaction": got.HasReaction} {
+				if !reflect.DeepEqual(v, tc.want) {
+					t.Errorf("%s = %s, want %s", flag, dump(v), dump(tc.want))
+				}
+			}
+		})
 	}
 }

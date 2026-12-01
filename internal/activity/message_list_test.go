@@ -58,12 +58,14 @@ func TestListMessagesReturnsTheMessageModelsInTheAPIsOrderAndTheWindow(t *testin
 		{
 			Base: activity.Base{ID: "m1", Timestamp: *at("2026-11-20T13:00:00Z"),
 				Author: activity.Author{Kind: activity.AuthorKindContact, ID: ptr("c1"), Name: ptr("Maria")}},
-			Type: &chat, Ack: &read, VCards: []string{}, Mentions: []activity.Ref{},
+			Type: &chat, Ack: &read, Edited: ptr(false), Revoked: ptr(false), HasReaction: ptr(false),
+			VCards: []string{}, Mentions: []activity.Ref{},
 		},
 		{
 			Base: activity.Base{ID: "m2", Timestamp: *at("2026-11-20T13:00:00Z"), Text: ptr("👍"),
 				Author: activity.Author{Kind: activity.AuthorKindUser}},
-			Type: &reaction, ReactionParentMessage: &activity.IDRef{ID: "m1"}, VCards: []string{}, Mentions: []activity.Ref{},
+			Type: &reaction, ReactionParentMessage: &activity.IDRef{ID: "m1"},
+			Edited: ptr(false), Revoked: ptr(false), HasReaction: ptr(false), VCards: []string{}, Mentions: []activity.Ref{},
 		},
 	}
 	if !reflect.DeepEqual(page.Items, want) {
