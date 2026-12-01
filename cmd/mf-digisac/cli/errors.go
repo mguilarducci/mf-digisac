@@ -111,7 +111,6 @@ type usageSentinel struct {
 // the context that wraps it.
 var usageSentinels = []usageSentinel{
 	{auth.ErrInvalidLogin, nil},
-	{digisac.ErrInvalidID, nil},
 	{paging.ErrInvalidLimit, wordInput},
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},

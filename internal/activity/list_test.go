@@ -18,7 +18,7 @@ import (
 
 const messagesPath = "/api/v1/messages"
 
-// The scope ids of the lists: every Digisac id is a UUID (ADR 0005).
+// The scope ids of the lists.
 const (
 	contactID      = "7f8c2b1e-0000-4000-8000-000000000001"
 	otherContactID = "7f8c2b1e-0000-4000-8000-000000000002"
@@ -301,20 +301,5 @@ func TestResolveRefusesAResumedWindowThatDoesNotRunForward(t *testing.T) {
 		if !errors.Is(err, paging.ErrInvalidToken) {
 			t.Errorf("%s: Resolve = %v, want ErrInvalidToken", name, err)
 		}
-	}
-}
-
-// Every Digisac id is a UUID (ADR 0005): a scope id that is not one is
-// refused before any request, as a one-record route refuses it.
-func TestResolveRejectsAScopeIDThatIsNotAUUID(t *testing.T) {
-	for name, p := range map[string]activity.ListParams{
-		"contact": scoped(window, "c1", ""),
-		"ticket":  scoped(window, "", "t1"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := p.ResolveComments(time.Now()); !errors.Is(err, digisac.ErrInvalidID) {
-				t.Errorf("Resolve = %v, want ErrInvalidID", err)
-			}
-		})
 	}
 }

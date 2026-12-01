@@ -3,6 +3,8 @@ package cli
 import (
 	"slices"
 	"testing"
+
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
 // idCommands is every command that reads one record by the id it is given,
@@ -69,6 +71,25 @@ func TestAnEmptyIDIsAUsageError(t *testing.T) {
 		}
 		if paths := srv.RequestedPaths(); len(paths) != 0 {
 			t.Errorf("%v \"\": requested %q, want none", c.args, paths)
+		}
+	}
+}
+
+// --contact and --ticket go to the API as given, whatever their form.
+func TestAScopeThatIsNotAUUIDIsSentAsGiven(t *testing.T) {
+	for _, noun := range []string{"comments", "events", "messages", "timeline"} {
+		for flag, key := range map[string]string{"--contact": "where[contactId]", "--ticket": "where[ticketId]"} {
+			for _, id := range []string{"c1", "a/b?x#y"} {
+				srv := testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{messagesPath: {"1": `{"data":[],"lastPage":1}`}})
+				args := append([]string{noun, "list", flag, id}, commentsWindow...)
+				if _, _, err := run(t, envCredentials(srv), "", args...); err != nil {
+					t.Fatalf("%v: %v", args, err)
+				}
+				queries := srv.RequestedQueries(messagesPath)
+				if len(queries) != 1 || queries[0].Get(key) != id {
+					t.Errorf("%v: queries = %v, want one with %s = %q", args, queries, key, id)
+				}
+			}
 		}
 	}
 }
