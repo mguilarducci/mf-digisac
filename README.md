@@ -21,13 +21,30 @@ From a checkout: `mise run install`.
 
 ## Use
 
-```sh
-mf digisac auth login
-mf digisac contacts list
-mf digisac messages list --contact <id>
-```
+Every command prints JSON on stdout, except `agent-help`, which prints text
+unless you pass `--json`, so scripts call `agent-help --json`. A failure
+prints one JSON error line on stderr and exits non-zero (`2` usage, `4` no
+credentials, `1` otherwise).
+The examples run the standalone `mf-digisac`; through mf, run `mf digisac`
+instead.
 
-Credentials come from `mf digisac auth login` or the `DIGISAC_URL` / `DIGISAC_TOKEN` env vars.
+| Command | What it does | Example |
+|---|---|---|
+| `agent-help` | How to use this CLI, for AI agents: every command, its flags, output and error codes | `mf-digisac agent-help contacts list` |
+| `auth login` | Save the Digisac URL and API token, after checking the token | `mf-digisac auth login --url https://acme.digisac.io/api/v1` |
+| `auth status` | Show the URL, the current User and the masked token | `mf-digisac auth status` |
+| `auth logout` | Remove the saved credentials | `mf-digisac auth logout` |
+| `contacts list` | List the Contacts of the Account, one page per call | `mf-digisac contacts list --type individual --search maria` |
+| `contacts get` | Print one Contact, with tags and custom fields in `--detailed` | `mf-digisac contacts get <id> --detailed` |
+| `version` | Print the plugin version | `mf-digisac version` |
+
+A `list` prints `{items, next_page_token, since, until}`: repeat the same call
+with `--page-token <next_page_token>` for the next page. `--detailed` prints
+every field and `--fields a,b` picks some. `mf-digisac <command> --help` has
+the details.
+
+Credentials come from `mf-digisac auth login` or the `DIGISAC_URL` / `DIGISAC_TOKEN` env vars.
+`DIGISAC_DEBUG=api` writes each API request (token masked) and response body to stderr.
 
 ## Release
 

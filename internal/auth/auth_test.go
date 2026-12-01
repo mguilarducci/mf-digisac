@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -31,8 +32,6 @@ func writeSavedLogin(t *testing.T, dir, raw string) {
 	}
 }
 
-const notAuthenticated = "not authenticated: run `digisac auth login` or set DIGISAC_URL and DIGISAC_TOKEN"
-
 func TestCurrentNotAuthenticated(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -49,8 +48,8 @@ func TestCurrentNotAuthenticated(t *testing.T) {
 			t.Setenv("DIGISAC_TOKEN", c.envTok)
 
 			_, err := Current()
-			if err == nil || err.Error() != notAuthenticated {
-				t.Errorf("Current() error = %v, want %q", err, notAuthenticated)
+			if !errors.Is(err, ErrNotAuthenticated) {
+				t.Errorf("Current() error = %v, want ErrNotAuthenticated", err)
 			}
 		})
 	}
@@ -105,7 +104,7 @@ func TestCurrentInvalidJSON(t *testing.T) {
 	t.Setenv("DIGISAC_TOKEN", "env-tok")
 
 	_, err := Current()
-	if err == nil || err.Error() == notAuthenticated {
+	if err == nil || errors.Is(err, ErrNotAuthenticated) {
 		t.Errorf("Current() with invalid JSON: error = %v, want a parse error", err)
 	}
 }
@@ -139,18 +138,18 @@ func TestParseLogin(t *testing.T) {
 	cases := []struct {
 		name, url, token string
 		want             Credentials
-		wantErr          string
+		wantErr          bool
 	}{
-		{"normalizes url", "https://acme.digisac.io/api/v1/", "tok", Credentials{URL: "https://acme.digisac.io", Token: "tok"}, ""},
-		{"empty url", "", "tok", Credentials{}, "url and token are required"},
-		{"empty token", "https://acme.digisac.io", "", Credentials{}, "url and token are required"},
+		{"normalizes url", "https://acme.digisac.io/api/v1/", "tok", Credentials{URL: "https://acme.digisac.io", Token: "tok"}, false},
+		{"empty url", "", "tok", Credentials{}, true},
+		{"empty token", "https://acme.digisac.io", "", Credentials{}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := ParseLogin(c.url, c.token)
-			if c.wantErr != "" {
-				if err == nil || err.Error() != c.wantErr {
-					t.Errorf("ParseLogin(%q, %q) error = %v, want %q", c.url, c.token, err, c.wantErr)
+			if c.wantErr {
+				if !errors.Is(err, ErrInvalidLogin) {
+					t.Errorf("ParseLogin(%q, %q) error = %v, want ErrInvalidLogin", c.url, c.token, err)
 				}
 				return
 			}
@@ -206,5 +205,31 @@ func TestRemoveLogin(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("config file still exists after RemoveLogin(): %v", err)
+	}
+}
+
+func TestMaskedTokenKeepsOnlyTheEnds(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"abc", "***"},
+		{"12345678", "********"},
+		{"123456789", "1234*6789"},
+		{"abcd0000000000wxyz", "abcd**********wxyz"},
+	}
+	for _, c := range cases {
+		if got := (Credentials{Token: c.in}).MaskedToken(); got != c.want {
+			t.Errorf("MaskedToken(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestTokenInEnv(t *testing.T) {
+	isolate(t)
+	if TokenInEnv() {
+		t.Error("TokenInEnv() = true with DIGISAC_TOKEN empty, want false")
+	}
+	t.Setenv("DIGISAC_TOKEN", "tok_env")
+	if !TokenInEnv() {
+		t.Error("TokenInEnv() = false with DIGISAC_TOKEN set, want true")
 	}
 }

@@ -19,11 +19,35 @@ type Credentials struct {
 	Token string
 }
 
-var errNotAuthenticated = errors.New("not authenticated: run `digisac auth login` or set DIGISAC_URL and DIGISAC_TOKEN")
+// The environment variables that override the saved login, field by field.
+const (
+	envURL   = "DIGISAC_URL"
+	envToken = "DIGISAC_TOKEN" //nolint:gosec // G101: the name of an env var, not a credential
+)
+
+// MaskedToken returns the token with all but its first and last four
+// characters replaced by "*"; a token of eight characters or fewer is
+// masked whole.
+func (c Credentials) MaskedToken() string {
+	if len(c.Token) <= 8 {
+		return strings.Repeat("*", len(c.Token))
+	}
+	return c.Token[:4] + strings.Repeat("*", len(c.Token)-8) + c.Token[len(c.Token)-4:]
+}
+
+// TokenInEnv reports whether DIGISAC_TOKEN is set, so the token stays in
+// effect after the saved login is removed.
+func TokenInEnv() bool {
+	return os.Getenv(envToken) != ""
+}
+
+// ErrNotAuthenticated is the credentials in effect missing the URL or the
+// token.
+var ErrNotAuthenticated = errors.New("not authenticated")
 
 // Current returns the credentials in effect: the saved login with any
 // non-empty DIGISAC_URL or DIGISAC_TOKEN applied on top, URL normalized.
-// It fails with "not authenticated" when either field ends up empty, and
+// It fails with ErrNotAuthenticated when either field ends up empty, and
 // wraps errors from reading or parsing the saved file.
 func Current() (Credentials, error) {
 	cfg, err := config.Read()
@@ -31,25 +55,29 @@ func Current() (Credentials, error) {
 		return Credentials{}, fmt.Errorf("load saved login: %w", err)
 	}
 	c := Credentials{URL: cfg.URL, Token: cfg.Token}
-	if v := os.Getenv("DIGISAC_URL"); v != "" {
+	if v := os.Getenv(envURL); v != "" {
 		c.URL = v
 	}
-	if v := os.Getenv("DIGISAC_TOKEN"); v != "" {
+	if v := os.Getenv(envToken); v != "" {
 		c.Token = v
 	}
 	c.URL = normalizeURL(c.URL)
 	if c.URL == "" || c.Token == "" {
-		return Credentials{}, errNotAuthenticated
+		return Credentials{}, ErrNotAuthenticated
 	}
 	return c, nil
 }
 
+// ErrInvalidLogin is a URL or token given to auth login that is missing or
+// invalid.
+var ErrInvalidLogin = errors.New("invalid login")
+
 // ParseLogin turns the raw URL and token given to auth login into
 // credentials: both are required, and the URL is normalized. Trimming
-// whitespace is left to the caller.
+// whitespace is left to the caller. It fails with ErrInvalidLogin.
 func ParseLogin(url, token string) (Credentials, error) {
 	if url == "" || token == "" {
-		return Credentials{}, errors.New("url and token are required")
+		return Credentials{}, fmt.Errorf("%w: url and token are required", ErrInvalidLogin)
 	}
 	return Credentials{URL: normalizeURL(url), Token: token}, nil
 }
