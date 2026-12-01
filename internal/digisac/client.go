@@ -35,11 +35,11 @@ type User struct {
 	Email string `json:"email"`
 }
 
-// page is the paginated envelope returned by list endpoints.
-type page[T any] struct {
-	Data     []T `json:"data"`
-	Total    int `json:"total"`
-	LastPage int `json:"lastPage"`
+// Page is the envelope a list route answers with: the page's records and,
+// when the API sends it, the number of its last page.
+type Page[T any] struct {
+	Data     []T      `json:"data"`
+	LastPage Opt[int] `json:"lastPage"`
 }
 
 // PageParams selects one page of PerPage items of a list.
@@ -91,18 +91,19 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) ([]Mess
 	q.Set("where[contactId]", p.ContactID)
 	q.Set("order[0][0]", "timestamp")
 	q.Set("order[0][1]", "DESC")
-	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
+	res, err := getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
+	return res.Data, err
 }
 
 // getPage fetches the page of path that p selects.
-func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p PageParams) ([]T, error) {
+func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p PageParams) (Page[T], error) {
 	q.Set("page", strconv.Itoa(p.Page))
 	q.Set("perPage", strconv.Itoa(p.PerPage))
-	var res page[T]
+	var res Page[T]
 	if err := c.get(ctx, path+"?"+q.Encode(), &res); err != nil {
-		return nil, err
+		return Page[T]{}, err
 	}
-	return res.Data, nil
+	return res, nil
 }
 
 // Me returns the authenticated user (GET /api/v1/me).

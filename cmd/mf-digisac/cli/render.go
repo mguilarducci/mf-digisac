@@ -8,8 +8,11 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 func printJSON(w io.Writer, v any) error {
@@ -93,9 +96,67 @@ func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
 	return out, nil
 }
 
+// addPageFlags adds the pagination flags of every list: --limit and
+// --page-token.
+func addPageFlags(cmd *cobra.Command, limit *int, token *string) {
+	cmd.Flags().IntVar(limit, "limit", paging.DefaultLimit,
+		fmt.Sprintf("Items per page, at most %d (0 means %d)", paging.MaxLimit, paging.DefaultLimit))
+	cmd.Flags().StringVar(token, "page-token", "",
+		"The next_page_token of the previous page; repeat that call's other flags unchanged")
+}
+
 // printObject prints v as one JSON object holding fields, in their order.
 func printObject[T any](w io.Writer, v T, fields []field[T]) error {
 	var b bytes.Buffer
+	if err := writeObject(&b, v, fields); err != nil {
+		return err
+	}
+	return writeIndented(w, b.Bytes())
+}
+
+// printPage prints page as the list envelope,
+// {"items", "next_page_token", "since", "until"}, each item holding fields.
+// An empty next token, and a nil since or until, print as null.
+func printPage[T any](w io.Writer, page paging.Page[T], fields []field[T]) error {
+	var b bytes.Buffer
+	b.WriteString(`{"items":[`)
+	for i, item := range page.Items {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		if err := writeObject(&b, item, fields); err != nil {
+			return err
+		}
+	}
+	var next *string
+	if page.Next != "" {
+		next = &page.Next
+	}
+	rest, err := json.Marshal(struct {
+		Next  *string    `json:"next_page_token"`
+		Since *time.Time `json:"since"`
+		Until *time.Time `json:"until"`
+	}{next, utc(page.Since), utc(page.Until)})
+	if err != nil {
+		return fmt.Errorf("write JSON: %w", err)
+	}
+	b.WriteString("],")
+	b.Write(rest[1:])
+	return writeIndented(w, b.Bytes())
+}
+
+// utc is t in UTC, so it prints with Z.
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+// writeObject writes v to b as one JSON object holding fields, in their
+// order.
+func writeObject[T any](b *bytes.Buffer, v T, fields []field[T]) error {
 	b.WriteByte('{')
 	for i, f := range fields {
 		if i > 0 {
@@ -114,8 +175,14 @@ func printObject[T any](w io.Writer, v T, fields []field[T]) error {
 		b.Write(value)
 	}
 	b.WriteByte('}')
+	return nil
+}
+
+// writeIndented writes the compact JSON raw to w, indented, with a final
+// newline.
+func writeIndented(w io.Writer, raw []byte) error {
 	var out bytes.Buffer
-	if err := json.Indent(&out, b.Bytes(), "", "  "); err != nil {
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
 		return fmt.Errorf("write JSON: %w", err)
 	}
 	out.WriteByte('\n')
@@ -123,4 +190,14 @@ func printObject[T any](w io.Writer, v T, fields []field[T]) error {
 		return fmt.Errorf("write JSON: %w", err)
 	}
 	return nil
+}
+
+// joinValues lists an enum's values for a usage error or a flag's help:
+// "a, b, c".
+func joinValues[T ~string](values []T) string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = string(v)
+	}
+	return strings.Join(out, ", ")
 }

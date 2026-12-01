@@ -6,6 +6,7 @@ package contact
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/enum"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 // Contact is a Contact as the CLI prints it. Fields lists every field with
@@ -136,6 +138,54 @@ type CustomField struct {
 // Source is what the service needs from the Digisac client.
 type Source interface {
 	GetContact(ctx context.Context, id string) (digisac.Contact, bool, error)
+	ListContacts(ctx context.Context, p digisac.ListContactsParams) (digisac.Page[digisac.Contact], error)
+}
+
+// ListParams is what contacts list asks for. A zero filter leaves it out.
+type ListParams struct {
+	// Limit is the requested page size, coerced by paging.Limit.
+	Limit int
+	// PageToken resumes a list at the page it names; "" starts it.
+	PageToken string
+	// Service keeps the Contacts of one Service.
+	Service string
+	// Search keeps the Contacts whose three names, phone, e-mail or handle
+	// hold it, ignoring case.
+	Search string
+	// Type keeps the Contacts of one Type; "" keeps every one.
+	Type Type
+}
+
+// ErrInvalidType is a Type filter that is not one of ValidTypes, a usage
+// error like paging's.
+var ErrInvalidType = errors.New("invalid --type")
+
+// ListQuery is a contacts list call checked and resolved to the page it
+// fetches. Only ListParams.Resolve makes one.
+type ListQuery struct {
+	params ListParams
+	tok    paging.Token
+}
+
+// Resolve checks p and resolves it to the page it asks for, without calling
+// the API, so a command can report a usage error before it reads the
+// credentials. A Type outside ValidTypes is ErrInvalidType, a negative limit
+// paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
+// another limit or other filters, paging.ErrInvalidToken or
+// paging.ErrTokenMismatch.
+func (p ListParams) Resolve() (ListQuery, error) {
+	if p.Type != "" && !p.Type.IsValid() {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w: %q", ErrInvalidType, p.Type)
+	}
+	limit, err := paging.Limit(p.Limit)
+	if err != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	}
+	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Filters: p.filters()})
+	if err != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
+	}
+	return ListQuery{params: p, tok: tok}, nil
 }
 
 // Service reads Contacts.
@@ -146,6 +196,10 @@ type Service interface {
 	// lacks a usable id, and the client's other sentinels as they are. Any
 	// other key that is absent or malformed prints as null.
 	Get(ctx context.Context, id string) (Contact, error)
+	// List returns the page q resolved to of every Contact of the Account
+	// that its filters keep, oldest first, with no Time window. A Contact
+	// that lacks a usable id is digisac.ErrUnexpectedResponse.
+	List(ctx context.Context, q ListQuery) (paging.Page[Contact], error)
 }
 
 type service struct {
@@ -166,6 +220,77 @@ func (s *service) Get(ctx context.Context, id string) (Contact, error) {
 		return Contact{}, fmt.Errorf("get contact %s: %w: the API answered with no contact", id, digisac.ErrNotFound)
 	}
 	return s.fromWire(w)
+}
+
+func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], error) {
+	if q.tok.Page < 1 {
+		return paging.Page[Contact]{}, errors.New("list contacts: the query was not resolved with ListParams.Resolve")
+	}
+	p, tok := q.params, q.tok
+	params := digisac.ListContactsParams{
+		PageParams: digisac.PageParams{Page: tok.Page, PerPage: tok.PerPage},
+		ServiceID:  p.Service,
+		Search:     p.Search,
+	}
+	params.IsMe, params.IsGroup, params.IsBroadcast = typeFlags(p.Type)
+	w, err := s.src.ListContacts(ctx, params)
+	if err != nil {
+		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
+	}
+	page := paging.Page[Contact]{Items: make([]Contact, 0, len(w.Data))}
+	for _, wc := range w.Data {
+		c, err := s.fromWire(wc)
+		if err != nil {
+			return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
+		}
+		page.Items = append(page.Items, c)
+	}
+	if hasNext(tok, w) {
+		page.Next = tok.Next().String()
+	}
+	return page, nil
+}
+
+// filters is p's filters in canonical form, as the page token holds them:
+// one key per filter set, with its value as given.
+func (p ListParams) filters() map[string]string {
+	f := map[string]string{}
+	if p.Service != "" {
+		f["service"] = p.Service
+	}
+	if p.Search != "" {
+		f["search"] = p.Search
+	}
+	if p.Type != "" {
+		f["type"] = string(p.Type)
+	}
+	return f
+}
+
+// typeFlags is the API flags that keep the Contacts of type t, the inverse
+// of contactType: self wins over group, and group over broadcast.
+func typeFlags(t Type) (isMe, isGroup, isBroadcast *bool) {
+	yes, no := true, false
+	switch t {
+	case TypeSelf:
+		return &yes, nil, nil
+	case TypeGroup:
+		return &no, &yes, nil
+	case TypeBroadcast:
+		return &no, &no, &yes
+	case TypeIndividual:
+		return &no, &no, &no
+	}
+	return nil, nil, nil
+}
+
+// hasNext tells whether a page follows the page tok fetched: by the API's
+// lastPage when it sends one, else by whether the page is full.
+func hasNext(tok paging.Token, w digisac.Page[digisac.Contact]) bool {
+	if last, ok := w.LastPage.Get(); ok {
+		return tok.Page < last
+	}
+	return len(w.Data) == tok.PerPage
 }
 
 // fromWire turns the wire contact into the model. Only the id is required;
