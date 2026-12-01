@@ -3,16 +3,13 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
-	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/schema"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 func newCommentsCmd() *cobra.Command {
@@ -61,7 +58,9 @@ next_page_token; null means the last page.`,
 			if err != nil {
 				return err
 			}
-			return runCommentsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Comment], error) {
+				return a.Activities.ListComments(ctx, q)
+			}, pageOf(fields))
 		},
 	}
 	addScopeFlags(cmd, &p.Contact, &p.Ticket)
@@ -69,18 +68,6 @@ next_page_token; null means the last page.`,
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runCommentsList(ctx context.Context, stdout, debug io.Writer, q activity.CommentQuery, fields []schema.Field[activity.Comment]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	page, err := app.New(creds, debug).Activities.ListComments(ctx, q)
-	if err != nil {
-		return err
-	}
-	return printPage(stdout, page, fields)
 }
 
 func newCommentsGetCmd() *cobra.Command {
@@ -101,23 +88,13 @@ not_found. The Concise view is the default; --detailed adds every field, and
 			if err != nil {
 				return err
 			}
-			return runCommentsGet(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), args[0], fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (activity.Comment, error) {
+				return a.Activities.GetComment(ctx, args[0])
+			}, objectOf(fields))
 		},
 	}
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runCommentsGet(ctx context.Context, stdout, debug io.Writer, id string, fields []schema.Field[activity.Comment]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	c, err := app.New(creds, debug).Activities.GetComment(ctx, id)
-	if err != nil {
-		return err
-	}
-	return printObject(stdout, c, fields)
 }
 
 // addScopeFlags adds --contact and --ticket, of which an Activity list takes

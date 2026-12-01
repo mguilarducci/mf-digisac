@@ -19,7 +19,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 ## The interface: `cmd/mf-digisac/cli`
 
 - Flat, no sub-packages, one file per noun with all its verbs (`contacts.go`, `messages.go`, `auth.go`…), tests beside them in `package cli`, as hatchet's `cmd/hatchet-cli/cli/runs.go`, `crons.go`.
-- A command parses its flags, calls the domain through `internal/app`, and renders what comes back. It never sees an HTTP status or a wire struct.
+- A command parses its flags, calls the domain through `internal/app`, and renders what comes back. It never sees an HTTP status or a wire struct. Once its flags are checked, every resource command runs the same sequence through one helper, `runWithApp`: read the credentials, build the app, make its one call, print the result.
 - It may encode a sequence of calls, as gh's `pkg/cmd/auth/shared/login_flow.go` and crush's `internal/cmd/login.go` do: `auth login` runs `auth.ParseLogin`, then `app.New(creds, debug).Users.Me` to verify the token, then `auth.RecordLogin`.
 - Rendering (JSON, the list envelope `{"items", "next_page_token", "since", "until"}`, `--fields`) lives in one `render.go`, as hatchet's `printJSON` and entire's `*_render.go`.
 - Usage errors are built here from what the domain exposes: an enum flag is checked with the domain type's `IsValid()` and the error lists `Valid…()`, as entire's `trail_cmd.go` uses `trail.Type(s).IsValid()`; an unknown `--fields` name lists the domain's field names. A flag value never becomes `unknown{}`.

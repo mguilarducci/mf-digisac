@@ -12,7 +12,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
-	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
@@ -63,25 +63,17 @@ next_page_token; null means the last page.`,
 			if err != nil {
 				return err
 			}
-			return runTimelineList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.TimelineItem], error) {
+				return a.Activities.Timeline(ctx, q)
+			}, func(w io.Writer, page paging.Page[activity.TimelineItem]) error {
+				return printPageWith(w, page, writeTimelineItem)
+			})
 		},
 	}
 	addScopeFlags(cmd, &p.Contact, &p.Ticket)
 	addWindowFlags(cmd, &p.Since, &p.Until)
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	return cmd
-}
-
-func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.TimelineQuery) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	page, err := app.New(creds, debug).Activities.Timeline(ctx, q)
-	if err != nil {
-		return err
-	}
-	return printPageWith(stdout, page, writeTimelineItem)
 }
 
 // writeTimelineItem writes it as {"kind", "<kind>": {…Concise view…}}, or

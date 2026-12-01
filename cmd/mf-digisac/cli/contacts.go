@@ -3,14 +3,12 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 
 	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/app"
-	"github.com/mguilarducci/mf-digisac/internal/auth"
 	"github.com/mguilarducci/mf-digisac/internal/contact"
-	"github.com/mguilarducci/mf-digisac/internal/schema"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 func newContactsCmd() *cobra.Command {
@@ -61,7 +59,9 @@ same call with --page-token set to next_page_token; null means the last page.`,
 			if err != nil {
 				return err
 			}
-			return runContactsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[contact.Contact], error) {
+				return a.Contacts.List(ctx, q)
+			}, pageOf(fields))
 		},
 	}
 	cmd.Flags().StringVar(&p.Service, "service", "", "Only the Contacts of this Service `id`")
@@ -70,18 +70,6 @@ same call with --page-token set to next_page_token; null means the last page.`,
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runContactsList(ctx context.Context, stdout, debug io.Writer, q contact.ListQuery, fields []schema.Field[contact.Contact]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	page, err := app.New(creds, debug).Contacts.List(ctx, q)
-	if err != nil {
-		return err
-	}
-	return printPage(stdout, page, fields)
 }
 
 func newContactsGetCmd() *cobra.Command {
@@ -104,21 +92,11 @@ adds every field, including tags and custom fields, and --fields picks some.`,
 			if err != nil {
 				return err
 			}
-			return runContactsGet(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), args[0], fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (contact.Contact, error) {
+				return a.Contacts.Get(ctx, args[0])
+			}, objectOf(fields))
 		},
 	}
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runContactsGet(ctx context.Context, stdout, debug io.Writer, id string, fields []schema.Field[contact.Contact]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	c, err := app.New(creds, debug).Contacts.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	return printObject(stdout, c, fields)
 }

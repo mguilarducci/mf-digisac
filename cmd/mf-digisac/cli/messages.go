@@ -14,8 +14,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
-	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/schema"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 func newMessagesCmd() *cobra.Command {
@@ -72,7 +71,9 @@ until are the window used. To read the next page, repeat the same call with
 			if err != nil {
 				return err
 			}
-			return runMessagesList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Message], error) {
+				return a.Activities.ListMessages(ctx, q)
+			}, pageOf(fields))
 		},
 	}
 	addScopeFlags(cmd, &p.Contact, &p.Ticket)
@@ -82,18 +83,6 @@ until are the window used. To read the next page, repeat the same call with
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runMessagesList(ctx context.Context, stdout, debug io.Writer, q activity.MessageQuery, fields []schema.Field[activity.Message]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	page, err := app.New(creds, debug).Activities.ListMessages(ctx, q)
-	if err != nil {
-		return err
-	}
-	return printPage(stdout, page, fields)
 }
 
 func newMessagesGetCmd() *cobra.Command {
@@ -114,23 +103,13 @@ adds every field, and --fields picks some.`,
 			if err != nil {
 				return err
 			}
-			return runMessagesGet(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), args[0], fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (activity.Message, error) {
+				return a.Activities.GetMessage(ctx, args[0])
+			}, objectOf(fields))
 		},
 	}
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runMessagesGet(ctx context.Context, stdout, debug io.Writer, id string, fields []schema.Field[activity.Message]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	m, err := app.New(creds, debug).Activities.GetMessage(ctx, id)
-	if err != nil {
-		return err
-	}
-	return printObject(stdout, m, fields)
 }
 
 func newMessagesDownloadCmd() *cobra.Command {
@@ -156,7 +135,9 @@ Comment or an Event is not_found.`,
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 				return &usageError{err: fmt.Errorf("--dir %q is not a directory", dir)}
 			}
-			return runMessagesDownload(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), args[0], dir, clobber)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (activity.Download, error) {
+				return a.Activities.File(ctx, args[0])
+			}, func(w io.Writer, d activity.Download) error { return saveDownload(w, d, dir, clobber) })
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "Save the File into this existing `directory`")
@@ -175,20 +156,14 @@ type downloaded struct {
 	Mimetype *string `json:"mimetype"`
 }
 
-func runMessagesDownload(ctx context.Context, stdout, debug io.Writer, id, dir string, clobber bool) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	d, err := app.New(creds, debug).Activities.File(ctx, id)
-	if err != nil {
-		return err
-	}
+// saveDownload writes the File d into dir and prints {path, name,
+// mimetype}. It closes d's content.
+func saveDownload(w io.Writer, d activity.Download, dir string, clobber bool) error {
 	defer d.Content.Close()
 	if err := writeFile(dir, d.Name, d.Content, clobber); err != nil {
 		return err
 	}
-	return printJSON(stdout, downloaded{Path: filepath.Join(dir, d.Name), Name: d.Name, Mimetype: d.Mimetype})
+	return printJSON(w, downloaded{Path: filepath.Join(dir, d.Name), Name: d.Name, Mimetype: d.Mimetype})
 }
 
 // writeFile creates name in dir and copies content into it. It opens dir

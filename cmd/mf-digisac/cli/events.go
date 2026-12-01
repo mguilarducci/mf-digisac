@@ -2,16 +2,13 @@ package cli
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
-	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/schema"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 func newEventsCmd() *cobra.Command {
@@ -62,7 +59,9 @@ next_page_token; null means the last page.`,
 			if err != nil {
 				return err
 			}
-			return runEventsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Event], error) {
+				return a.Activities.ListEvents(ctx, q)
+			}, pageOf(fields))
 		},
 	}
 	addScopeFlags(cmd, &p.Contact, &p.Ticket)
@@ -70,18 +69,6 @@ next_page_token; null means the last page.`,
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runEventsList(ctx context.Context, stdout, debug io.Writer, q activity.EventQuery, fields []schema.Field[activity.Event]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	page, err := app.New(creds, debug).Activities.ListEvents(ctx, q)
-	if err != nil {
-		return err
-	}
-	return printPage(stdout, page, fields)
 }
 
 func newEventsGetCmd() *cobra.Command {
@@ -102,21 +89,11 @@ not_found. The Concise view is the default; --detailed adds every field, and
 			if err != nil {
 				return err
 			}
-			return runEventsGet(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), args[0], fields)
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (activity.Event, error) {
+				return a.Activities.GetEvent(ctx, args[0])
+			}, objectOf(fields))
 		},
 	}
 	addViewFlags(cmd)
 	return cmd
-}
-
-func runEventsGet(ctx context.Context, stdout, debug io.Writer, id string, fields []schema.Field[activity.Event]) error {
-	creds, err := auth.Current()
-	if err != nil {
-		return fmt.Errorf("read credentials: %w", err)
-	}
-	e, err := app.New(creds, debug).Activities.GetEvent(ctx, id)
-	if err != nil {
-		return err
-	}
-	return printObject(stdout, e, fields)
 }
