@@ -41,7 +41,7 @@ func TestAuthStatusPrintsItsFieldsInTheFieldListsOrder(t *testing.T) {
 		t.Fatalf("auth status: %v", err)
 	}
 	url, user, token := strings.Index(stdout, `"url"`), strings.Index(stdout, `"user"`), strings.Index(stdout, `"token"`)
-	if url < 0 || !(url < user && user < token) {
+	if url < 0 || url > user || user > token {
 		t.Errorf("stdout = %s, want the keys in the order url, user, token", stdout)
 	}
 }
