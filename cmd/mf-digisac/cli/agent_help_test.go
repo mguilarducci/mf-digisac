@@ -370,3 +370,60 @@ func TestAgentHelpShowsMessagesDownloadAsTaskDrivenWithItsGuidance(t *testing.T)
 		t.Errorf("--help shows agent-only guidance:\n%s", help)
 	}
 }
+
+// Examples and guidance name the command as the overview does: digisac on
+// its own, mf digisac as an mf plugin (MF_PLUGIN_NAME), in text and JSON.
+func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
+	// runs counts the runs of the command named name in text.
+	runs := func(name, text string) int {
+		re := regexp.MustCompile("(^|[\\s`])" + name + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
+		return len(re.FindAllString(text, -1))
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		root string
+	}{
+		"standalone": {nil, "digisac"},
+		"mf plugin":  {map[string]string{"MF_PLUGIN_NAME": "digisac"}, "mf digisac"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, args := range [][]string{
+				{"agent-help", "timeline", "list"},
+				{"agent-help", "messages", "get"},
+				{"agent-help", "auth", "login"},
+				{"agent-help", "agent-help"},
+			} {
+				stdout, _, err := run(t, tc.env, "", args...)
+				if err != nil {
+					t.Fatalf("%v: %v", args, err)
+				}
+				jsonOut, _, err := run(t, tc.env, "", append(args, "--json")...)
+				if err != nil {
+					t.Fatalf("%v --json: %v", args, err)
+				}
+				var got struct {
+					Guidance string `json:"guidance"`
+					Examples string `json:"examples"`
+				}
+				if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
+					t.Fatal(err)
+				}
+				for what, text := range map[string]string{"text": stdout, "guidance": got.Guidance, "examples": got.Examples} {
+					if what != "guidance" && !strings.Contains(text, "  "+tc.root+" ") {
+						t.Errorf("%v %s lacks an example run as %q:\n%s", args, what, tc.root, text)
+					}
+					// Every run of the command, "digisac x" or "mf digisac x", is a
+					// run of the resolved name.
+					mf := runs("mf digisac", text)
+					plain := runs("(mf )?digisac", text) - mf
+					if wrong := map[string]int{"digisac": mf, "mf digisac": plain}[tc.root]; wrong != 0 {
+						t.Errorf("%v %s runs the command %d times by a name other than %q:\n%s", args, what, wrong, tc.root, text)
+					}
+				}
+				if args[1] != "agent-help" && !strings.Contains(got.Guidance, "`"+tc.root+" ") {
+					t.Errorf("%v guidance = %q, want it to run %q", args, got.Guidance, tc.root)
+				}
+			}
+		})
+	}
+}
