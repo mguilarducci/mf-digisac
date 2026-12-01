@@ -86,16 +86,6 @@ func TestListAsksForTheServiceAndTicketInCreationOrder(t *testing.T) {
 	}
 }
 
-func TestListSendsTheCoercedLimitAsThePageSize(t *testing.T) {
-	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Limit: 80})
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if got := queries[0].Get("perPage"); got != "50" {
-		t.Errorf("perPage = %s, want 50", got)
-	}
-}
-
 func TestListRejectsANegativeLimit(t *testing.T) {
 	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Limit: -1})
 	if !errors.Is(err, paging.ErrInvalidLimit) {

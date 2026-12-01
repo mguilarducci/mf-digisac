@@ -97,7 +97,7 @@ func pickFields[T any](all []schema.Field[T], names []string) ([]schema.Field[T]
 // --page-token.
 func addPageFlags(cmd *cobra.Command, limit *int, token *string) {
 	cmd.Flags().IntVar(limit, "limit", paging.DefaultLimit,
-		fmt.Sprintf("Items per page, at most %d (0 means %d)", paging.MaxLimit, paging.DefaultLimit))
+		fmt.Sprintf("Items per page (0 means %d)", paging.DefaultLimit))
 	cmd.Flags().StringVar(token, "page-token", "",
 		"The next_page_token of the previous page; repeat that call's other flags unchanged")
 }

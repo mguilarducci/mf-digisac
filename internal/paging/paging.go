@@ -15,8 +15,6 @@ const (
 	// DefaultLimit is the page size when none is asked for (0), the Digisac
 	// server's documented default.
 	DefaultLimit = 15
-	// MaxLimit is the largest page size; a larger one is coerced to it.
-	MaxLimit = 50
 )
 
 // The usage errors of paging.
@@ -46,18 +44,15 @@ type InputError struct {
 func (e *InputError) Error() string { return e.Err.Error() + ": " + e.Reason }
 func (e *InputError) Unwrap() error { return e.Err }
 
-// Limit is the page size a request for n gives: 0 is DefaultLimit, more than
-// MaxLimit is MaxLimit, and a negative n is ErrInvalidLimit, as an
-// *InputError.
+// Limit is the page size a request for n gives: 0 is DefaultLimit, and a
+// negative n is ErrInvalidLimit, as an *InputError.
 func Limit(n int) (int, error) {
 	switch {
 	case n < 0:
 		return 0, &InputError{Input: InputLimit, Err: ErrInvalidLimit,
-			Reason: fmt.Sprintf("%d is negative; use 1 to %d, or 0 for %d", n, MaxLimit, DefaultLimit)}
+			Reason: fmt.Sprintf("%d is negative; use 1 or more, or 0 for %d", n, DefaultLimit)}
 	case n == 0:
 		return DefaultLimit, nil
-	case n > MaxLimit:
-		return MaxLimit, nil
 	default:
 		return n, nil
 	}

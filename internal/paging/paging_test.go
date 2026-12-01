@@ -12,7 +12,7 @@ import (
 
 func TestLimitCoercesTheRequestedPageSize(t *testing.T) {
 	for _, tc := range []struct{ in, want int }{
-		{0, 15}, {1, 1}, {15, 15}, {50, 50}, {51, 50}, {1000, 50},
+		{0, 15}, {1, 1}, {15, 15}, {50, 50}, {51, 51}, {1000, 1000},
 	} {
 		got, err := paging.Limit(tc.in)
 		if err != nil || got != tc.want {
@@ -49,7 +49,7 @@ func TestAUsageErrorNamesItsInputAndWhy(t *testing.T) {
 		err  error
 		want paging.InputError
 	}{
-		"negative limit":  {limitErr, paging.InputError{Input: paging.InputLimit, Err: paging.ErrInvalidLimit, Reason: "-1 is negative; use 1 to 50, or 0 for 15"}},
+		"negative limit":  {limitErr, paging.InputError{Input: paging.InputLimit, Err: paging.ErrInvalidLimit, Reason: "-1 is negative; use 1 or more, or 0 for 15"}},
 		"malformed token": {tokenErr, paging.InputError{Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "not a token this CLI made"}},
 		"other filters":   {filterErr, paging.InputError{Input: paging.InputPageToken, Err: paging.ErrTokenMismatch, Reason: "it was made with other filters"}},
 	} {

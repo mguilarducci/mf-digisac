@@ -106,7 +106,7 @@ func decode(token string) (Token, error) {
 	if err := json.Unmarshal(raw, &j); err != nil {
 		return Token{}, notOurs
 	}
-	if j.Page < 1 || j.PerPage < 1 || j.PerPage > MaxLimit {
+	if j.Page < 1 || j.PerPage < 1 {
 		return Token{}, notOurs
 	}
 	return Token{Page: j.Page, Query: Query{PerPage: j.PerPage, Since: j.Since, Until: j.Until, Filters: j.Filters}}, nil

@@ -64,11 +64,10 @@ func TestATokenIsTheBase64urlOfItsJSON(t *testing.T) {
 func TestResumeRejectsAMalformedToken(t *testing.T) {
 	enc := base64.RawURLEncoding.EncodeToString
 	for name, token := range map[string]string{
-		"not base64":     "%%%",
-		"not JSON":       enc([]byte("nope")),
-		"page 0":         enc([]byte(`{"page":0,"per_page":15,"since":null,"until":null,"filters":{}}`)),
-		"no per_page":    enc([]byte(`{"page":2,"since":null,"until":null,"filters":{}}`)),
-		"per_page > max": enc([]byte(`{"page":2,"per_page":51,"since":null,"until":null,"filters":{}}`)),
+		"not base64":  "%%%",
+		"not JSON":    enc([]byte("nope")),
+		"page 0":      enc([]byte(`{"page":0,"per_page":15,"since":null,"until":null,"filters":{}}`)),
+		"no per_page": enc([]byte(`{"page":2,"since":null,"until":null,"filters":{}}`)),
 	} {
 		_, err := paging.Resume(token, paging.Query{PerPage: 15})
 		if !errors.Is(err, paging.ErrInvalidToken) {
