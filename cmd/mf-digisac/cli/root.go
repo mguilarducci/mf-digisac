@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -31,6 +34,7 @@ func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           executable,
 		Short:         "A read-only CLI for the Digisac API.",
+		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		// No Args: cobra then rejects an unknown command while it resolves
@@ -44,6 +48,10 @@ func NewRootCmd() *cobra.Command {
 	// --json switches agent-help to its structured form. Data commands print
 	// only JSON for now, so there it changes nothing (ADR 0002).
 	cmd.PersistentFlags().Bool("json", false, "Print JSON (agent-help: the structured form; elsewhere JSON is the only output for now)")
+	// --version prints exactly what the version command prints. The JSON
+	// goes in as a quoted template string, so no version text can act as
+	// template syntax.
+	cmd.SetVersionTemplate(`{{print ` + strconv.Quote(versionJSON()) + `}}`)
 	cmd.SetFlagErrorFunc(flagError)
 	cmd.AddCommand(newContactsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	// Add cobra's completion command now rather than at Execute, so its
@@ -52,6 +60,9 @@ func NewRootCmd() *cobra.Command {
 	if completion, _, err := cmd.Find([]string{"completion"}); err == nil && completion != cmd {
 		usageArgsTree(completion)
 	}
+	// --help prints each example as written: make it run the name the user
+	// runs.
+	runExamplesAs(cmd, cmd.DisplayName())
 	return cmd
 }
 
@@ -61,9 +72,21 @@ func newVersionCmd() *cobra.Command {
 		Short: "Print the plugin version",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return printJSON(cmd.OutOrStdout(), versionInfo{Version: Version})
+			if _, err := io.WriteString(cmd.OutOrStdout(), versionJSON()); err != nil {
+				return fmt.Errorf("write version: %w", err)
+			}
+			return nil
 		},
 	}
+}
+
+// versionJSON is what version and --version print.
+func versionJSON() string {
+	var b strings.Builder
+	if err := printJSON(&b, versionInfo{Version: Version}); err != nil {
+		panic(err) // a struct of one string always encodes
+	}
+	return b.String()
 }
 
 // versionInfo is what version prints.

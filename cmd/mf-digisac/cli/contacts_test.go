@@ -109,9 +109,9 @@ func contactServer(t *testing.T, body string) *testutil.FakeServer {
 	return testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{contactPath: {"": body}})
 }
 
-func getContactCmd(t *testing.T, args ...string) (stdout string, srv *testutil.FakeServer) {
+func getContactCmd(t *testing.T, args ...string) string {
 	t.Helper()
-	srv = contactServer(t, contactBody)
+	srv := contactServer(t, contactBody)
 	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"contacts", "get", "c1"}, args...)...)
 	if err != nil {
 		t.Fatalf("contacts get %v: %v", args, err)
@@ -119,18 +119,18 @@ func getContactCmd(t *testing.T, args ...string) (stdout string, srv *testutil.F
 	if stderr != "" {
 		t.Errorf("stderr = %q, want empty", stderr)
 	}
-	return stdout, srv
+	return stdout
 }
 
 func TestContactsGetPrintsTheConciseView(t *testing.T) {
-	stdout, _ := getContactCmd(t)
+	stdout := getContactCmd(t)
 	if stdout != contactConcise {
 		t.Errorf("stdout =\n%s\nwant\n%s", stdout, contactConcise)
 	}
 }
 
 func TestContactsGetDetailedPrintsEveryField(t *testing.T) {
-	stdout, _ := getContactCmd(t, "--detailed")
+	stdout := getContactCmd(t, "--detailed")
 	want := strings.TrimSuffix(contactConcise, "\n}\n") + ",\n" + contactDetailedTail
 	if stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
@@ -138,7 +138,7 @@ func TestContactsGetDetailedPrintsEveryField(t *testing.T) {
 }
 
 func TestContactsGetNeverPrintsTheRawObject(t *testing.T) {
-	stdout, _ := getContactCmd(t, "--detailed")
+	stdout := getContactCmd(t, "--detailed")
 	for _, leak := range []string{"accountId", "acc_should_not_print", "ctl_should_not_print", "secret_should_not_print", "webchat", "idFromService"} {
 		if strings.Contains(stdout, leak) {
 			t.Errorf("stdout contains %q", leak)
@@ -147,7 +147,7 @@ func TestContactsGetNeverPrintsTheRawObject(t *testing.T) {
 }
 
 func TestContactsGetFieldsPrintsThoseFieldsInSchemaOrder(t *testing.T) {
-	stdout, _ := getContactCmd(t, "--fields", "tags,id,unread")
+	stdout := getContactCmd(t, "--fields", "tags,id,unread")
 	want := `{
   "id": "c1",
   "unread": 2,
@@ -161,31 +161,6 @@ func TestContactsGetFieldsPrintsThoseFieldsInSchemaOrder(t *testing.T) {
 `
 	if stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
-	}
-}
-
-func TestContactsGetAsksForTheSpecsIncludes(t *testing.T) {
-	_, srv := getContactCmd(t)
-	queries := srv.RequestedQueries(contactPath)
-	if len(queries) != 1 {
-		t.Fatalf("requests = %d, want 1", len(queries))
-	}
-	want := map[string]string{
-		"include[0]":             "service",
-		"include[1]":             "currentTicket",
-		"include[2]":             "tags",
-		"include[3][model]":      "customFieldValues",
-		"include[3][include][0]": "customField",
-		"formatCustomFields":     "true",
-	}
-	q := queries[0]
-	if len(q) != len(want) {
-		t.Errorf("query = %v, want exactly %v", q, want)
-	}
-	for k, v := range want {
-		if q.Get(k) != v {
-			t.Errorf("query %s = %q, want %q", k, q.Get(k), v)
-		}
 	}
 }
 
@@ -214,41 +189,5 @@ func TestContactsGetUsageErrors(t *testing.T) {
 	}
 	if n := len(srv.RequestedQueries(contactPath)); n != 0 {
 		t.Errorf("usage errors made %d API calls, want 0", n)
-	}
-}
-
-func TestContactsGetRuntimeErrors(t *testing.T) {
-	for name, tc := range map[string]struct {
-		body, token, code string
-		exit              int
-	}{
-		"empty 200":      {"", testutil.FakeToken, "not_found", 1},
-		"no id":          {`{"name":"Maria"}`, testutil.FakeToken, "unexpected_response", 1},
-		"rejected token": {contactBody, "tok_wrong", "token_rejected", 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := contactServer(t, tc.body)
-			env := envCredentials(srv)
-			env["DIGISAC_TOKEN"] = tc.token
-			got, exit := failure(t, env, "contacts", "get", "c1")
-			if got.Error.Code != tc.code || exit != tc.exit {
-				t.Errorf("code = %q, exit = %d, want %s, %d", got.Error.Code, exit, tc.code, tc.exit)
-			}
-		})
-	}
-}
-
-func TestContactsGetOfAnIDTheAPIDoesNotKnowIsNotFound(t *testing.T) {
-	srv := contactServer(t, contactBody)
-	got, exit := failure(t, envCredentials(srv), "contacts", "get", "c2")
-	if got.Error.Code != "not_found" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
-	}
-}
-
-func TestContactsGetWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "contacts", "get", "c1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
 }

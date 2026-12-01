@@ -8,119 +8,121 @@ import (
 )
 
 // Contact is a contact as GET /contacts and GET /contacts/:id return it,
-// with the keys the CLI reads. A key the API may send as null is a pointer.
+// with the keys the CLI reads. Every key decodes leniently (see Opt), so an
+// odd value never fails the contact; the domain checks the id.
 type Contact struct {
-	ID                   string            `json:"id"`
-	IDFromService        *string           `json:"idFromService"`
-	Name                 *string           `json:"name"`
-	InternalName         *string           `json:"internalName"`
-	AlternativeName      *string           `json:"alternativeName"`
-	IsGroup              bool              `json:"isGroup"`
-	IsBroadcast          bool              `json:"isBroadcast"`
-	IsMe                 bool              `json:"isMe"`
-	IsMyContact          bool              `json:"isMyContact"`
-	HadChat              bool              `json:"hadChat"`
-	Visible              bool              `json:"visible"`
-	Status               *string           `json:"status"`
-	IsSilenced           bool              `json:"isSilenced"`
-	Data                 ContactData       `json:"data"`
-	Note                 *string           `json:"note"`
-	Unread               int               `json:"unread"`
-	LastMessageAt        *string           `json:"lastMessageAt"`
-	Unsubscribed         bool              `json:"unsubscribed"`
-	LastContactMessageAt *string           `json:"lastContactMessageAt"`
-	AcceptedTermAt       *string           `json:"acceptedTermAt"`
-	HSMExpirationTime    *string           `json:"hsmExpirationTime"`
-	Block                *bool             `json:"block"`
-	DataBlock            *ContactDataBlock `json:"dataBlock"`
-	Origin               *string           `json:"origin"`
-	ArchivedAt           *string           `json:"archivedAt"`
-	ServiceID            string            `json:"serviceId"`
-	DefaultDepartmentID  *string           `json:"defaultDepartmentId"`
-	DefaultUserID        *string           `json:"defaultUserId"`
-	CurrentTicketID      *string           `json:"currentTicketId"`
-	LastMessageID        *string           `json:"lastMessageId"`
-	PersonID             *string           `json:"personId"`
-	CreatedAt            *string           `json:"createdAt"`
-	UpdatedAt            *string           `json:"updatedAt"`
-	DeletedAt            *string           `json:"deletedAt"`
+	ID                   Opt[string]           `json:"id"`
+	IDFromService        Opt[string]           `json:"idFromService"`
+	Name                 Opt[string]           `json:"name"`
+	InternalName         Opt[string]           `json:"internalName"`
+	AlternativeName      Opt[string]           `json:"alternativeName"`
+	IsGroup              Opt[bool]             `json:"isGroup"`
+	IsBroadcast          Opt[bool]             `json:"isBroadcast"`
+	IsMe                 Opt[bool]             `json:"isMe"`
+	IsMyContact          Opt[bool]             `json:"isMyContact"`
+	HadChat              Opt[bool]             `json:"hadChat"`
+	Visible              Opt[bool]             `json:"visible"`
+	Status               Opt[string]           `json:"status"`
+	IsSilenced           Opt[bool]             `json:"isSilenced"`
+	Data                 Opt[ContactData]      `json:"data"`
+	Note                 Opt[string]           `json:"note"`
+	Unread               Opt[int]              `json:"unread"`
+	LastMessageAt        Time                  `json:"lastMessageAt"`
+	Unsubscribed         Opt[bool]             `json:"unsubscribed"`
+	LastContactMessageAt Time                  `json:"lastContactMessageAt"`
+	AcceptedTermAt       Time                  `json:"acceptedTermAt"`
+	HSMExpirationTime    Time                  `json:"hsmExpirationTime"`
+	Block                Opt[bool]             `json:"block"`
+	DataBlock            Opt[ContactDataBlock] `json:"dataBlock"`
+	Origin               Opt[string]           `json:"origin"`
+	ArchivedAt           Time                  `json:"archivedAt"`
+	ServiceID            Opt[string]           `json:"serviceId"`
+	DefaultDepartmentID  Opt[string]           `json:"defaultDepartmentId"`
+	DefaultUserID        Opt[string]           `json:"defaultUserId"`
+	CurrentTicketID      Opt[string]           `json:"currentTicketId"`
+	LastMessageID        Opt[string]           `json:"lastMessageId"`
+	PersonID             Opt[string]           `json:"personId"`
+	CreatedAt            Time                  `json:"createdAt"`
+	UpdatedAt            Time                  `json:"updatedAt"`
+	DeletedAt            Time                  `json:"deletedAt"`
 
 	// Relations, present only when the query includes them.
-	Service       *Service               `json:"service"`
-	CurrentTicket *Ticket                `json:"currentTicket"`
-	Tags          []Tag                  `json:"tags"`
-	CustomFields  map[string]CustomField `json:"customFields"`
+	Service       Opt[IncludedService]                    `json:"service"`
+	CurrentTicket Opt[IncludedTicket]                     `json:"currentTicket"`
+	Tags          Opt[[]Opt[IncludedTag]]                 `json:"tags"`
+	CustomFields  Opt[map[string]Opt[ContactCustomField]] `json:"customFields"`
 }
 
 // ContactData is the data object of a Contact.
 type ContactData struct {
-	Number        *string            `json:"number"`
-	Email         *string            `json:"email"`
-	BotIsRunning  bool               `json:"botIsRunning"`
-	LIDID         *string            `json:"lidId"`
-	JIDID         *string            `json:"jidId"`
-	ValidNumber   *string            `json:"validNumber"`
-	Valid         *bool              `json:"valid"`
-	Info          *ContactInfo       `json:"info"`
-	GroupSyncedAt *string            `json:"groupSyncedAt"`
-	GroupSettings *ContactGroupSetup `json:"groupSettings"`
+	Number        Opt[string]               `json:"number"`
+	Email         Opt[string]               `json:"email"`
+	BotIsRunning  Opt[bool]                 `json:"botIsRunning"`
+	LIDID         Opt[string]               `json:"lidId"`
+	JIDID         Opt[string]               `json:"jidId"`
+	ValidNumber   Opt[string]               `json:"validNumber"`
+	Valid         Opt[bool]                 `json:"valid"`
+	Info          Opt[ContactInfo]          `json:"info"`
+	GroupSyncedAt Time                      `json:"groupSyncedAt"`
+	GroupSettings Opt[ContactGroupSettings] `json:"groupSettings"`
 }
 
 // ContactInfo is the personal info a User filled in for a Contact.
 type ContactInfo struct {
-	Birthday     *string `json:"birthday"`
-	CPF          *string `json:"cpf"`
-	RG           *string `json:"rg"`
-	Gender       *string `json:"gender"`
-	Email        *string `json:"email"`
-	PhoneNumbers *string `json:"phoneNumbers"`
-	City         *string `json:"city"`
-	State        *string `json:"state"`
-	Company      *string `json:"company"`
+	Birthday     Opt[string] `json:"birthday"`
+	CPF          Opt[string] `json:"cpf"`
+	RG           Opt[string] `json:"rg"`
+	Gender       Opt[string] `json:"gender"`
+	Email        Opt[string] `json:"email"`
+	PhoneNumbers Opt[string] `json:"phoneNumbers"`
+	City         Opt[string] `json:"city"`
+	State        Opt[string] `json:"state"`
+	Company      Opt[string] `json:"company"`
 }
 
-// ContactGroupSetup is the settings of a group Contact.
-type ContactGroupSetup struct {
-	InviteURL                  *string `json:"inviteUrl"`
-	OnlyAdminCanSend           *bool   `json:"onlyAdminCanSend"`
-	OnlyAdminCanEditProperties *bool   `json:"onlyAdminCanEditProperties"`
-	OnlyAdminCanAddMembers     *bool   `json:"onlyAdminCanAddMembers"`
-	OnlyAdminCanApproveMembers *bool   `json:"onlyAdminCanApproveMembers"`
-	Description                *string `json:"description"`
+// ContactGroupSettings is the settings of a group Contact.
+type ContactGroupSettings struct {
+	InviteURL                  Opt[string] `json:"inviteUrl"`
+	OnlyAdminCanSend           Opt[bool]   `json:"onlyAdminCanSend"`
+	OnlyAdminCanEditProperties Opt[bool]   `json:"onlyAdminCanEditProperties"`
+	OnlyAdminCanAddMembers     Opt[bool]   `json:"onlyAdminCanAddMembers"`
+	OnlyAdminCanApproveMembers Opt[bool]   `json:"onlyAdminCanApproveMembers"`
+	Description                Opt[string] `json:"description"`
 }
 
 // ContactDataBlock is how and by whom a Contact was blocked. Level is the
 // API's numeric code.
 type ContactDataBlock struct {
-	Level       *Scalar `json:"level"`
-	ByUserID    *string `json:"byUserId"`
-	Date        *string `json:"date"`
-	Description *string `json:"description"`
+	Level       Opt[Scalar] `json:"level"`
+	ByUserID    Opt[string] `json:"byUserId"`
+	Date        Time        `json:"date"`
+	Description Opt[string] `json:"description"`
 }
 
-// Service is the included service of a record.
-type Service struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
+// IncludedService is the service of a record, as an include brings it.
+type IncludedService struct {
+	ID   Opt[string] `json:"id"`
+	Name Opt[string] `json:"name"`
 }
 
-// Ticket is the included ticket of a record.
-type Ticket struct {
-	ID       string  `json:"id"`
-	Protocol *string `json:"protocol"`
+// IncludedTicket is the ticket of a record, as an include brings it.
+type IncludedTicket struct {
+	ID       Opt[string] `json:"id"`
+	Protocol Opt[string] `json:"protocol"`
 }
 
-// Tag is an included tag. The API names it by its label.
-type Tag struct {
-	ID    string  `json:"id"`
-	Label *string `json:"label"`
+// IncludedTag is a tag of a record, as an include brings it. The API names
+// a tag by its label.
+type IncludedTag struct {
+	ID    Opt[string] `json:"id"`
+	Label Opt[string] `json:"label"`
 }
 
-// CustomField is one custom field of a Contact as formatCustomFields
+// ContactCustomField is one custom field of a Contact as formatCustomFields
 // answers it. Value is the field's JSON value as the API sent it.
-type CustomField struct {
-	Name  string          `json:"name"`
-	Type  *string         `json:"type"`
+type ContactCustomField struct {
+	Name  Opt[string]     `json:"name"`
+	Type  Opt[string]     `json:"type"`
 	Value json.RawMessage `json:"value"`
 }
 

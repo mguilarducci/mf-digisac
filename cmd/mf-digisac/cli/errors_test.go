@@ -71,6 +71,22 @@ func TestNotAuthenticatedExits4WithAHintToLogIn(t *testing.T) {
 	}
 }
 
+// Every command that reads the API reads the credentials first: without
+// them it exits 4, after its flags are checked.
+func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
+	for _, args := range [][]string{
+		{"auth", "status"},
+		{"contacts", "get", "c1"},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			got, exit := failure(t, nil, args...)
+			if got.Error.Code != "not_authenticated" || exit != 4 {
+				t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
+			}
+		})
+	}
+}
+
 func TestCobraUsageErrorsExit2(t *testing.T) {
 	cases := map[string][]string{
 		"unknown flag":             {"version", "--nope"},
@@ -80,7 +96,6 @@ func TestCobraUsageErrorsExit2(t *testing.T) {
 		"bad flag value":           {"version", "--json=maybe"},
 		"removed output flag":      {"version", "-o", "json"},
 		"removed long output flag": {"auth", "status", "--output", "json"},
-		"version flag":             {"--version"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -125,16 +140,16 @@ func TestAPIErrorStatusExits1(t *testing.T) {
 	}
 }
 
-// An error carries its context once: the message of a failed call names
+// An error carries its context once: the message of a failed get names
 // the call a single time, then what failed.
-func TestAnErrorNamesItsCallOnce(t *testing.T) {
+func TestAGetErrorNamesItsCallOnce(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
 	}))
 	t.Cleanup(srv.Close)
 	env := map[string]string{"DIGISAC_URL": srv.URL, "DIGISAC_TOKEN": testutil.FakeToken}
 	for prefix, args := range map[string][]string{
-		"check token: ": {"auth", "status"},
+		"get contact c1: ": {"contacts", "get", "c1"},
 	} {
 		t.Run(prefix, func(t *testing.T) {
 			got, _ := failure(t, env, args...)
@@ -277,7 +292,7 @@ func TestHintsNameTheCommandAsItRuns(t *testing.T) {
 			if want := "Run `" + root + " auth login`"; !strings.HasPrefix(got.Error.Hint, want) {
 				t.Errorf("login hint = %q, want it to start with %q", got.Error.Hint, want)
 			}
-			got, _ = failure(t, env, "version", "--nope")
+			got, _ = failure(t, env, "contacts", "get")
 			if want := "Run `" + root + " --help` for usage."; got.Error.Hint != want {
 				t.Errorf("usage hint = %q, want %q", got.Error.Hint, want)
 			}
@@ -287,14 +302,14 @@ func TestHintsNameTheCommandAsItRuns(t *testing.T) {
 
 // Every example runs the shipped executable, mf-digisac, in --help too.
 func TestHelpExamplesRunMfDigisac(t *testing.T) {
-	stdout, _, err := run(t, nil, "", "auth", "login", "--help")
+	stdout, _, err := run(t, nil, "", "contacts", "get", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout, "  mf-digisac auth login --url https://") || strings.Contains(stdout, "  digisac ") {
-		t.Errorf("auth login --help examples do not run mf-digisac:\n%s", stdout)
+	if !strings.Contains(stdout, "  mf-digisac contacts get 7f8c2b1e-") || strings.Contains(stdout, "  digisac ") {
+		t.Errorf("contacts get --help examples do not run mf-digisac:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, "mf-digisac auth login [flags]") {
-		t.Errorf("auth login --help usage does not name mf-digisac:\n%s", stdout)
+	if !strings.Contains(stdout, "mf-digisac contacts get <id> [flags]") {
+		t.Errorf("contacts get --help usage does not name mf-digisac:\n%s", stdout)
 	}
 }

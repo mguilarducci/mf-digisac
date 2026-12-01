@@ -1,2 +1,2 @@
 name: digisac
-description: Digisac API client (contacts, auth)
+description: Read-only Digisac API client (contacts, auth)

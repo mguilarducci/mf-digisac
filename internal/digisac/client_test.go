@@ -186,7 +186,7 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListContacts: %v", err)
 	}
-	if len(got) != 1 || got[0].ID != "c1" || *got[0].Name != "Ada Lovelace" || got[0].ServiceID != "s1" || *got[0].Data.Number != "5511999990001" {
+	if len(got) != 1 || got[0].ID.Value() != "c1" || got[0].Name.Value() != "Ada Lovelace" || got[0].ServiceID.Value() != "s1" || got[0].Data.Value().Number.Value() != "5511999990001" {
 		t.Errorf("contacts = %+v, want c1 Ada Lovelace s1 5511999990001", got)
 	}
 	if q := srv.RequestedQueries("/api/v1/contacts"); len(q) != 1 || q[0].Get("perPage") != "10" {
@@ -339,7 +339,7 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 	})
 
 	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.PageParams{Page: 1, PerPage: 1})
-	if err != nil || len(got) != 1 || got[0].ID != "c1" {
+	if err != nil || len(got) != 1 || got[0].ID.Value() != "c1" {
 		t.Errorf("ListContacts = %+v, %v, want c1", got, err)
 	}
 }

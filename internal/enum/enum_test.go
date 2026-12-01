@@ -35,3 +35,19 @@ func TestFromWirePrintsAnUnknownValueInline(t *testing.T) {
 		}
 	}
 }
+
+// FromWirePtr is FromWire for an optional value: nil when get has none.
+func TestFromWirePtrConvertsAPresentValueAndLeavesAnAbsentOneNil(t *testing.T) {
+	present := func() (string, bool) { return "RED", true }
+	unknown := func() (string, bool) { return "blue", true }
+	absent := func() (string, bool) { return "", false }
+	if got := enum.FromWirePtr(present, colors); got == nil || *got != red {
+		t.Errorf("FromWirePtr(RED) = %v, want %q", got, red)
+	}
+	if got := enum.FromWirePtr(unknown, colors); got == nil || *got != "unknown{blue}" {
+		t.Errorf("FromWirePtr(blue) = %v, want unknown{blue}", got)
+	}
+	if got := enum.FromWirePtr(absent, colors); got != nil {
+		t.Errorf("FromWirePtr(absent) = %q, want nil", *got)
+	}
+}

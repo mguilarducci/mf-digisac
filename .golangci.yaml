@@ -102,6 +102,7 @@ linters:
             - github.com/mguilarducci/mf-digisac/internal/user$
             - github.com/mguilarducci/mf-digisac/internal/paging$
             - github.com/mguilarducci/mf-digisac/internal/digisac$
+            - github.com/mguilarducci/mf-digisac/internal/schema$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
           deny:
             - pkg: github.com/mguilarducci/mf-digisac
@@ -130,6 +131,7 @@ linters:
             - github.com/mguilarducci/mf-digisac/internal/digisac$
             - github.com/mguilarducci/mf-digisac/internal/paging$
             - github.com/mguilarducci/mf-digisac/internal/enum$
+            - github.com/mguilarducci/mf-digisac/internal/schema$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
           deny:
             - pkg: github.com/mguilarducci/mf-digisac
@@ -143,6 +145,7 @@ linters:
             - github.com/mguilarducci/mf-digisac/internal/digisac$
             - github.com/mguilarducci/mf-digisac/internal/paging$
             - github.com/mguilarducci/mf-digisac/internal/enum$
+            - github.com/mguilarducci/mf-digisac/internal/schema$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
           deny:
             - pkg: github.com/mguilarducci/mf-digisac
@@ -154,6 +157,7 @@ linters:
           allow:
             - github.com/mguilarducci/mf-digisac/internal/user$
             - github.com/mguilarducci/mf-digisac/internal/digisac$
+            - github.com/mguilarducci/mf-digisac/internal/schema$
             - github.com/mguilarducci/mf-digisac/internal/testutil$
           deny:
             - pkg: github.com/mguilarducci/mf-digisac
@@ -189,6 +193,16 @@ linters:
           deny:
             - pkg: github.com/mguilarducci/mf-digisac
               desc: "ADR 0005 does not allow this import from internal/paging"
+        imports-schema:
+          list-mode: lax
+          files:
+            - "**/internal/schema/*.go"
+          allow:
+            - github.com/mguilarducci/mf-digisac/internal/schema$
+            - github.com/mguilarducci/mf-digisac/internal/testutil$
+          deny:
+            - pkg: github.com/mguilarducci/mf-digisac
+              desc: "ADR 0005 does not allow this import from internal/schema"
         imports-enum:
           list-mode: lax
           files:
@@ -232,6 +246,7 @@ linters:
             - "!**/internal/digisac/*.go"
             - "!**/internal/paging/*.go"
             - "!**/internal/enum/*.go"
+            - "!**/internal/schema/*.go"
             - "!**/internal/config/*.go"
             - "!**/internal/testutil/*.go"
           deny:

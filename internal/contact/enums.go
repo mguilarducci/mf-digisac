@@ -3,7 +3,7 @@ package contact
 import "slices"
 
 // Type is what kind of Contact it is, told from the API's isMe, isGroup and
-// isBroadcast flags. It is also the value of the --type filter.
+// isBroadcast flags. It is also the value of the list's type filter.
 type Type string
 
 // The Contact types.

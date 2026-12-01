@@ -11,3 +11,14 @@ func FromWire[T ~string](raw string, table map[string]T) T {
 	}
 	return T("unknown{" + raw + "}")
 }
+
+// FromWirePtr is FromWire for an optional raw value: nil when get has none,
+// else a pointer to what FromWire returns.
+func FromWirePtr[T ~string](get func() (string, bool), table map[string]T) *T {
+	raw, ok := get()
+	if !ok {
+		return nil
+	}
+	v := FromWire(raw, table)
+	return &v
+}

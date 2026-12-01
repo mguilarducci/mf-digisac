@@ -10,6 +10,7 @@ The CLI is only the interface. It holds no business rule. The code has three lay
 | domain | `internal/contact`, `internal/activity`, `internal/user` | the **model** types, the `wire → model` conversion, closed enums, field lists, and every rule between the API call and the model |
 | domain | `internal/paging` | the **Page token**, the **Time window** parsing, `--limit` and `Page[T]` |
 | domain | `internal/enum` | the one `wire → enum` conversion that prints an unknown value as `unknown{<raw>}` |
+| domain | `internal/schema` | what every resource's schema is made of: the one field type, `schema.Field[T]`, and the references between resources, `Ref`, `TicketRef`, `MessageRef` and `RefTo` |
 | credentials | `internal/auth`, `internal/config` | `auth`: credential rules (env overrides, URL normalization, required fields, token masking); `config`: only the file |
 | wire | `internal/digisac` | the HTTP client, the **wire** structs and the error sentinels |
 
@@ -18,7 +19,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 ## The interface: `cmd/mf-digisac/cli`
 
 - Flat, no sub-packages, one file per noun with all its verbs (`contacts.go`, `messages.go`, `auth.go`…), tests beside them in `package cli`, as hatchet's `cmd/hatchet-cli/cli/runs.go`, `crons.go`.
-- A command parses its flags, calls the domain through `internal/app`, and renders what comes back. It never sees an HTTP status or a wire struct.
+- A command parses its flags, calls the domain through `internal/app`, and renders what comes back. It never sees an HTTP status or a wire struct. Once its flags are checked, every resource command runs the same sequence through one helper, `runWithApp`: read the credentials, build the app, make its one call, print the result.
 - It may encode a sequence of calls, as gh's `pkg/cmd/auth/shared/login_flow.go` and crush's `internal/cmd/login.go` do: `auth login` runs `auth.ParseLogin`, then `app.New(creds, debug).Users.Me` to verify the token, then `auth.RecordLogin`.
 - Rendering (JSON, the list envelope `{"items", "next_page_token", "since", "until"}`, `--fields`) lives in one `render.go`, as hatchet's `printJSON` and entire's `*_render.go`.
 - Usage errors are built here from what the domain exposes: an enum flag is checked with the domain type's `IsValid()` and the error lists `Valid…()`, as entire's `trail_cmd.go` uses `trail.Type(s).IsValid()`; an unknown `--fields` name lists the domain's field names. A flag value never becomes `unknown{}`.
@@ -39,6 +40,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 - `Source` is the small interface of the client methods the package needs, declared in the package that uses it, as Go Code Review Comments says ("Go interfaces generally belong in the package that uses values of the interface type"). crush's `db.Querier` sits in the producing package only because sqlc generates it.
 - The `wire → model` conversion is an unexported method, `fromWire`, as crush's `func (s *service) fromDBItem(item db.Message) (Message, error)`. It does all the normalization.
 - Rules between the call and the model live here, never in a command: a `get` whose API answers 200 with an empty body returns `digisac.ErrNotFound`; a missing required field (such as `id`) returns `digisac.ErrUnexpectedResponse`; the Timeline makes one API call per page and classifies each record as a Message, Comment or Event, in the API's order, into `{"kind", "<kind>"}` items (ADR 0004).
+- **A record's classification is declared once, as data.** Each kind of record has one `digisac.Where` of column conditions: `activity`'s `eventRecords`, `commentRecords` and `messageRecords` (with `authorRecords` for `--author`), and `contact`'s `typeRecords` for `--type`. A list sends its `Where` as the API's where, so pages stay full, and a record read alone (`get`, a Timeline item, a Contact's `type`) is of the kind whose `Where` keeps it (`Where.Keeps`), so `get`, `list` and the Timeline never disagree. `Keeps` follows the API's SQL three-valued logic: a flag the API leaves out is false, and only an explicit `null` is NULL, which no comparison keeps.
 - The domain reuses `digisac`'s sentinels for these cases and adds its own only where it finds something new, such as `activity.ErrNoFile`.
 - `messages download`: `activity.Service.File(ctx, id)` reads the Message with its `file` include, returns `activity.ErrNoFile` when it has no File, and returns the cleaned public file name (base name only, no `/` or `..`), the mimetype and the content as an `io.ReadCloser`. It never writes to disk.
 - **Enums** are `type X string` with constants, `IsValid()` and `Valid…()`, as entire's `trail.Type`. `fromWire` converts every API enum with the generic `enum.FromWire[T ~string](raw string, table map[string]T) T`: the table maps the API's raw values (camelCase or numeric codes) to ours, and a raw value missing from it becomes `unknown{<raw>}` (ADR 0002), so that rule lives in one place. A filter and a field that look alike are separate types when their values differ, such as `activity.AuthorFilter` (`contact|user|bot`) and `activity.AuthorKind` (adds `digisac`).
@@ -52,7 +54,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 
 ## The field list
 
-The Concise view, the Detailed view and `--fields` come from one hand-written list per resource, in the domain package beside the model: each entry is the JSON name, whether it is in the Concise view, and a typed getter. The renderer in `cli` walks that list in order, so `--fields` validation, the list of valid fields and key order all come from the same place. A test fails when a field of the model struct is missing from the list. Don't replace it with struct tags and reflection, or with gh's `ExportData` `switch` that falls back to reflection: the list keeps every field checked by the compiler and the key order fixed, at the cost of writing each field twice.
+The Concise view, the Detailed view and `--fields` come from one hand-written list per resource, in the domain package beside the model: each entry is the JSON name, whether it is in the Concise view, and a typed getter. Every list is a `[]schema.Field[T]`, the one field type of the tree, built with `schema.Concise` or `schema.Detailed`; the renderer in `cli` reads it as it is, with no copy of the type and no conversion. The renderer in `cli` walks that list in order, so `--fields` validation, the list of valid fields and key order all come from the same place. The field list governs only the top level (the views, `--fields` and key order); a nested value object, such as `service {id, name}` or `block {…}`, is serialized with `json` tags on its model type. A test fails when a field of the model struct is missing from the list. Don't replace it with struct tags and reflection, or with gh's `ExportData` `switch` that falls back to reflection: the list keeps every field checked by the compiler and the key order fixed, at the cost of writing each field twice.
 
 ## The wire: `internal/digisac`
 
@@ -76,12 +78,12 @@ Only these edges between our packages are allowed, and `depguard` in `.golangci.
 | Package | May import |
 |---|---|
 | `cmd/mf-digisac` | `cli` |
-| `cmd/mf-digisac/cli` | `app`, `auth`, `contact`, `activity`, `user`, `paging`, `digisac` (its error sentinels only) |
+| `cmd/mf-digisac/cli` | `app`, `auth`, `contact`, `activity`, `user`, `paging`, `schema`, `digisac` (its error sentinels only) |
 | `internal/app` | `auth` (its `Credentials`), `digisac`, `contact`, `activity`, `user` |
-| `internal/contact`, `internal/activity` | `digisac`, `paging`, `enum` |
-| `internal/user` | `digisac` |
+| `internal/contact`, `internal/activity` | `digisac`, `paging`, `enum`, `schema` |
+| `internal/user` | `digisac`, `schema` |
 | `internal/auth` | `config` |
-| `internal/digisac`, `internal/paging`, `internal/enum`, `internal/config` | none |
+| `internal/digisac`, `internal/paging`, `internal/enum`, `internal/schema`, `internal/config` | none |
 | `internal/testutil` | none; only `_test.go` files may import it |
 
 `depguard` checks packages, not symbols, so "a command never uses a wire struct" is checked in review.
@@ -90,7 +92,9 @@ Only these edges between our packages are allowed, and `depguard` in `.golangci.
 
 - Domain packages are tested with the real `digisac` client against a local `httptest.Server` serving wire JSON fixtures, as crush tests `session.NewService` against a real database. Commands are tested end to end against the same kind of server, checking only stdout, stderr and the exit code; they don't retest domain rules.
 - No test ever calls the live API. Every test that builds a client or runs a command sets `XDG_CONFIG_HOME` to `t.TempDir()` and `DIGISAC_URL`/`DIGISAC_TOKEN` to the test server, so it never reads the saved login or the shell's environment. A `TestMain` in every package that does HTTP replaces `http.DefaultTransport` with one that refuses any host but `127.0.0.1`, so a test that tries to leave the machine fails.
-- The fake server and the transport guard live in `internal/testutil`, as entire's `cmd/entire/cli/testutil`.
+- The fake server, the transport guard and the small value helpers every domain's tests share (`Ptr`, `At`, `Dump`) live in `internal/testutil`, as entire's `cmd/entire/cli/testutil`.
+
+A concept shared by several packages is declared once, in the lowest package that every user may import: the field type and the references in `schema`, the list-page loop in `paging`, the test helpers in `testutil`. A second copy, joined to the first by a conversion, is not allowed.
 
 Full decision: [Decide the code architecture](https://github.com/mguilarducci/mf-digisac/issues/66), revised during [spec #97](https://github.com/mguilarducci/mf-digisac/issues/97).
 
