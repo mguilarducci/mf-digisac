@@ -8,6 +8,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/enum"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 // Message is what an Account and a Contact send each other: the Activity
@@ -18,8 +19,8 @@ type Message struct {
 
 	Type                  *MessageType
 	File                  *File
-	QuotedMessage         *IDRef
-	ReactionParentMessage *IDRef
+	QuotedMessage         *schema.MessageRef
+	ReactionParentMessage *schema.MessageRef
 	Ack                   *Ack
 	// Edited, Revoked and HasReaction are false when the API leaves their
 	// key out or sends null, since it sends them only when true, and nil
@@ -29,7 +30,7 @@ type Message struct {
 	HasReaction *bool
 	Location    *Location
 	VCards      []string
-	Mentions    []Ref
+	Mentions    []schema.Ref
 
 	// Reactions are the reaction Messages on this one. Only GetMessage
 	// reads them; nil (null) when the API does not send them.
@@ -47,12 +48,6 @@ type File struct {
 	Mimetype  *string `json:"mimetype"`
 	Extension *string `json:"extension"`
 	Checksum  *string `json:"checksum"`
-}
-
-// IDRef is a reference whose only label is its id, such as another
-// Message.
-type IDRef struct {
-	ID string `json:"id"`
 }
 
 // Location is a shared location.
@@ -199,8 +194,8 @@ func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 		Base:                  b,
 		Type:                  enum.FromWirePtr(w.Type.Get, messageTypes),
 		File:                  fileFromWire(w.File),
-		QuotedMessage:         idRef(w.QuotedMessageID, messageRef),
-		ReactionParentMessage: idRef(w.ReactionParentMessageID, messageRef),
+		QuotedMessage:         schema.MessageRefTo(w.QuotedMessageID.Get()),
+		ReactionParentMessage: schema.MessageRefTo(w.ReactionParentMessageID.Get()),
 		Ack:                   ackFromWire(data.Ack),
 		Edited:                flagFromWire(data.Edited),
 		Revoked:               flagFromWire(data.SoftRevoked),
@@ -264,9 +259,6 @@ func fileFromWire(f digisac.Opt[digisac.IncludedFile]) *File {
 	return &File{ID: id, Name: w.Name.Ptr(), Mimetype: w.Mimetype.Ptr(), Extension: w.Extension.Ptr(), Checksum: w.Checksum.Ptr()}
 }
 
-// messageRef is a reference to another Message, labelled by its id alone.
-func messageRef(id string) IDRef { return IDRef{ID: id} }
-
 // locationFromWire is the location, or nil unless both its lat and lng are
 // numbers.
 func locationFromWire(l digisac.Opt[digisac.MessageLocation]) *Location {
@@ -286,12 +278,12 @@ func vcardsFromWire(v digisac.Opt[digisac.VCards]) []string {
 
 // mentionsFromWire is the mentioned Contacts; one without a usable id is
 // skipped.
-func mentionsFromWire(list digisac.Opt[[]digisac.Opt[digisac.IncludedContact]]) []Ref {
-	out := []Ref{}
+func mentionsFromWire(list digisac.Opt[[]digisac.Opt[digisac.IncludedContact]]) []schema.Ref {
+	out := []schema.Ref{}
 	for _, item := range list.Value() {
 		c := item.Value()
 		if id, ok := c.ID.Get(); ok {
-			out = append(out, Ref{ID: id, Name: c.Name.Ptr()})
+			out = append(out, schema.Ref{ID: id, Name: c.Name.Ptr()})
 		}
 	}
 	return out

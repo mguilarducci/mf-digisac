@@ -12,6 +12,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -56,22 +57,22 @@ func TestListMessagesReturnsTheMessageModelsInTheAPIsOrderAndTheWindow(t *testin
 	chat := activity.MessageTypeChat
 	want := []activity.Message{
 		{
-			Base: activity.Base{ID: "m1", Timestamp: *at("2026-11-20T13:00:00Z"),
-				Author: activity.Author{Kind: activity.AuthorKindContact, ID: ptr("c1"), Name: ptr("Maria")}},
-			Type: &chat, Ack: &read, Edited: ptr(false), Revoked: ptr(false), HasReaction: ptr(false),
-			VCards: []string{}, Mentions: []activity.Ref{},
+			Base: activity.Base{ID: "m1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"),
+				Author: activity.Author{Kind: activity.AuthorKindContact, ID: testutil.Ptr("c1"), Name: testutil.Ptr("Maria")}},
+			Type: &chat, Ack: &read, Edited: testutil.Ptr(false), Revoked: testutil.Ptr(false), HasReaction: testutil.Ptr(false),
+			VCards: []string{}, Mentions: []schema.Ref{},
 		},
 		{
-			Base: activity.Base{ID: "m2", Timestamp: *at("2026-11-20T13:00:00Z"), Text: ptr("👍"),
+			Base: activity.Base{ID: "m2", Timestamp: *testutil.At("2026-11-20T13:00:00Z"), Text: testutil.Ptr("👍"),
 				Author: activity.Author{Kind: activity.AuthorKindUser}},
-			Type: &reaction, ReactionParentMessage: &activity.IDRef{ID: "m1"},
-			Edited: ptr(false), Revoked: ptr(false), HasReaction: ptr(false), VCards: []string{}, Mentions: []activity.Ref{},
+			Type: &reaction, ReactionParentMessage: &schema.MessageRef{ID: "m1"},
+			Edited: testutil.Ptr(false), Revoked: testutil.Ptr(false), HasReaction: testutil.Ptr(false), VCards: []string{}, Mentions: []schema.Ref{},
 		},
 	}
 	if !reflect.DeepEqual(page.Items, want) {
-		t.Errorf("items =\n%s\nwant\n%s", dump(page.Items), dump(want))
+		t.Errorf("items =\n%s\nwant\n%s", testutil.Dump(page.Items), testutil.Dump(want))
 	}
-	if !reflect.DeepEqual(page.Since, at("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, at("2026-11-02T12:00:00Z")) {
+	if !reflect.DeepEqual(page.Since, testutil.At("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, testutil.At("2026-11-02T12:00:00Z")) {
 		t.Errorf("window = %v, %v", page.Since, page.Until)
 	}
 	if page.Next == "" {

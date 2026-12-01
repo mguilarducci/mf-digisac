@@ -2,8 +2,10 @@ package paging_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -60,5 +62,42 @@ func TestAUsageErrorNamesItsInputAndWhy(t *testing.T) {
 				t.Errorf("error = %q, want %v: %s", tc.err, tc.want.Err, tc.want.Reason)
 			}
 		})
+	}
+}
+
+// PageOf converts what one page fetched, in order, with the token of the
+// next page when one follows and the token's Time window.
+func TestPageOfConvertsEachItemAndTellsTheNextPage(t *testing.T) {
+	since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	tok := paging.Token{Page: 1, Query: paging.Query{PerPage: 2, Since: &since, Until: &until}}
+	double := func(n int) (int, error) { return 2 * n, nil }
+
+	page, err := paging.PageOf(tok, []int{1, 2}, 0, false, double)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(page.Items, []int{2, 4}) || page.Since != &since || page.Until != &until {
+		t.Errorf("page = %+v, want items [2 4] in the token's window", page)
+	}
+	if page.Next != tok.Next().String() {
+		t.Errorf("next = %q, want the token of page 2", page.Next)
+	}
+	last, err := paging.PageOf(tok, []int{1, 2}, 1, true, double)
+	if err != nil || last.Next != "" {
+		t.Errorf("on the last page: next = %q, %v; want none", last.Next, err)
+	}
+	empty, err := paging.PageOf(tok, nil, 0, false, double)
+	if err != nil || empty.Items == nil || len(empty.Items) != 0 {
+		t.Errorf("no data: items = %#v, %v; want an empty list", empty.Items, err)
+	}
+}
+
+func TestPageOfFailsOnTheFirstItemItCannotConvert(t *testing.T) {
+	boom := errors.New("boom")
+	_, err := paging.PageOf(paging.Token{Page: 1, Query: paging.Query{PerPage: 15}}, []int{1}, 1, true,
+		func(int) (int, error) { return 0, boom })
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want boom", err)
 	}
 }

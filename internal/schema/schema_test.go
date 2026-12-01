@@ -15,3 +15,18 @@ func TestConciseAndDetailedSetTheView(t *testing.T) {
 		t.Errorf("Detailed = %+v, want note outside the Concise view", f)
 	}
 }
+
+func TestRefToIsNilWithoutAnID(t *testing.T) {
+	if r := schema.RefTo("s1", true); r == nil || *r != (schema.Ref{ID: "s1"}) {
+		t.Errorf("RefTo(s1) = %+v, want {s1, null}", r)
+	}
+	if r := schema.RefTo("", false); r != nil {
+		t.Errorf("RefTo(none) = %+v, want nil", r)
+	}
+	if r := schema.MessageRefTo("m1", true); r == nil || r.ID != "m1" {
+		t.Errorf("MessageRefTo(m1) = %+v, want {m1}", r)
+	}
+	if r := schema.MessageRefTo("", false); r != nil {
+		t.Errorf("MessageRefTo(none) = %+v, want nil", r)
+	}
+}

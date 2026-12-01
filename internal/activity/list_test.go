@@ -61,16 +61,16 @@ func TestListCommentsReturnsTheCommentModelsAndTheWindow(t *testing.T) {
 		t.Fatalf("ListComments: %v", err)
 	}
 	want := activity.Comment{Base: activity.Base{
-		ID: "k1", Timestamp: *at("2026-11-20T13:00:00Z"),
-		Author: activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
+		ID: "k1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"),
+		Author: activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1")},
 	}}
 	if !reflect.DeepEqual(page.Items[0], want) {
-		t.Errorf("first item =\n%s\nwant\n%s", dump(page.Items[0]), dump(want))
+		t.Errorf("first item =\n%s\nwant\n%s", testutil.Dump(page.Items[0]), testutil.Dump(want))
 	}
 	if got := ids(page.Items); !reflect.DeepEqual(got, []string{"k1", "k2"}) {
 		t.Errorf("ids = %v", got)
 	}
-	if !reflect.DeepEqual(page.Since, at("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, at("2026-11-02T12:00:00Z")) {
+	if !reflect.DeepEqual(page.Since, testutil.At("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, testutil.At("2026-11-02T12:00:00Z")) {
 		t.Errorf("window = %v, %v; want 2026-11-01T00:00:00Z, 2026-11-02T12:00:00Z", page.Since, page.Until)
 	}
 	if page.Next == "" {
@@ -182,7 +182,7 @@ func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *t
 	if err != nil {
 		t.Fatalf("page 2: %v", err)
 	}
-	wantSince, wantUntil := at("2026-11-30T11:30:00Z"), at("2026-11-30T12:00:00Z")
+	wantSince, wantUntil := testutil.At("2026-11-30T11:30:00Z"), testutil.At("2026-11-30T12:00:00Z")
 	if !reflect.DeepEqual(second.Since, wantSince) || !reflect.DeepEqual(second.Until, wantUntil) {
 		t.Errorf("page 2 window = %v, %v; want the frozen %v, %v", second.Since, second.Until, wantSince, wantUntil)
 	}

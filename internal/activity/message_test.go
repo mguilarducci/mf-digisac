@@ -9,6 +9,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -85,33 +86,33 @@ func TestGetMessageReturnsTheMessageModel(t *testing.T) {
 	want := activity.Message{
 		Base: activity.Base{
 			ID:               "m1",
-			Timestamp:        *at("2026-11-20T13:00:00Z"),
-			Contact:          &activity.Ref{ID: "g1", Name: ptr("Family group")},
-			Ticket:           &activity.TicketRef{ID: "t1", Protocol: ptr("2026112000001")},
-			Author:           activity.Author{Kind: activity.AuthorKindContact, ID: ptr("c9"), Name: ptr("Maria")},
-			Text:             ptr("the photo"),
-			CreatedAt:        at("2026-11-20T13:00:01Z"),
-			UpdatedAt:        at("2026-11-20T13:00:02Z"),
-			Service:          &activity.Ref{ID: "s1"},
-			TicketUser:       &activity.Ref{ID: "u2"},
-			TicketDepartment: &activity.Ref{ID: "d1"},
+			Timestamp:        *testutil.At("2026-11-20T13:00:00Z"),
+			Contact:          &schema.Ref{ID: "g1", Name: testutil.Ptr("Family group")},
+			Ticket:           &schema.TicketRef{ID: "t1", Protocol: testutil.Ptr("2026112000001")},
+			Author:           activity.Author{Kind: activity.AuthorKindContact, ID: testutil.Ptr("c9"), Name: testutil.Ptr("Maria")},
+			Text:             testutil.Ptr("the photo"),
+			CreatedAt:        testutil.At("2026-11-20T13:00:01Z"),
+			UpdatedAt:        testutil.At("2026-11-20T13:00:02Z"),
+			Service:          &schema.Ref{ID: "s1"},
+			TicketUser:       &schema.Ref{ID: "u2"},
+			TicketDepartment: &schema.Ref{ID: "d1"},
 		},
 		Type: &image,
 		File: &activity.File{
-			ID: "f1", Name: ptr("photo.jpg"), Mimetype: ptr("image/jpeg"), Extension: ptr("jpg"), Checksum: ptr("abc123"),
+			ID: "f1", Name: testutil.Ptr("photo.jpg"), Mimetype: testutil.Ptr("image/jpeg"), Extension: testutil.Ptr("jpg"), Checksum: testutil.Ptr("abc123"),
 		},
-		QuotedMessage: &activity.IDRef{ID: quoted},
+		QuotedMessage: &schema.MessageRef{ID: quoted},
 		Ack:           &device,
-		Edited:        ptr(true),
-		Revoked:       ptr(false),
-		HasReaction:   ptr(true),
+		Edited:        testutil.Ptr(true),
+		Revoked:       testutil.Ptr(false),
+		HasReaction:   testutil.Ptr(true),
 		Location:      &activity.Location{Lat: -23.5, Lng: -46.6},
 		VCards:        []string{"BEGIN:VCARD\nFN:Ana\nEND:VCARD"},
-		Mentions:      []activity.Ref{{ID: "c7", Name: ptr("Bruno")}},
-		Obfuscated:    ptr(false),
+		Mentions:      []schema.Ref{{ID: "c7", Name: testutil.Ptr("Bruno")}},
+		Obfuscated:    testutil.Ptr(false),
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("message =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("message =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -122,16 +123,16 @@ func TestGetMessageOfAMinimalMessageMakesEveryOptionalPartNullTheFlagsFalseAndLi
 	}
 	chat := activity.MessageTypeChat
 	want := activity.Message{
-		Base:        activity.Base{ID: "m1", Timestamp: *at("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindContact}},
+		Base:        activity.Base{ID: "m1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindContact}},
 		Type:        &chat,
-		Edited:      ptr(false),
-		Revoked:     ptr(false),
-		HasReaction: ptr(false),
+		Edited:      testutil.Ptr(false),
+		Revoked:     testutil.Ptr(false),
+		HasReaction: testutil.Ptr(false),
 		VCards:      []string{},
-		Mentions:    []activity.Ref{},
+		Mentions:    []schema.Ref{},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("message =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("message =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -198,15 +199,15 @@ func TestGetMessagesAuthor(t *testing.T) {
 	}{
 		"the contact": {
 			`"isFromMe":false,"fromId":"c1","from":{"id":"c1","name":"Maria"}`,
-			activity.Author{Kind: activity.AuthorKindContact, ID: ptr("c1"), Name: ptr("Maria")},
+			activity.Author{Kind: activity.AuthorKindContact, ID: testutil.Ptr("c1"), Name: testutil.Ptr("Maria")},
 		},
 		"the contact, from not included": {
 			`"isFromMe":false,"fromId":"c1"`,
-			activity.Author{Kind: activity.AuthorKindContact, ID: ptr("c1")},
+			activity.Author{Kind: activity.AuthorKindContact, ID: testutil.Ptr("c1")},
 		},
 		"a user": {
 			`"isFromMe":true,"isFromBot":false,"userId":"u1","fromId":"c0","user":{"id":"u1","name":"Ada"}`,
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada")},
 		},
 		"a user from the phone": {
 			`"isFromMe":true,"isFromBot":false,"userId":null`,
@@ -223,7 +224,7 @@ func TestGetMessagesAuthor(t *testing.T) {
 				t.Fatalf("GetMessage: %v", err)
 			}
 			if !reflect.DeepEqual(got.Author, tc.want) {
-				t.Errorf("author = %s, want %s", dump(got.Author), dump(tc.want))
+				t.Errorf("author = %s, want %s", testutil.Dump(got.Author), testutil.Dump(tc.want))
 			}
 		})
 	}
@@ -337,10 +338,10 @@ func TestGetMessagePrintsMalformedOptionalValuesAsNullAndTheRestAsUsual(t *testi
 		t.Fatalf("GetMessage: %v", err)
 	}
 	if got.File != nil || got.Ack != nil || got.Edited != nil || got.Location != nil || got.QuotedMessage != nil || got.DeletedAt != nil {
-		t.Errorf("file, ack, edited, location, quoted_message, deleted_at = %s; want all null", dump([]any{got.File, got.Ack, got.Edited, got.Location, got.QuotedMessage, got.DeletedAt}))
+		t.Errorf("file, ack, edited, location, quoted_message, deleted_at = %s; want all null", testutil.Dump([]any{got.File, got.Ack, got.Edited, got.Location, got.QuotedMessage, got.DeletedAt}))
 	}
-	if want := []activity.Ref{{ID: "c7"}}; !reflect.DeepEqual(got.Mentions, want) {
-		t.Errorf("mentions = %s, want %s", dump(got.Mentions), dump(want))
+	if want := []schema.Ref{{ID: "c7"}}; !reflect.DeepEqual(got.Mentions, want) {
+		t.Errorf("mentions = %s, want %s", testutil.Dump(got.Mentions), testutil.Dump(want))
 	}
 	if got.Text == nil || *got.Text != "hi" {
 		t.Errorf("text = %v, want hi", got.Text)
@@ -354,11 +355,11 @@ func TestGetMessageReadsAnAbsentFlagAsFalseAndAMalformedOneAsNull(t *testing.T) 
 		data string
 		want *bool
 	}{
-		"no data":     {``, ptr(false)},
-		"key absent":  {`"data":{}`, ptr(false)},
-		"null":        {`"data":{"edited":null,"softRevoked":null,"hasReaction":null}`, ptr(false)},
-		"true":        {`"data":{"edited":true,"softRevoked":true,"hasReaction":true}`, ptr(true)},
-		"false":       {`"data":{"edited":false,"softRevoked":false,"hasReaction":false}`, ptr(false)},
+		"no data":     {``, testutil.Ptr(false)},
+		"key absent":  {`"data":{}`, testutil.Ptr(false)},
+		"null":        {`"data":{"edited":null,"softRevoked":null,"hasReaction":null}`, testutil.Ptr(false)},
+		"true":        {`"data":{"edited":true,"softRevoked":true,"hasReaction":true}`, testutil.Ptr(true)},
+		"false":       {`"data":{"edited":false,"softRevoked":false,"hasReaction":false}`, testutil.Ptr(false)},
 		"wrong types": {`"data":{"edited":"yes","softRevoked":1,"hasReaction":{}}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -368,7 +369,7 @@ func TestGetMessageReadsAnAbsentFlagAsFalseAndAMalformedOneAsNull(t *testing.T) 
 			}
 			for flag, v := range map[string]*bool{"edited": got.Edited, "revoked": got.Revoked, "has_reaction": got.HasReaction} {
 				if !reflect.DeepEqual(v, tc.want) {
-					t.Errorf("%s = %s, want %s", flag, dump(v), dump(tc.want))
+					t.Errorf("%s = %s, want %s", flag, testutil.Dump(v), testutil.Dump(tc.want))
 				}
 			}
 		})
@@ -386,12 +387,12 @@ func TestGetMessagePrintsAReactionWithoutAnIDWithANullID(t *testing.T) {
 	}
 	contact := activity.Author{Kind: activity.AuthorKindContact}
 	want := []activity.Reaction{
-		{ID: ptr("r1"), Timestamp: at("2026-11-20T13:05:00Z"), Author: contact, Text: ptr("👍")},
-		{Timestamp: at("2026-11-20T13:06:00Z"), Author: contact, Text: ptr("❤️")},
-		{Author: contact, Text: ptr("😮")},
+		{ID: testutil.Ptr("r1"), Timestamp: testutil.At("2026-11-20T13:05:00Z"), Author: contact, Text: testutil.Ptr("👍")},
+		{Timestamp: testutil.At("2026-11-20T13:06:00Z"), Author: contact, Text: testutil.Ptr("❤️")},
+		{Author: contact, Text: testutil.Ptr("😮")},
 	}
 	if !reflect.DeepEqual(got.Reactions, want) {
-		t.Errorf("reactions =\n%s\nwant\n%s", dump(got.Reactions), dump(want))
+		t.Errorf("reactions =\n%s\nwant\n%s", testutil.Dump(got.Reactions), testutil.Dump(want))
 	}
 }
 

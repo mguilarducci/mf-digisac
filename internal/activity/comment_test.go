@@ -2,7 +2,6 @@ package activity_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/url"
 	"reflect"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -59,24 +59,6 @@ func getComment(t *testing.T, body string) (activity.Comment, error) {
 	return svc.GetComment(context.Background(), "k1")
 }
 
-func ptr[T any](v T) *T { return &v }
-
-func at(s string) *time.Time {
-	v, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		panic(err)
-	}
-	return &v
-}
-
-func dump(v any) string {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err.Error()
-	}
-	return string(b)
-}
-
 func TestGetCommentReturnsTheCommentModel(t *testing.T) {
 	got, err := getComment(t, fullComment)
 	if err != nil {
@@ -84,19 +66,19 @@ func TestGetCommentReturnsTheCommentModel(t *testing.T) {
 	}
 	want := activity.Comment{Base: activity.Base{
 		ID:               "k1",
-		Timestamp:        *at("2026-11-20T13:00:00Z"),
-		Contact:          &activity.Ref{ID: "c1", Name: ptr("Maria")},
-		Ticket:           &activity.TicketRef{ID: "t1", Protocol: ptr("2026112000001")},
-		Author:           activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada Lovelace")},
-		Text:             ptr("Called the customer back"),
-		CreatedAt:        at("2026-11-20T13:00:01Z"),
-		UpdatedAt:        at("2026-11-20T13:00:02Z"),
-		Service:          &activity.Ref{ID: "s1"},
-		TicketUser:       &activity.Ref{ID: "u2"},
-		TicketDepartment: &activity.Ref{ID: "d1"},
+		Timestamp:        *testutil.At("2026-11-20T13:00:00Z"),
+		Contact:          &schema.Ref{ID: "c1", Name: testutil.Ptr("Maria")},
+		Ticket:           &schema.TicketRef{ID: "t1", Protocol: testutil.Ptr("2026112000001")},
+		Author:           activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada Lovelace")},
+		Text:             testutil.Ptr("Called the customer back"),
+		CreatedAt:        testutil.At("2026-11-20T13:00:01Z"),
+		UpdatedAt:        testutil.At("2026-11-20T13:00:02Z"),
+		Service:          &schema.Ref{ID: "s1"},
+		TicketUser:       &schema.Ref{ID: "u2"},
+		TicketDepartment: &schema.Ref{ID: "d1"},
 	}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("comment =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("comment =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -158,15 +140,15 @@ func TestGetCommentsAuthorIsAlwaysAUser(t *testing.T) {
 	}{
 		"with its user": {
 			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment","userId":"u1","user":{"id":"u1","name":"Ada"}}`,
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada")},
 		},
 		"its user not included": {
 			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment","userId":"u1"}`,
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1")},
 		},
 		"from a bot, still a user": {
 			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment","isFromBot":true,"isFromMe":false,"userId":"u1"}`,
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1")},
 		},
 		"no user at all": {
 			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment"}`,
@@ -179,7 +161,7 @@ func TestGetCommentsAuthorIsAlwaysAUser(t *testing.T) {
 				t.Fatalf("GetComment: %v", err)
 			}
 			if !reflect.DeepEqual(got.Author, tc.want) {
-				t.Errorf("author = %s, want %s", dump(got.Author), dump(tc.want))
+				t.Errorf("author = %s, want %s", testutil.Dump(got.Author), testutil.Dump(tc.want))
 			}
 		})
 	}
@@ -191,10 +173,10 @@ func TestGetCommentOfAnEmptyCommentMakesEveryOptionalPartNull(t *testing.T) {
 		t.Fatalf("GetComment: %v", err)
 	}
 	want := activity.Comment{Base: activity.Base{
-		ID: "k1", Timestamp: *at("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindUser},
+		ID: "k1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindUser},
 	}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("comment =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("comment =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -205,12 +187,12 @@ func TestGetCommentPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testi
 		t.Fatalf("GetComment: %v", err)
 	}
 	want := activity.Comment{Base: activity.Base{
-		ID: "k1", Timestamp: *at("2026-11-20T13:00:00Z"),
-		Ticket: &activity.TicketRef{ID: "t1"},
-		Author: activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
+		ID: "k1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"),
+		Ticket: &schema.TicketRef{ID: "t1"},
+		Author: activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1")},
 	}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("comment =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("comment =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -261,10 +243,10 @@ func TestEveryActivityKeepsDeletedAt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := at("2026-11-21T12:00:00Z")
+	want := testutil.At("2026-11-21T12:00:00Z")
 	for kind, got := range map[string]*time.Time{"comment": c.DeletedAt, "event": e.DeletedAt, "message": m.DeletedAt} {
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("%s deleted_at = %s, want %s", kind, dump(got), dump(want))
+			t.Errorf("%s deleted_at = %s, want %s", kind, testutil.Dump(got), testutil.Dump(want))
 		}
 	}
 }

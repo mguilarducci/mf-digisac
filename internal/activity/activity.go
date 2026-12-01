@@ -13,6 +13,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 // Base is what every Activity starts with: the Concise base (id, timestamp,
@@ -21,16 +22,16 @@ import (
 type Base struct {
 	ID        string
 	Timestamp time.Time
-	Contact   *Ref
-	Ticket    *TicketRef
+	Contact   *schema.Ref
+	Ticket    *schema.TicketRef
 	Author    Author
 	Text      *string
 
 	CreatedAt        *time.Time
 	UpdatedAt        *time.Time
-	Service          *Ref
-	TicketUser       *Ref
-	TicketDepartment *Ref
+	Service          *schema.Ref
+	TicketUser       *schema.Ref
+	TicketDepartment *schema.Ref
 	DeletedAt        *time.Time
 }
 
@@ -38,19 +39,6 @@ type Base struct {
 // Activity base only, with an author that is always a User.
 type Comment struct {
 	Base
-}
-
-// Ref is a reference to another resource: its id, and its name when the
-// same API call returns it (else null).
-type Ref struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
-}
-
-// TicketRef is a reference to a Ticket, labelled by its protocol.
-type TicketRef struct {
-	ID       string  `json:"id"`
-	Protocol *string `json:"protocol"`
 }
 
 // Author is who wrote an Activity. It is never null: Kind says which noun ID
@@ -215,9 +203,9 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 		Text:             w.Text.Ptr(),
 		CreatedAt:        w.CreatedAt.Ptr(),
 		UpdatedAt:        w.UpdatedAt.Ptr(),
-		Service:          idRef(w.ServiceID, unnamed),
-		TicketUser:       idRef(w.TicketUserID, unnamed),
-		TicketDepartment: idRef(w.TicketDepartmentID, unnamed),
+		Service:          schema.RefTo(w.ServiceID.Get()),
+		TicketUser:       schema.RefTo(w.TicketUserID.Get()),
+		TicketDepartment: schema.RefTo(w.TicketDepartmentID.Get()),
 		DeletedAt:        w.DeletedAt.Ptr(),
 	}, nil
 }
@@ -231,33 +219,18 @@ func userName(w digisac.Message) *string {
 	return w.User.Value().Name.Ptr()
 }
 
-func contactRef(w digisac.Message) *Ref {
+func contactRef(w digisac.Message) *schema.Ref {
 	id, ok := w.ContactID.Get()
 	if !ok {
 		return nil
 	}
-	return &Ref{ID: id, Name: w.Contact.Value().Name.Ptr()}
+	return &schema.Ref{ID: id, Name: w.Contact.Value().Name.Ptr()}
 }
 
-func ticketRef(w digisac.Message) *TicketRef {
+func ticketRef(w digisac.Message) *schema.TicketRef {
 	id, ok := w.TicketID.Get()
 	if !ok {
 		return nil
 	}
-	return &TicketRef{ID: id, Protocol: w.Ticket.Value().Protocol.Ptr()}
+	return &schema.TicketRef{ID: id, Protocol: w.Ticket.Value().Protocol.Ptr()}
 }
-
-// idRef is the reference ref makes of id, or nil when the record has none.
-// It builds both kinds of reference by id alone: a Ref whose name the call
-// does not return (unnamed) and a Message's IDRef (messageRef).
-func idRef[R Ref | IDRef](id digisac.Opt[string], ref func(id string) R) *R {
-	v, ok := id.Get()
-	if !ok {
-		return nil
-	}
-	r := ref(v)
-	return &r
-}
-
-// unnamed is a Ref whose name the call does not return, printed as null.
-func unnamed(id string) Ref { return Ref{ID: id} }

@@ -11,6 +11,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -55,11 +56,11 @@ func TestListReturnsTheContactModelsOfThe1stPage(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	want := contact.Contact{
-		ID: "c1", Name: ptr("c1"), Type: ptr(contact.TypeIndividual),
-		Service: &contact.Ref{ID: "s1", Name: ptr("Support")}, Tags: []contact.Tag{}, CustomFields: []contact.CustomField{},
+		ID: "c1", Name: testutil.Ptr("c1"), Type: testutil.Ptr(contact.TypeIndividual),
+		Service: &schema.Ref{ID: "s1", Name: testutil.Ptr("Support")}, Tags: []contact.Tag{}, CustomFields: []contact.CustomField{},
 	}
 	if !reflect.DeepEqual(page.Items[0], want) {
-		t.Errorf("first item =\n%s\nwant\n%s", dump(page.Items[0]), dump(want))
+		t.Errorf("first item =\n%s\nwant\n%s", testutil.Dump(page.Items[0]), testutil.Dump(want))
 	}
 	if got := ids(page.Items); !reflect.DeepEqual(got, []string{"c1", "c2"}) {
 		t.Errorf("ids = %v", got)

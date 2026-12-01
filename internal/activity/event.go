@@ -7,6 +7,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/enum"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 // Event is an Activity Digisac writes itself: a Ticket opened, transferred
@@ -28,8 +29,8 @@ type Assignment struct {
 
 // Party is one side of an Assignment. A nil reference prints as null.
 type Party struct {
-	User       *Ref `json:"user"`
-	Department *Ref `json:"department"`
+	User       *schema.Ref `json:"user"`
+	Department *schema.Ref `json:"department"`
 }
 
 // EventType is which kind of Event a record is.
@@ -119,8 +120,8 @@ func (s *service) eventFromWire(w digisac.Message) (Event, error) {
 	}
 	if hasSnap {
 		e.Assignment = &Assignment{
-			From: Party{User: idRef(snap.FromUserID, unnamed), Department: idRef(snap.FromDepartmentID, unnamed)},
-			To:   Party{User: idRef(snap.ToUserID, unnamed), Department: idRef(snap.ToDepartmentID, unnamed)},
+			From: Party{User: schema.RefTo(snap.FromUserID.Get()), Department: schema.RefTo(snap.FromDepartmentID.Get())},
+			To:   Party{User: schema.RefTo(snap.ToUserID.Get()), Department: schema.RefTo(snap.ToDepartmentID.Get())},
 		}
 	}
 	return e, nil

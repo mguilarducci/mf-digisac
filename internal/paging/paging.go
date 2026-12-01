@@ -72,3 +72,22 @@ type Page[T any] struct {
 	Since *time.Time
 	Until *time.Time
 }
+
+// PageOf is the page tok fetched: data, each item converted by convert, in
+// order, with tok's Time window and, when a page follows (HasNext, by the
+// API's lastPage when hasLast), the token of the next one. An item convert
+// fails on fails the page.
+func PageOf[W, T any](tok Token, data []W, lastPage int, hasLast bool, convert func(W) (T, error)) (Page[T], error) {
+	page := Page[T]{Items: make([]T, 0, len(data)), Since: tok.Since, Until: tok.Until}
+	for _, w := range data {
+		v, err := convert(w)
+		if err != nil {
+			return Page[T]{}, err
+		}
+		page.Items = append(page.Items, v)
+	}
+	if tok.HasNext(len(data), lastPage, hasLast) {
+		page.Next = tok.Next().String()
+	}
+	return page, nil
+}

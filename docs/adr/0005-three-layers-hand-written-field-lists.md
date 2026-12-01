@@ -8,9 +8,9 @@ The CLI is only the interface. It holds no business rule. The code has three lay
 | interface | `cmd/mf-digisac/cli` | cobra commands, flags, rendering, `--fields`, usage errors, `{Code, Message, Hint}` and exit codes, `agent-help` text, `Version` |
 | wiring | `internal/app` | builds the client and the domain services from credentials and a debug writer |
 | domain | `internal/contact`, `internal/activity`, `internal/user` | the **model** types, the `wire → model` conversion, closed enums, field lists, and every rule between the API call and the model |
-| domain | `internal/paging` | the **Page token**, the **Time window** parsing, `--limit` and `Page[T]` |
+| domain | `internal/paging` | the **Page token**, the **Time window** parsing, `--limit`, `Page[T]` and `PageOf`, the one loop that turns a fetched page into a `Page[T]` |
 | domain | `internal/enum` | the one `wire → enum` conversion that prints an unknown value as `unknown{<raw>}` |
-| domain | `internal/schema` | what every resource's schema is made of: the one field type, `schema.Field[T]` |
+| domain | `internal/schema` | what every resource's schema is made of: the one field type, `schema.Field[T]`, and the references between resources, `Ref`, `TicketRef`, `MessageRef` and `RefTo` |
 | credentials | `internal/auth`, `internal/config` | `auth`: credential rules (env overrides, URL normalization, required fields, token masking); `config`: only the file |
 | wire | `internal/digisac` | the HTTP client, the **wire** structs and the error sentinels |
 
@@ -47,7 +47,8 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
   - the **Page token** `{page, per_page, since, until, filters}`, base64url (ADR 0003), with `Filters map[string]string` filled by each domain package in canonical form, so `paging` imports no package of ours. `activity` puts the noun (`list`: `comments`, `events`, `messages` or `timeline`) in the filters, so a token of one noun given to another is `ErrTokenMismatch`;
   - the **Time window** parsing of `--since`/`--until`;
   - `Limit(n)`: `0` becomes 15, more than 50 becomes 50, negative is `ErrInvalidLimit`;
-  - `Page[T]{Items, Next, Since, Until}`, with `Since` and `Until` as `*time.Time`, `nil` for a `list` without a window (`contacts list`), printed as `null`.
+  - `Page[T]{Items, Next, Since, Until}`, with `Since` and `Until` as `*time.Time`, `nil` for a `list` without a window (`contacts list`), printed as `null`;
+  - `PageOf`, which converts the items of one fetched page in order and sets `Next` by `HasNext`, so every list pages by the same loop.
 
   It exports `ErrInvalidToken`, `ErrTokenMismatch` (a filter or `--limit` that differs from the token's) and `ErrInvalidLimit`, all usage errors (exit 2).
 
@@ -91,7 +92,9 @@ Only these edges between our packages are allowed, and `depguard` in `.golangci.
 
 - Domain packages are tested with the real `digisac` client against a local `httptest.Server` serving wire JSON fixtures, as crush tests `session.NewService` against a real database. Commands are tested end to end against the same kind of server, checking only stdout, stderr and the exit code; they don't retest domain rules.
 - No test ever calls the live API. Every test that builds a client or runs a command sets `XDG_CONFIG_HOME` to `t.TempDir()` and `DIGISAC_URL`/`DIGISAC_TOKEN` to the test server, so it never reads the saved login or the shell's environment. A `TestMain` in every package that does HTTP replaces `http.DefaultTransport` with one that refuses any host but `127.0.0.1`, so a test that tries to leave the machine fails.
-- The fake server and the transport guard live in `internal/testutil`, as entire's `cmd/entire/cli/testutil`.
+- The fake server, the transport guard and the small value helpers every domain's tests share (`Ptr`, `At`, `Dump`) live in `internal/testutil`, as entire's `cmd/entire/cli/testutil`.
+
+A concept shared by several packages is declared once, in the lowest package that every user may import: the field type and the references in `schema`, the list-page loop in `paging`, the test helpers in `testutil`. A second copy, joined to the first by a conversion, is not allowed.
 
 Full decision: [Decide the code architecture](https://github.com/mguilarducci/mf-digisac/issues/66), revised during [spec #97](https://github.com/mguilarducci/mf-digisac/issues/97).
 

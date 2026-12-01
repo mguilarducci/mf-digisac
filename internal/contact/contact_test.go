@@ -6,10 +6,10 @@ import (
 	"errors"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -88,24 +88,6 @@ func getContact(t *testing.T, body string) (contact.Contact, error) {
 	return svc.Get(context.Background(), "c1")
 }
 
-func ptr[T any](v T) *T { return &v }
-
-func at(s string) *time.Time {
-	v, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		panic(err)
-	}
-	return &v
-}
-
-func dump(v any) string {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err.Error()
-	}
-	return string(b)
-}
-
 func TestGetReturnsTheContactModel(t *testing.T) {
 	got, err := getContact(t, fullContact)
 	if err != nil {
@@ -115,64 +97,64 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 	origin := contact.OriginCampaign
 	want := contact.Contact{
 		ID:                   "c1",
-		Name:                 ptr("Maria"),
-		InternalName:         ptr("Maria (billing)"),
-		AlternativeName:      ptr("Mary"),
-		Type:                 ptr(contact.TypeIndividual),
-		Phone:                ptr("5511900000000"),
-		Email:                ptr("maria@example.com"),
-		Handle:               ptr("5511900000000@c.us"),
-		Service:              &contact.Ref{ID: "s1", Name: ptr("Support WhatsApp")},
-		CurrentTicket:        &contact.TicketRef{ID: "t1", Protocol: ptr("2026020100001")},
-		LastMessageAt:        at("2026-02-01T12:00:00Z"),
-		LastContactMessageAt: at("2026-02-01T14:59:00Z"),
-		Unread:               ptr(3),
+		Name:                 testutil.Ptr("Maria"),
+		InternalName:         testutil.Ptr("Maria (billing)"),
+		AlternativeName:      testutil.Ptr("Mary"),
+		Type:                 testutil.Ptr(contact.TypeIndividual),
+		Phone:                testutil.Ptr("5511900000000"),
+		Email:                testutil.Ptr("maria@example.com"),
+		Handle:               testutil.Ptr("5511900000000@c.us"),
+		Service:              &schema.Ref{ID: "s1", Name: testutil.Ptr("Support WhatsApp")},
+		CurrentTicket:        &schema.TicketRef{ID: "t1", Protocol: testutil.Ptr("2026020100001")},
+		LastMessageAt:        testutil.At("2026-02-01T12:00:00Z"),
+		LastContactMessageAt: testutil.At("2026-02-01T14:59:00Z"),
+		Unread:               testutil.Ptr(3),
 		Archived:             true,
-		Visible:              ptr(true),
-		ArchivedAt:           at("2026-01-25T00:00:00Z"),
-		CreatedAt:            at("2025-12-01T00:00:00Z"),
-		UpdatedAt:            at("2026-02-01T12:00:00Z"),
-		LastMessage:          &contact.MessageRef{ID: "m1"},
-		Status:               ptr(contact.StatusOnline),
+		Visible:              testutil.Ptr(true),
+		ArchivedAt:           testutil.At("2026-01-25T00:00:00Z"),
+		CreatedAt:            testutil.At("2025-12-01T00:00:00Z"),
+		UpdatedAt:            testutil.At("2026-02-01T12:00:00Z"),
+		LastMessage:          &schema.MessageRef{ID: "m1"},
+		Status:               testutil.Ptr(contact.StatusOnline),
 		Origin:               &origin,
-		Saved:                ptr(true),
-		HadChat:              ptr(true),
-		Silenced:             ptr(true),
-		Unsubscribed:         ptr(false),
-		BotRunning:           ptr(true),
-		Note:                 ptr("VIP"),
-		AcceptedTermAt:       at("2026-01-01T00:00:00Z"),
-		HSMExpiresAt:         at("2026-02-02T12:00:00Z"),
-		DefaultUser:          &contact.Ref{ID: "u1"},
-		DefaultDepartment:    &contact.Ref{ID: "d1"},
-		Person:               &contact.Ref{ID: "p1"},
+		Saved:                testutil.Ptr(true),
+		HadChat:              testutil.Ptr(true),
+		Silenced:             testutil.Ptr(true),
+		Unsubscribed:         testutil.Ptr(false),
+		BotRunning:           testutil.Ptr(true),
+		Note:                 testutil.Ptr("VIP"),
+		AcceptedTermAt:       testutil.At("2026-01-01T00:00:00Z"),
+		HSMExpiresAt:         testutil.At("2026-02-02T12:00:00Z"),
+		DefaultUser:          &schema.Ref{ID: "u1"},
+		DefaultDepartment:    &schema.Ref{ID: "d1"},
+		Person:               &schema.Ref{ID: "p1"},
 		Block: &contact.Block{
-			Blocked: true, Level: &level, ByUser: &contact.Ref{ID: "u9"},
-			At: at("2026-01-20T08:00:00Z"), Description: ptr("spam"),
+			Blocked: true, Level: &level, ByUser: &schema.Ref{ID: "u9"},
+			At: testutil.At("2026-01-20T08:00:00Z"), Description: testutil.Ptr("spam"),
 		},
 		Info: &contact.Info{
-			Birthday: ptr("1990-01-02"), CPF: ptr("000.000.000-00"), RG: ptr("00.000.000-0"),
-			Gender: ptr("f"), Email: ptr("maria@work.example.com"), Phones: ptr("+55 11 90000-0000"),
-			City: ptr("Sao Paulo"), State: ptr("SP"), Company: ptr("Example Ltd"),
+			Birthday: testutil.Ptr("1990-01-02"), CPF: testutil.Ptr("000.000.000-00"), RG: testutil.Ptr("00.000.000-0"),
+			Gender: testutil.Ptr("f"), Email: testutil.Ptr("maria@work.example.com"), Phones: testutil.Ptr("+55 11 90000-0000"),
+			City: testutil.Ptr("Sao Paulo"), State: testutil.Ptr("SP"), Company: testutil.Ptr("Example Ltd"),
 		},
 		WhatsApp: &contact.WhatsApp{
-			LID: ptr("123@lid"), JID: ptr("5511900000000@s.whatsapp.net"),
-			ValidPhone: ptr("5511900000000"), Valid: ptr(true),
+			LID: testutil.Ptr("123@lid"), JID: testutil.Ptr("5511900000000@s.whatsapp.net"),
+			ValidPhone: testutil.Ptr("5511900000000"), Valid: testutil.Ptr(true),
 		},
 		Group: &contact.Group{
-			Description: ptr("Group about things"), InviteURL: ptr("https://chat.example.com/x"),
-			OnlyAdminCanSend: ptr(true), OnlyAdminCanEdit: ptr(false),
-			OnlyAdminCanAddMembers: ptr(true), OnlyAdminCanApproveMembers: ptr(false),
-			SyncedAt: at("2026-01-05T10:00:00Z"),
+			Description: testutil.Ptr("Group about things"), InviteURL: testutil.Ptr("https://chat.example.com/x"),
+			OnlyAdminCanSend: testutil.Ptr(true), OnlyAdminCanEdit: testutil.Ptr(false),
+			OnlyAdminCanAddMembers: testutil.Ptr(true), OnlyAdminCanApproveMembers: testutil.Ptr(false),
+			SyncedAt: testutil.At("2026-01-05T10:00:00Z"),
 		},
-		Tags: []contact.Tag{{ID: "g1", Name: ptr("VIP")}},
+		Tags: []contact.Tag{{ID: "g1", Name: testutil.Ptr("VIP")}},
 		CustomFields: []contact.CustomField{
-			{Name: "Contract", Type: ptr(contact.CustomFieldTypeDateRange), Value: json.RawMessage(`{"start": "2026-01-01", "end": "2026-12-31"}`)},
-			{Name: "Plan", Type: ptr(contact.CustomFieldTypeList), Value: json.RawMessage(`"gold"`)},
+			{Name: "Contract", Type: testutil.Ptr(contact.CustomFieldTypeDateRange), Value: json.RawMessage(`{"start": "2026-01-01", "end": "2026-12-31"}`)},
+			{Name: "Plan", Type: testutil.Ptr(contact.CustomFieldTypeList), Value: json.RawMessage(`"gold"`)},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Get =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("Get =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -211,13 +193,13 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 	}
 	want := contact.Contact{
 		ID:           "c1",
-		Type:         ptr(contact.TypeIndividual), // no flag: each is false
-		Service:      &contact.Ref{ID: "s1"},
+		Type:         testutil.Ptr(contact.TypeIndividual), // no flag: each is false
+		Service:      &schema.Ref{ID: "s1"},
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Get =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("Get =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -253,10 +235,10 @@ func TestGetPrintsAnUnknownEnumValueInline(t *testing.T) {
 		t.Errorf("Origin = %v, want unknown{chatgpt}", got.Origin)
 	}
 	if got.Block == nil || got.Block.Level == nil || *got.Block.Level != "unknown{7}" {
-		t.Errorf("Block = %s, want level unknown{7}", dump(got.Block))
+		t.Errorf("Block = %s, want level unknown{7}", testutil.Dump(got.Block))
 	}
 	if len(got.CustomFields) != 1 || got.CustomFields[0].Type == nil || *got.CustomFields[0].Type != "unknown{color}" {
-		t.Errorf("CustomFields = %s, want type unknown{color}", dump(got.CustomFields))
+		t.Errorf("CustomFields = %s, want type unknown{color}", testutil.Dump(got.CustomFields))
 	}
 }
 
@@ -286,10 +268,10 @@ func TestGetPrintsAnAbsentOrNullEnumAsNull(t *testing.T) {
 			t.Fatalf("Get(%s): %v", body, err)
 		}
 		if got.Status != nil || got.Origin != nil || got.Block != nil && got.Block.Level != nil {
-			t.Errorf("Get(%s) status, origin, block = %v, %v, %s; want null", body, got.Status, got.Origin, dump(got.Block))
+			t.Errorf("Get(%s) status, origin, block = %v, %v, %s; want null", body, got.Status, got.Origin, testutil.Dump(got.Block))
 		}
 		if len(got.CustomFields) != 1 || got.CustomFields[0].Type != nil {
-			t.Errorf("Get(%s) custom fields = %s, want a null type", body, dump(got.CustomFields))
+			t.Errorf("Get(%s) custom fields = %s, want a null type", body, testutil.Dump(got.CustomFields))
 		}
 	}
 }
@@ -303,11 +285,11 @@ func TestGetPrintsAMalformedTimestampAsNullAndTheRestAsUsual(t *testing.T) {
 	}
 	if got.CreatedAt != nil || got.ArchivedAt != nil || got.AcceptedTermAt != nil || got.HSMExpiresAt != nil ||
 		got.Block.At != nil || got.Group.SyncedAt != nil {
-		t.Errorf("Get = %s, want every malformed timestamp null", dump(got))
+		t.Errorf("Get = %s, want every malformed timestamp null", testutil.Dump(got))
 	}
-	if got.Name == nil || *got.Name != "Maria" || !reflect.DeepEqual(got.UpdatedAt, at("2026-02-01T12:00:00Z")) ||
+	if got.Name == nil || *got.Name != "Maria" || !reflect.DeepEqual(got.UpdatedAt, testutil.At("2026-02-01T12:00:00Z")) ||
 		got.Block.Description == nil || got.Group.Description == nil {
-		t.Errorf("Get = %s, want the rest of the contact as usual", dump(got))
+		t.Errorf("Get = %s, want the rest of the contact as usual", testutil.Dump(got))
 	}
 }
 
@@ -321,16 +303,16 @@ func TestGetPrintsAValueOfTheWrongJSONTypeAsNullAndTheRestAsUsual(t *testing.T) 
 	}
 	want := contact.Contact{
 		ID:           "c1",
-		InternalName: ptr("Mary"),
-		Type:         ptr(contact.TypeIndividual), // no flag: each is false
-		Email:        ptr("m@example.com"),
-		Service:      &contact.Ref{ID: "s1"},
-		Info:         &contact.Info{City: ptr("Sao Paulo")},
+		InternalName: testutil.Ptr("Mary"),
+		Type:         testutil.Ptr(contact.TypeIndividual), // no flag: each is false
+		Email:        testutil.Ptr("m@example.com"),
+		Service:      &schema.Ref{ID: "s1"},
+		Info:         &contact.Info{City: testutil.Ptr("Sao Paulo")},
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{{Name: "X", Value: json.RawMessage(`"red"`)}},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Get =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("Get =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -353,11 +335,11 @@ func TestGetPassesTheClientSentinelsThrough(t *testing.T) {
 // isBroadcast is false; only an explicit null leaves the type null.
 func TestGetReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
 	for flags, want := range map[string]*contact.Type{
-		``:                                   ptr(contact.TypeIndividual),
-		`,"isMe":false`:                      ptr(contact.TypeIndividual),
-		`,"isMe":false,"isGroup":false`:      ptr(contact.TypeIndividual),
-		`,"isGroup":true`:                    ptr(contact.TypeGroup),
-		`,"isBroadcast":true`:                ptr(contact.TypeBroadcast),
+		``:                                   testutil.Ptr(contact.TypeIndividual),
+		`,"isMe":false`:                      testutil.Ptr(contact.TypeIndividual),
+		`,"isMe":false,"isGroup":false`:      testutil.Ptr(contact.TypeIndividual),
+		`,"isGroup":true`:                    testutil.Ptr(contact.TypeGroup),
+		`,"isBroadcast":true`:                testutil.Ptr(contact.TypeBroadcast),
 		`,"isMe":false,"isBroadcast":null`:   nil,
 		`,"isMe":null,"isGroup":false`:       nil,
 		`,"isGroup":null,"isBroadcast":true`: nil,
@@ -367,7 +349,7 @@ func TestGetReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
 			t.Fatalf("Get(%s): %v", flags, err)
 		}
 		if !reflect.DeepEqual(got.Type, want) {
-			t.Errorf("Get(%s).Type = %v, want %v", flags, dump(got.Type), dump(want))
+			t.Errorf("Get(%s).Type = %v, want %v", flags, testutil.Dump(got.Type), testutil.Dump(want))
 		}
 	}
 }

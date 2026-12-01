@@ -15,6 +15,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/enum"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 // Contact is a Contact as the CLI prints it. Fields lists every field with
@@ -28,8 +29,8 @@ type Contact struct {
 	Phone                *string
 	Email                *string
 	Handle               *string
-	Service              *Ref
-	CurrentTicket        *TicketRef
+	Service              *schema.Ref
+	CurrentTicket        *schema.TicketRef
 	LastMessageAt        *time.Time
 	LastContactMessageAt *time.Time
 	Unread               *int
@@ -40,7 +41,7 @@ type Contact struct {
 	CreatedAt         *time.Time
 	UpdatedAt         *time.Time
 	DeletedAt         *time.Time
-	LastMessage       *MessageRef
+	LastMessage       *schema.MessageRef
 	Status            *Status
 	Origin            *Origin
 	Saved             *bool
@@ -51,9 +52,9 @@ type Contact struct {
 	Note              *string
 	AcceptedTermAt    *time.Time
 	HSMExpiresAt      *time.Time
-	DefaultUser       *Ref
-	DefaultDepartment *Ref
-	Person            *Ref
+	DefaultUser       *schema.Ref
+	DefaultDepartment *schema.Ref
+	Person            *schema.Ref
 	Block             *Block
 	Info              *Info
 	WhatsApp          *WhatsApp
@@ -62,29 +63,11 @@ type Contact struct {
 	CustomFields      []CustomField
 }
 
-// Ref is a reference to another resource: its id, and its name when the
-// same API call returns it (else null).
-type Ref struct {
-	ID   string  `json:"id"`
-	Name *string `json:"name"`
-}
-
-// TicketRef is a reference to a Ticket, labelled by its protocol.
-type TicketRef struct {
-	ID       string  `json:"id"`
-	Protocol *string `json:"protocol"`
-}
-
-// MessageRef is a reference to a Message.
-type MessageRef struct {
-	ID string `json:"id"`
-}
-
 // Block is whether a Contact is blocked, and how.
 type Block struct {
 	Blocked     bool        `json:"blocked"`
 	Level       *BlockLevel `json:"level"`
-	ByUser      *Ref        `json:"by_user"`
+	ByUser      *schema.Ref `json:"by_user"`
 	At          *time.Time  `json:"at"`
 	Description *string     `json:"description"`
 }
@@ -231,16 +214,10 @@ func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], 
 	if err != nil {
 		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
 	}
-	page := paging.Page[Contact]{Items: make([]Contact, 0, len(w.Data))}
-	for _, wc := range w.Data {
-		c, err := s.fromWire(wc)
-		if err != nil {
-			return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
-		}
-		page.Items = append(page.Items, c)
-	}
-	if last, hasLast := w.LastPage.Get(); tok.HasNext(len(w.Data), last, hasLast) {
-		page.Next = tok.Next().String()
+	last, hasLast := w.LastPage.Get()
+	page, err := paging.PageOf(tok, w.Data, last, hasLast, s.fromWire)
+	if err != nil {
+		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
 	}
 	return page, nil
 }
@@ -308,7 +285,7 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 		CreatedAt:            w.CreatedAt.Ptr(),
 		UpdatedAt:            w.UpdatedAt.Ptr(),
 		DeletedAt:            w.DeletedAt.Ptr(),
-		LastMessage:          messageRef(w.LastMessageID),
+		LastMessage:          schema.MessageRefTo(w.LastMessageID.Get()),
 		Status:               enum.FromWirePtr(w.Status.Get, statusFromWire),
 		Origin:               enum.FromWirePtr(w.Origin.Get, originFromWire),
 		Saved:                w.IsMyContact.Ptr(),
@@ -319,9 +296,9 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 		Note:                 w.Note.Ptr(),
 		AcceptedTermAt:       w.AcceptedTermAt.Ptr(),
 		HSMExpiresAt:         w.HSMExpirationTime.Ptr(),
-		DefaultUser:          idRef(w.DefaultUserID),
-		DefaultDepartment:    idRef(w.DefaultDepartmentID),
-		Person:               idRef(w.PersonID),
+		DefaultUser:          schema.RefTo(w.DefaultUserID.Get()),
+		DefaultDepartment:    schema.RefTo(w.DefaultDepartmentID.Get()),
+		Person:               schema.RefTo(w.PersonID.Get()),
 		Block:                block(w),
 		Info:                 info(data.Info),
 		WhatsApp:             whatsApp(data),
@@ -360,7 +337,7 @@ func contactType(w digisac.Contact) *Type {
 	return &t
 }
 
-func serviceRef(w digisac.Contact) *Ref {
+func serviceRef(w digisac.Contact) *schema.Ref {
 	included, hasIncluded := w.Service.Get()
 	id, ok := w.ServiceID.Get()
 	if !ok {
@@ -369,36 +346,19 @@ func serviceRef(w digisac.Contact) *Ref {
 	if !ok {
 		return nil
 	}
-	r := &Ref{ID: id}
+	r := &schema.Ref{ID: id}
 	if hasIncluded {
 		r.Name = included.Name.Ptr()
 	}
 	return r
 }
 
-func ticketRef(w digisac.Contact) *TicketRef {
+func ticketRef(w digisac.Contact) *schema.TicketRef {
 	id, ok := w.CurrentTicketID.Get()
 	if !ok {
 		return nil
 	}
-	return &TicketRef{ID: id, Protocol: w.CurrentTicket.Value().Protocol.Ptr()}
-}
-
-func messageRef(id digisac.Opt[string]) *MessageRef {
-	v, ok := id.Get()
-	if !ok {
-		return nil
-	}
-	return &MessageRef{ID: v}
-}
-
-// idRef is a reference whose name the call does not return.
-func idRef(id digisac.Opt[string]) *Ref {
-	v, ok := id.Get()
-	if !ok {
-		return nil
-	}
-	return &Ref{ID: v}
+	return &schema.TicketRef{ID: id, Protocol: w.CurrentTicket.Value().Protocol.Ptr()}
 }
 
 // block is null when the API says nothing about a block.
@@ -410,7 +370,7 @@ func block(w digisac.Contact) *Block {
 	}
 	b := &Block{
 		Blocked:     blocked,
-		ByUser:      idRef(d.ByUserID),
+		ByUser:      schema.RefTo(d.ByUserID.Get()),
 		At:          d.Date.Ptr(),
 		Description: d.Description.Ptr(),
 	}

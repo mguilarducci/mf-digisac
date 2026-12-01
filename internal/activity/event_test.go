@@ -11,6 +11,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -70,25 +71,25 @@ func TestGetEventReturnsTheEventModel(t *testing.T) {
 	want := activity.Event{
 		Base: activity.Base{
 			ID:               "e1",
-			Timestamp:        *at("2026-11-20T13:00:00Z"),
-			Contact:          &activity.Ref{ID: "c1", Name: ptr("Maria")},
-			Ticket:           &activity.TicketRef{ID: "t1", Protocol: ptr("2026112000001")},
-			Author:           activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada Lovelace")},
-			Text:             ptr("Billing question"),
-			CreatedAt:        at("2026-11-20T13:00:01Z"),
-			UpdatedAt:        at("2026-11-20T13:00:02Z"),
-			Service:          &activity.Ref{ID: "s1"},
-			TicketUser:       &activity.Ref{ID: "u2"},
-			TicketDepartment: &activity.Ref{ID: "d2"},
+			Timestamp:        *testutil.At("2026-11-20T13:00:00Z"),
+			Contact:          &schema.Ref{ID: "c1", Name: testutil.Ptr("Maria")},
+			Ticket:           &schema.TicketRef{ID: "t1", Protocol: testutil.Ptr("2026112000001")},
+			Author:           activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada Lovelace")},
+			Text:             testutil.Ptr("Billing question"),
+			CreatedAt:        testutil.At("2026-11-20T13:00:01Z"),
+			UpdatedAt:        testutil.At("2026-11-20T13:00:02Z"),
+			Service:          &schema.Ref{ID: "s1"},
+			TicketUser:       &schema.Ref{ID: "u2"},
+			TicketDepartment: &schema.Ref{ID: "d2"},
 		},
 		Type: activity.EventTypeTicketTransfer,
 		Assignment: &activity.Assignment{
-			From: activity.Party{User: &activity.Ref{ID: "u1"}, Department: &activity.Ref{ID: "d1"}},
-			To:   activity.Party{User: &activity.Ref{ID: "u2"}, Department: &activity.Ref{ID: "d2"}},
+			From: activity.Party{User: &schema.Ref{ID: "u1"}, Department: &schema.Ref{ID: "d1"}},
+			To:   activity.Party{User: &schema.Ref{ID: "u2"}, Department: &schema.Ref{ID: "d2"}},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("event =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("event =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -152,11 +153,11 @@ func TestGetEventsAuthorIsTheActingUserDigisacOrTheBot(t *testing.T) {
 	}{
 		"a User acted, the record's own User": {
 			ticketRecord(`{"ticketTransfer":true,` + snapshotByU1 + `}`),
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada")},
 		},
 		"a User acted, not the record's User": {
 			ticketRecord(`{"ticketTransfer":true,"ticketTransferSnapshot":{"byUserId":"u9"}}`),
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u9")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u9")},
 		},
 		"the automatic distribution": {
 			ticketRecord(`{"ticketTransfer":true,"ticketTransferSnapshot":{"byUserId":"u1","fromDistribution":true}}`),
@@ -164,11 +165,11 @@ func TestGetEventsAuthorIsTheActingUserDigisacOrTheBot(t *testing.T) {
 		},
 		"a snapshot without an acting User, the record's User": {
 			ticketRecord(`{"ticketOpen":true,"ticketTransferSnapshot":{"byUserId":null}}`),
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada")},
 		},
 		"no snapshot, the record's User": {
 			ticketRecord(`{"ticketClose":true}`),
-			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+			activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada")},
 		},
 		"no User at all": {
 			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","data":{"ticketOpen":true,"ticketTransferSnapshot":{"byUserId":null}}}`,
@@ -193,7 +194,7 @@ func TestGetEventsAuthorIsTheActingUserDigisacOrTheBot(t *testing.T) {
 				t.Fatalf("GetEvent: %v", err)
 			}
 			if !reflect.DeepEqual(got.Author, tc.want) {
-				t.Errorf("author = %s, want %s", dump(got.Author), dump(tc.want))
+				t.Errorf("author = %s, want %s", testutil.Dump(got.Author), testutil.Dump(tc.want))
 			}
 		})
 	}
@@ -208,16 +209,16 @@ func TestGetEventsTextIsTheTransferCommentOrTheRecordsText(t *testing.T) {
 	}{
 		"a transfer comment": {
 			ticketRecord(`{"ticketTransfer":true,"ticketTransferSnapshot":{"byUserId":"u1","comments":"Billing question"}}`),
-			ptr("Billing question"),
+			testutil.Ptr("Billing question"),
 		},
 		"a ticket record without a comment keeps its own text": {
 			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":"Closed by phone",` +
 				`"data":{"ticketClose":true,"ticketTransferSnapshot":{"comments":null}}}`,
-			ptr("Closed by phone"),
+			testutil.Ptr("Closed by phone"),
 		},
 		"a ticket record without a snapshot keeps its own text": {
 			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":"Opened by phone","data":{"ticketOpen":true}}`,
-			ptr("Opened by phone"),
+			testutil.Ptr("Opened by phone"),
 		},
 		"a ticket record with neither": {
 			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","text":null,"data":{"ticketClose":true}}`,
@@ -225,7 +226,7 @@ func TestGetEventsTextIsTheTransferCommentOrTheRecordsText(t *testing.T) {
 		},
 		"a summary": {
 			`{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary","text":"The customer asked for a refund"}`,
-			ptr("The customer asked for a refund"),
+			testutil.Ptr("The customer asked for a refund"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -234,7 +235,7 @@ func TestGetEventsTextIsTheTransferCommentOrTheRecordsText(t *testing.T) {
 				t.Fatalf("GetEvent: %v", err)
 			}
 			if !reflect.DeepEqual(got.Text, tc.want) {
-				t.Errorf("text = %s, want %s", dump(got.Text), dump(tc.want))
+				t.Errorf("text = %s, want %s", testutil.Dump(got.Text), testutil.Dump(tc.want))
 			}
 		})
 	}
@@ -247,7 +248,7 @@ func TestGetEventsAssignmentIsTheSnapshotOrNull(t *testing.T) {
 	}{
 		"an open to a Department": {
 			ticketRecord(`{"ticketOpen":true,"ticketTransferSnapshot":{"fromUserId":null,"fromDepartmentId":null,"toDepartmentId":"d1","toUserId":null}}`),
-			&activity.Assignment{To: activity.Party{Department: &activity.Ref{ID: "d1"}}},
+			&activity.Assignment{To: activity.Party{Department: &schema.Ref{ID: "d1"}}},
 		},
 		"a ticket record without a snapshot": {ticketRecord(`{"ticketClose":true}`), nil},
 		"a malformed snapshot":               {ticketRecord(`{"ticketClose":true,"ticketTransferSnapshot":"odd"}`), nil},
@@ -263,7 +264,7 @@ func TestGetEventsAssignmentIsTheSnapshotOrNull(t *testing.T) {
 				t.Fatalf("GetEvent: %v", err)
 			}
 			if !reflect.DeepEqual(got.Assignment, tc.want) {
-				t.Errorf("assignment = %s, want %s", dump(got.Assignment), dump(tc.want))
+				t.Errorf("assignment = %s, want %s", testutil.Dump(got.Assignment), testutil.Dump(tc.want))
 			}
 		})
 	}
@@ -310,15 +311,15 @@ func TestGetEventPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testing
 	}
 	want := activity.Event{
 		Base: activity.Base{
-			ID: "e1", Timestamp: *at("2026-11-20T13:00:00Z"),
+			ID: "e1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"),
 			// A malformed byUserId is absent: the record's User acted.
-			Author: activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
+			Author: activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1"), Name: testutil.Ptr("Ada")},
 		},
 		Type:       activity.EventTypeTicketTransfer,
-		Assignment: &activity.Assignment{From: activity.Party{User: &activity.Ref{ID: "u1"}}},
+		Assignment: &activity.Assignment{From: activity.Party{User: &schema.Ref{ID: "u1"}}},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("event =\n%s\nwant\n%s", dump(got), dump(want))
+		t.Errorf("event =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
 	}
 }
 
@@ -340,19 +341,19 @@ func TestListEventsReturnsTheEventModelsAndTheWindow(t *testing.T) {
 		t.Fatalf("ListEvents: %v", err)
 	}
 	if len(page.Items) != 2 {
-		t.Fatalf("items = %s, want 2", dump(page.Items))
+		t.Fatalf("items = %s, want 2", testutil.Dump(page.Items))
 	}
-	if got := page.Items[0]; got.Type != activity.EventTypeTicketTransfer || got.Assignment == nil || !reflect.DeepEqual(got.Text, ptr("Billing question")) {
-		t.Errorf("first item = %s, want the transfer", dump(got))
+	if got := page.Items[0]; got.Type != activity.EventTypeTicketTransfer || got.Assignment == nil || !reflect.DeepEqual(got.Text, testutil.Ptr("Billing question")) {
+		t.Errorf("first item = %s, want the transfer", testutil.Dump(got))
 	}
 	want := activity.Event{
-		Base: activity.Base{ID: "e2", Timestamp: *at("2026-11-20T14:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindDigisac}, Text: ptr("Refund")},
+		Base: activity.Base{ID: "e2", Timestamp: *testutil.At("2026-11-20T14:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindDigisac}, Text: testutil.Ptr("Refund")},
 		Type: activity.EventTypeSummary,
 	}
 	if !reflect.DeepEqual(page.Items[1], want) {
-		t.Errorf("second item =\n%s\nwant\n%s", dump(page.Items[1]), dump(want))
+		t.Errorf("second item =\n%s\nwant\n%s", testutil.Dump(page.Items[1]), testutil.Dump(want))
 	}
-	if !reflect.DeepEqual(page.Since, at("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, at("2026-11-02T12:00:00Z")) {
+	if !reflect.DeepEqual(page.Since, testutil.At("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, testutil.At("2026-11-02T12:00:00Z")) {
 		t.Errorf("window = %v, %v", page.Since, page.Until)
 	}
 	if page.Next == "" {
@@ -405,7 +406,7 @@ func TestListEventsOfTheLastPageHasNoNextToken(t *testing.T) {
 		t.Fatalf("ListEvents: %v", err)
 	}
 	if page.Next != "" || page.Items == nil {
-		t.Errorf("page = %s, want no next token and items []", dump(page))
+		t.Errorf("page = %s, want no next token and items []", testutil.Dump(page))
 	}
 }
 

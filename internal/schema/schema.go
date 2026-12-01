@@ -21,3 +21,39 @@ func Concise[T any](name string, value func(T) any) Field[T] {
 func Detailed[T any](name string, value func(T) any) Field[T] {
 	return Field[T]{Name: name, Value: value}
 }
+
+// Ref is a reference to another resource: its id, and its name when the
+// same API call returns it (else null).
+type Ref struct {
+	ID   string  `json:"id"`
+	Name *string `json:"name"`
+}
+
+// TicketRef is a reference to a Ticket, labelled by its protocol.
+type TicketRef struct {
+	ID       string  `json:"id"`
+	Protocol *string `json:"protocol"`
+}
+
+// MessageRef is a reference to a Message, labelled by its id alone.
+type MessageRef struct {
+	ID string `json:"id"`
+}
+
+// RefTo is a reference to the resource id whose name the call does not
+// return, or nil when ok is false: the record has no such resource. It
+// reads an optional id as RefTo(opt.Get()).
+func RefTo(id string, ok bool) *Ref {
+	if !ok {
+		return nil
+	}
+	return &Ref{ID: id}
+}
+
+// MessageRefTo is a reference to the Message id, or nil when ok is false.
+func MessageRefTo(id string, ok bool) *MessageRef {
+	if !ok {
+		return nil
+	}
+	return &MessageRef{ID: id}
+}

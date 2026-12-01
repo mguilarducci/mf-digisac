@@ -146,18 +146,8 @@ func listPage[T any](ctx context.Context, s *service, q ListQuery, list string, 
 	if err != nil {
 		return paging.Page[T]{}, err
 	}
-	page := paging.Page[T]{Items: make([]T, 0, len(w.Data)), Since: q.tok.Since, Until: q.tok.Until}
-	for _, r := range w.Data {
-		v, err := fromWire(r)
-		if err != nil {
-			return paging.Page[T]{}, err
-		}
-		page.Items = append(page.Items, v)
-	}
-	if last, hasLast := w.LastPage.Get(); q.tok.HasNext(len(w.Data), last, hasLast) {
-		page.Next = q.tok.Next().String()
-	}
-	return page, nil
+	last, hasLast := w.LastPage.Get()
+	return paging.PageOf(q.tok, w.Data, last, hasLast, fromWire)
 }
 
 // list fetches the page q resolved to, of the records of kind.
