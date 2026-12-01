@@ -80,11 +80,11 @@ func Window(since, until string, now time.Time) (time.Time, time.Time, error) {
 }
 
 // instant is the UTC time the value v of bound names at the instant now. A
-// time past year 9999 in UTC can't be printed as RFC 3339 (ADR 0003): it is
-// a BoundError too.
+// time outside the years 0 to 9999 in UTC can't be printed as RFC 3339 (ADR
+// 0003): it is a BoundError too.
 func instant(bound Bound, v string, now time.Time) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
-		if t.UTC().Year() > 9999 {
+		if y := t.UTC().Year(); y < 0 || y > 9999 {
 			return time.Time{}, &BoundError{Bound: bound, Value: v}
 		}
 		return t.UTC(), nil

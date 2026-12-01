@@ -96,3 +96,16 @@ func TestWindowRejectsABoundPastTheYear9999InUTC(t *testing.T) {
 		t.Errorf("Window = %v, want an until BoundError", err)
 	}
 }
+
+// Nor can it encode a year before 0: a bound with a positive offset in
+// year 0 lands there in UTC and is refused too.
+func TestWindowRejectsABoundBeforeTheYear0InUTC(t *testing.T) {
+	_, _, err := paging.Window("0000-01-01T00:00:00+01:00", "", now)
+	var be *paging.BoundError
+	if !errors.As(err, &be) || be.Bound != paging.BoundSince || !errors.Is(err, paging.ErrInvalidWindow) {
+		t.Errorf("Window = %v, want a since BoundError", err)
+	}
+	if err := paging.CheckWindowFlags("", "0000-01-01T00:00:00+01:00"); !errors.As(err, &be) || be.Bound != paging.BoundUntil {
+		t.Errorf("CheckWindowFlags = %v, want an until BoundError", err)
+	}
+}
