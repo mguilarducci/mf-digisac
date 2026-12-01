@@ -308,7 +308,7 @@ func TestResolveRefusesAResumedWindowThatDoesNotRunForward(t *testing.T) {
 
 // A list is scoped by exactly one non-empty Contact or Ticket id. Every
 // noun refuses any other scope before any request, with a *ScopeError
-// naming the scopes given.
+// naming the scopes given; messages reports it before its author filter.
 func TestResolveRefusesAnythingButExactlyOneNonEmptyScope(t *testing.T) {
 	for name, tc := range map[string]struct {
 		contact, ticket *string
@@ -327,7 +327,9 @@ func TestResolveRefusesAnythingButExactlyOneNonEmptyScope(t *testing.T) {
 			"comments": func(now time.Time) error { return resolveErr(p.ResolveComments(now)) },
 			"events":   func(now time.Time) error { return resolveErr(p.ResolveEvents(now)) },
 			"timeline": func(now time.Time) error { return resolveErr(p.ResolveTimeline(now)) },
-			"messages": func(now time.Time) error { return resolveErr(activity.MessageListParams{ListParams: p}.Resolve(now)) },
+			"messages": func(now time.Time) error {
+				return resolveErr(activity.MessageListParams{ListParams: p, Author: "digisac"}.Resolve(now))
+			},
 		} {
 			t.Run(name+"/"+noun, func(t *testing.T) {
 				err := resolve(time.Now())

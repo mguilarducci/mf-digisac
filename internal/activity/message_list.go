@@ -63,8 +63,11 @@ type MessageQuery struct {
 
 // Resolve is ListParams.ResolveComments for ListMessages, with the author
 // kept in the page token. An Author that is no AuthorFilter is
-// ErrInvalidAuthor.
+// ErrInvalidAuthor, checked after the scope, as every list checks it first.
 func (p MessageListParams) Resolve(now time.Time) (MessageQuery, error) {
+	if err := p.checkScope(); err != nil {
+		return MessageQuery{}, fmt.Errorf("resolve list: %w", err)
+	}
 	if p.Author != "" && !p.Author.IsValid() {
 		return MessageQuery{}, fmt.Errorf("resolve list: %w", &AuthorError{Value: p.Author})
 	}
