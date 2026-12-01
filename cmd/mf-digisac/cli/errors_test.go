@@ -289,3 +289,23 @@ func TestDomainSentinelsBehindTheCLIsChecksNameTheirFlags(t *testing.T) {
 		})
 	}
 }
+
+// One table holds every usage sentinel of internal/ with its flag words, so
+// listing a sentinel there is all it takes for it to exit 2 naming its flag.
+func TestEveryUsageSentinelIsAUsageErrorInItsFlagWords(t *testing.T) {
+	for _, u := range usageSentinels {
+		t.Run(u.sentinel.Error(), func(t *testing.T) {
+			e := AsError(fmt.Errorf("list: %w: detail", u.sentinel))
+			if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint {
+				t.Errorf("AsError = %+v, want usage_error, exit 2, the usage hint", e)
+			}
+			words := u.flag
+			if words == "" {
+				words = u.sentinel.Error()
+			}
+			if !strings.Contains(e.Message, words) || !strings.HasSuffix(e.Message, u.advice) {
+				t.Errorf("message = %q, want %q and the advice %q", e.Message, words, u.advice)
+			}
+		})
+	}
+}
