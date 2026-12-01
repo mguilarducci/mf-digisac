@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // Contact is a contact as GET /contacts and GET /contacts/:id return it,
@@ -126,9 +128,49 @@ type ContactCustomField struct {
 	Value json.RawMessage `json:"value"`
 }
 
-// ListContacts returns one page of contacts (GET /api/v1/contacts).
-func (c *Client) ListContacts(ctx context.Context, p PageParams) ([]Contact, error) {
-	return getPage[Contact](ctx, c, "/api/v1/contacts", url.Values{}, p)
+// ListContactsParams selects one page of contacts. An empty string or a nil
+// flag leaves that filter out.
+type ListContactsParams struct {
+	PageParams
+
+	// ServiceID keeps the contacts of one service.
+	ServiceID string
+	// Search keeps the contacts whose name, internal name, alternative
+	// name, number, e-mail or idFromService holds it, ignoring case.
+	Search string
+	// IsMe, IsGroup and IsBroadcast keep the contacts whose flag has this
+	// value.
+	IsMe        *bool
+	IsGroup     *bool
+	IsBroadcast *bool
+}
+
+// contactSearchKeys are the keys --search matches, in the API's where
+// syntax.
+var contactSearchKeys = []string{"name", "internalName", "alternativeName", "data.number", "data.email", "idFromService"}
+
+// ListContacts returns one page of contacts with their service and current
+// ticket, oldest first (GET /api/v1/contacts).
+func (c *Client) ListContacts(ctx context.Context, p ListContactsParams) (Page[Contact], error) {
+	q := url.Values{}
+	q.Set("include[0]", "service")
+	q.Set("include[1]", "currentTicket")
+	q.Set("order[0][0]", "createdAt")
+	q.Set("order[0][1]", "ASC")
+	if p.ServiceID != "" {
+		q.Set("where[serviceId]", p.ServiceID)
+	}
+	if p.Search != "" {
+		for i, key := range contactSearchKeys {
+			q.Set(fmt.Sprintf("where[$or][%d][%s][$iLike]", i, key), "%"+p.Search+"%")
+		}
+	}
+	for key, v := range map[string]*bool{"isMe": p.IsMe, "isGroup": p.IsGroup, "isBroadcast": p.IsBroadcast} {
+		if v != nil {
+			q.Set("where["+key+"]", strconv.FormatBool(*v))
+		}
+	}
+	return getPage[Contact](ctx, c, "/api/v1/contacts", q, p.PageParams)
 }
 
 // GetContact returns the contact id with its service, current ticket, tags
