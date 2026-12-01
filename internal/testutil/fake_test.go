@@ -69,12 +69,17 @@ func TestFakeDigisacServesThePageAskedFor(t *testing.T) {
 
 func TestFakeDigisacLaterRoutesReplaceEarlierOnes(t *testing.T) {
 	srv := NewFakeDigisac(t,
-		Routes{"/api/v1/me": {"": `{"id":"u1"}`}},
+		Routes{"/api/v1/me": {"": `{"id":"u1"}`, "2": `{"id":"u1-page-2"}`}},
 		Routes{"/api/v1/me": {"": `{"id":"u2"}`}},
 	)
 
 	if _, body := get(t, srv.URL+"/api/v1/me", FakeToken); body != `{"id":"u2"}` {
 		t.Errorf("body = %q, want the overriding route", body)
+	}
+	// The later route replaces the whole path, so the earlier route's page 2
+	// is gone, not merged in.
+	if status, _ := get(t, srv.URL+"/api/v1/me?page=2", FakeToken); status != http.StatusNotFound {
+		t.Errorf("GET page 2 = %d, want 404", status)
 	}
 }
 
