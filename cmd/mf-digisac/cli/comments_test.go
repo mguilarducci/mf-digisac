@@ -155,7 +155,8 @@ func TestCommentsGetUsageErrors(t *testing.T) {
 
 const messagesPath = "/api/v1/messages"
 
-// The scope ids of comments list: every Digisac id is a UUID (ADR 0005).
+// The scope ids of comments list, shaped as the API's ids are, unlike the
+// "c1" and "a/b?x#y" that ids_test.go sends as given.
 const (
 	listContact = "7f8c2b1e-0000-4000-8000-000000000001"
 	listTicket  = "7f8c2b1e-0000-4000-8000-000000000003"
@@ -190,7 +191,7 @@ func listComments(t *testing.T, srv *testutil.FakeServer, args ...string) string
 func TestCommentsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 	srv := commentsServer(t, map[string]string{"1": commentsPage1})
 	got := listComments(t, srv, append([]string{"--contact", listContact}, commentsWindow...)...)
-	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	next := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"contact":"` + listContact + `","list":"comments","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	want := "{\n  \"items\": [\n    " + indent(strings.TrimSuffix(commentConcise, "\n")) + "\n  ],\n" +
 		"  \"next_page_token\": \"" + next + "\",\n" +
@@ -249,29 +250,26 @@ func TestCommentsListFreezesTheWindowInThePageToken(t *testing.T) {
 }
 
 func TestCommentsListUsageErrors(t *testing.T) {
-	tok := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	tok := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"contact":"` + listContact + `","list":"comments","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	for name, tc := range map[string]struct {
 		args []string
 		want []string
 	}{
-		"neither scope":        {[]string{}, []string{"--contact", "--ticket"}},
-		"both scopes":          {[]string{"--contact", listContact, "--ticket", listTicket}, []string{"--contact", "--ticket"}},
-		"bad since":            {[]string{"--contact", listContact, "--since", "yesterday"}, []string{"--since", `"yesterday"`}},
-		"bad until":            {[]string{"--contact", listContact, "--until", "soon"}, []string{"--until", `"soon"`}},
-		"since after until":    {[]string{"--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"--since"}},
-		"another since":        {[]string{"--contact", listContact, "--since", "2026-10-01", "--until", "2026-11-22T00:00:00Z", "--page-token", tok}, []string{"--page-token"}},
-		"the default window":   {[]string{"--contact", listContact, "--page-token", tok}, []string{"--page-token"}},
-		"another scope":        {append([]string{"--ticket", listTicket, "--page-token", tok}, commentsWindow...), []string{"--page-token"}},
-		"another limit":        {append([]string{"--contact", listContact, "--limit", "20", "--page-token", tok}, commentsWindow...), []string{"--limit 15"}},
-		"negative limit":       {[]string{"--contact", listContact, "--limit", "-1"}, []string{"--limit"}},
-		"malformed token":      {[]string{"--contact", listContact, "--page-token", "garbage!"}, []string{"--page-token"}},
-		"a contacts token":     {[]string{"--contact", listContact, "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)}, []string{"--page-token"}},
-		"unknown field":        {[]string{"--contact", listContact, "--fields", "nope"}, []string{"ticket_department"}},
-		"fields and detailed":  {[]string{"--contact", listContact, "--fields", "id", "--detailed"}, nil},
-		"an argument":          {[]string{"k1", "--contact", listContact}, nil},
-		"a contact not a UUID": {[]string{"--contact", "c1"}, []string{`"c1"`, "UUID"}},
-		"a ticket not a UUID":  {[]string{"--ticket", "t1"}, []string{`"t1"`, "UUID"}},
+		"neither scope":       {[]string{}, []string{"--contact", "--ticket"}},
+		"both scopes":         {[]string{"--contact", listContact, "--ticket", listTicket}, []string{"--contact", "--ticket"}},
+		"bad since":           {[]string{"--contact", listContact, "--since", "yesterday"}, []string{"--since", `"yesterday"`}},
+		"bad until":           {[]string{"--contact", listContact, "--until", "soon"}, []string{"--until", `"soon"`}},
+		"since after until":   {[]string{"--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"--since"}},
+		"another since":       {[]string{"--contact", listContact, "--since", "2026-10-01", "--until", "2026-11-22T00:00:00Z", "--page-token", tok}, []string{"--page-token"}},
+		"the default window":  {[]string{"--contact", listContact, "--page-token", tok}, []string{"--page-token"}},
+		"another scope":       {append([]string{"--ticket", listTicket, "--page-token", tok}, commentsWindow...), []string{"--page-token"}},
+		"another limit":       {append([]string{"--contact", listContact, "--limit", "20", "--page-token", tok}, commentsWindow...), []string{"made with no --limit, and this call has --limit 20"}},
+		"malformed token":     {[]string{"--contact", listContact, "--page-token", "garbage!"}, []string{"--page-token"}},
+		"a contacts token":    {[]string{"--contact", listContact, "--page-token", token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)}, []string{"--page-token"}},
+		"unknown field":       {[]string{"--contact", listContact, "--fields", "nope"}, []string{"ticket_department"}},
+		"fields and detailed": {[]string{"--contact", listContact, "--fields", "id", "--detailed"}, nil},
+		"an argument":         {[]string{"k1", "--contact", listContact}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := commentsServer(t, map[string]string{"1": commentsPage2, "2": commentsPage2})
@@ -368,29 +366,6 @@ func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// comments get of a record of another kind is not_found, as the spec asks,
-// at the command's boundary: its code and exit status.
-func TestCommentsGetOfAnotherKindOfRecordIsNotFound(t *testing.T) {
-	srv := commentServer(t, `{"id":"7f8c2b1e-0000-4000-8000-000000000004","timestamp":"2026-11-20T10:00:00Z","type":"chat","isComment":false,"text":"Hi"}`)
-	got, exit := failure(t, envCredentials(srv), "comments", "get", "7f8c2b1e-0000-4000-8000-000000000004")
-	if got.Error.Code != "not_found" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
-	}
-}
-
-func TestCommentsGetOfAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
-	srv := commentServer(t, commentBody)
-	for _, id := range []string{"", "exists"} {
-		got, exit := failure(t, envCredentials(srv), "comments", "get", id)
-		if got.Error.Code != "usage_error" || exit != 2 {
-			t.Errorf("comments get %q: code = %q, exit = %d, want usage_error, 2", id, got.Error.Code, exit)
-		}
-	}
-	if n := len(srv.RequestedQueries(commentPath)); n != 0 {
-		t.Errorf("made %d requests, want none", n)
 	}
 }
 

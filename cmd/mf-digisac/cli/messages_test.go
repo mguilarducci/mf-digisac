@@ -231,7 +231,7 @@ func messagesServer(t *testing.T, pages map[string]string) *testutil.FakeServer 
 func TestMessagesListPrintsTheEnvelopeWithReactionsAsMessages(t *testing.T) {
 	srv := messagesServer(t, map[string]string{"1": messagesPage1})
 	got := listMessagesCmd(t, srv, append([]string{"--contact", listContact, "--author", "contact"}, messagesWindow...)...)
-	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	next := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"author":"contact","contact":"` + listContact + `","list":"messages","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	reaction := `{
   "id": "m2",
@@ -285,7 +285,7 @@ func TestMessagesListDetailedAndFields(t *testing.T) {
 }
 
 func TestMessagesListUsageErrors(t *testing.T) {
-	tok := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
+	tok := token(`{"page":2,"per_page":null,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"author":"user","contact":"` + listContact + `","list":"messages","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	for name, tc := range map[string]struct {
 		args []string
@@ -297,7 +297,6 @@ func TestMessagesListUsageErrors(t *testing.T) {
 		"another author":      {append([]string{"--contact", listContact, "--author", "bot", "--page-token", tok}, messagesWindow...), []string{"--page-token"}},
 		"no author":           {append([]string{"--contact", listContact, "--page-token", tok}, messagesWindow...), []string{"--page-token"}},
 		"bad since":           {[]string{"--contact", listContact, "--since", "yesterday"}, []string{"--since"}},
-		"negative limit":      {[]string{"--contact", listContact, "--limit", "-1"}, []string{"--limit"}},
 		"malformed token":     {[]string{"--contact", listContact, "--page-token", "garbage!"}, []string{"--page-token"}},
 		"unknown field":       {[]string{"--contact", listContact, "--fields", "reactions"}, []string{"deleted_at"}},
 		"fields and detailed": {[]string{"--contact", listContact, "--fields", "id", "--detailed"}, nil},

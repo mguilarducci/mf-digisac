@@ -11,17 +11,15 @@ import (
 // value never fails the object that holds it. Required keys are checked by
 // the domain, which reads them through Opt too.
 type Opt[T any] struct {
-	v    T
-	set  bool
-	null bool
-	bad  bool
+	v   T
+	set bool
+	bad bool
 }
 
 // UnmarshalJSON sets o when b decodes as a T, and leaves it unset otherwise.
 func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 	*o = Opt[T]{}
 	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
-		o.null = true
 		return nil
 	}
 	var v T
@@ -36,10 +34,6 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 // Malformed reports whether the key held a value of the wrong JSON type.
 // An absent key and a null are unset but not malformed.
 func (o Opt[T]) Malformed() bool { return o.bad }
-
-// absent reports whether the key was left out: unset, and neither null nor
-// malformed.
-func (o Opt[T]) absent() bool { return !o.set && !o.null && !o.bad }
 
 // Get returns the value and whether it is set.
 func (o Opt[T]) Get() (T, bool) { return o.v, o.set }
@@ -74,7 +68,7 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 	*t = Time{}
 	raw, ok := s.Get()
 	if !ok {
-		t.Opt = Opt[time.Time]{null: s.null, bad: s.bad}
+		t.Opt = Opt[time.Time]{bad: s.bad}
 		return nil
 	}
 	// time.Time.MarshalJSON refuses a year past 9999, which a late

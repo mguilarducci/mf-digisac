@@ -13,12 +13,6 @@ func CommentFields() []schema.Field[Comment] {
 	return baseFields(func(c Comment) Base { return c.Base }, nil, nil)
 }
 
-// BaseFields is the Activity base in print order: what the Timeline prints
-// for an Activity whose kind can't be told.
-func BaseFields() []schema.Field[Base] {
-	return baseFields(func(b Base) Base { return b }, nil, nil)
-}
-
 // EventFields is the Event schema in print order: the Concise base, the
 // Event's type and assignment, then what every Detailed view adds.
 func EventFields() []schema.Field[Event] {

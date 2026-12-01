@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -95,9 +96,9 @@ func pickFields[T any](all []schema.Field[T], names []string) ([]schema.Field[T]
 
 // addPageFlags adds the pagination flags of every list: --limit and
 // --page-token.
-func addPageFlags(cmd *cobra.Command, limit *int, token *string) {
-	cmd.Flags().IntVar(limit, "limit", paging.DefaultLimit,
-		fmt.Sprintf("Items per page, at most %d (0 means %d)", paging.MaxLimit, paging.DefaultLimit))
+func addPageFlags(cmd *cobra.Command, limit **int, token *string) {
+	cmd.Flags().Var(limitFlag{limit}, "limit",
+		"Items per page, sent to the API as given (default: the API's own)")
 	cmd.Flags().StringVar(token, "page-token", "",
 		"The next_page_token of the previous page; repeat that call's other flags unchanged")
 }
@@ -211,3 +212,45 @@ func joinValues[T ~string](values []T) string {
 	}
 	return strings.Join(out, ", ")
 }
+
+// limitFlag is --limit: the page size the user typed, sent to the API as
+// it is, or nil when the flag is not given, so the API's own default
+// applies.
+type limitFlag struct{ n **int }
+
+func (f limitFlag) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return fmt.Errorf("%q is not a whole number", s)
+	}
+	*f.n = &n
+	return nil
+}
+
+func (f limitFlag) String() string {
+	if f.n == nil || *f.n == nil {
+		return ""
+	}
+	return strconv.Itoa(**f.n)
+}
+
+func (limitFlag) Type() string { return "int" }
+
+// optionalFlag is a string flag that stays nil until it is given, so the
+// domain tells a flag not given from one given empty.
+type optionalFlag[T ~string] struct{ v **T }
+
+func (f optionalFlag[T]) Set(s string) error {
+	v := T(s)
+	*f.v = &v
+	return nil
+}
+
+func (f optionalFlag[T]) String() string {
+	if f.v == nil || *f.v == nil {
+		return ""
+	}
+	return string(**f.v)
+}
+
+func (optionalFlag[T]) Type() string { return "string" }

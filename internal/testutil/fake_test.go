@@ -100,3 +100,16 @@ func TestFakeDigisacUnknownPathOrPageIsNotFound(t *testing.T) {
 		}
 	}
 }
+
+func TestFakeDigisacRecordsTheEscapedPathOfEveryRequest(t *testing.T) {
+	srv := NewFakeDigisac(t, Routes{"/api/v1/me": {"": `{}`}})
+
+	for _, path := range []string{"/api/v1/me", "/api/v1/messages/a%2Fb", "/api/v1/messages/%2E%2E?x=1"} {
+		get(t, srv.URL+path, FakeToken)
+	}
+
+	want := []string{"/api/v1/me", "/api/v1/messages/a%2Fb", "/api/v1/messages/%2E%2E"}
+	if got := srv.RequestedPaths(); !reflect.DeepEqual(got, want) {
+		t.Errorf("paths = %q, want %q", got, want)
+	}
+}
