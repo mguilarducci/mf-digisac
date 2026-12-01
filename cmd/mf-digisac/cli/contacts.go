@@ -14,8 +14,10 @@ func newContactsCmd() *cobra.Command {
 		Use:   "contacts",
 		Short: "Read the Contacts of the Account",
 		Long:  `Commands for reading Contacts: the people, groups and broadcast lists the Account talks to.`,
-		Args:  usageArgs(cobra.NoArgs),
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Example: `  # One Contact, in the Concise view
+  mf-digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001`,
+		Args: usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(newContactsGetCmd())
 	return cmd

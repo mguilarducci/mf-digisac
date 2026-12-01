@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -34,12 +33,16 @@ func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           executable,
 		Short:         "A read-only CLI for the Digisac API.",
-		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		// No Args: cobra then rejects an unknown command while it resolves
 		// the command line, before --help can print the root's help.
-		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if v, _ := cmd.Flags().GetBool("version"); v { //nolint:errcheck // the flag is defined below
+				return writeVersion(cmd)
+			}
+			return cmd.Help()
+		},
 	}
 	// When run as an mf plugin (`mf digisac ...`), show that in help/usage.
 	if name := commandName(); name != executable {
@@ -48,10 +51,11 @@ func NewRootCmd() *cobra.Command {
 	// --json switches agent-help to its structured form. Data commands print
 	// only JSON for now, so there it changes nothing (ADR 0002).
 	cmd.PersistentFlags().Bool("json", false, "Print JSON (agent-help: the structured form; elsewhere JSON is the only output for now)")
-	// --version prints exactly what the version command prints. The JSON
-	// goes in as a quoted template string, so no version text can act as
-	// template syntax.
-	cmd.SetVersionTemplate(`{{print ` + strconv.Quote(versionJSON()) + `}}`)
+	// --version is ours, not cobra's: cobra prints a failed write's error
+	// as text on stdout, and checks the flag before the arguments. Ours runs
+	// in RunE, after an unknown command was rejected, and writes as the
+	// version command does.
+	cmd.Flags().BoolP("version", "v", false, "Print the plugin version")
 	cmd.SetFlagErrorFunc(flagError)
 	cmd.AddCommand(newContactsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	// Add cobra's completion command now rather than at Execute, so its
@@ -71,13 +75,16 @@ func newVersionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print the plugin version",
 		Args:  usageArgs(cobra.NoArgs),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if _, err := io.WriteString(cmd.OutOrStdout(), versionJSON()); err != nil {
-				return fmt.Errorf("write version: %w", err)
-			}
-			return nil
-		},
+		RunE:  func(cmd *cobra.Command, _ []string) error { return writeVersion(cmd) },
 	}
+}
+
+// writeVersion prints what version and --version print.
+func writeVersion(cmd *cobra.Command) error {
+	if _, err := io.WriteString(cmd.OutOrStdout(), versionJSON()); err != nil {
+		return fmt.Errorf("write version: %w", err)
+	}
+	return nil
 }
 
 // versionJSON is what version and --version print.

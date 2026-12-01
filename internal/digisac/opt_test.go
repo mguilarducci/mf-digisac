@@ -79,3 +79,17 @@ func TestTimeDecodesLeniently(t *testing.T) {
 		})
 	}
 }
+
+// time.Time.MarshalJSON refuses a year past 9999, so a timestamp that
+// reaches it in UTC is unset rather than a render failure.
+func TestTimePastTheJSONYearRangeIsUnset(t *testing.T) {
+	var got struct {
+		At digisac.Time `json:"at"`
+	}
+	if err := json.Unmarshal([]byte(`{"at":"9999-12-31T23:00:00-05:00"}`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := got.At.Get(); ok {
+		t.Errorf("At = %v, want unset", v)
+	}
+}

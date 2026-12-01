@@ -13,7 +13,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-const contactPath = "/api/v1/contacts/c1"
+const contactPath = "/api/v1/contacts/7f8c2b1e-0000-4000-8000-000000000001"
 
 // fullContact is a wire Contact with every key the CLI reads set, plus keys
 // it leaves out on purpose.
@@ -85,7 +85,7 @@ func newService(t *testing.T, routes testutil.Routes) (contact.Service, *testuti
 func getContact(t *testing.T, body string) (contact.Contact, error) {
 	t.Helper()
 	svc, _ := newService(t, testutil.Routes{contactPath: {"": body}})
-	return svc.Get(context.Background(), "c1")
+	return svc.Get(context.Background(), "7f8c2b1e-0000-4000-8000-000000000001")
 }
 
 func TestGetReturnsTheContactModel(t *testing.T) {
@@ -129,7 +129,7 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 		DefaultDepartment:    &schema.Ref{ID: "d1"},
 		Person:               &schema.Ref{ID: "p1"},
 		Block: &contact.Block{
-			Blocked: true, Level: &level, ByUser: &schema.Ref{ID: "u9"},
+			Blocked: testutil.Ptr(true), Level: &level, ByUser: &schema.Ref{ID: "u9"},
 			At: testutil.At("2026-01-20T08:00:00Z"), Description: testutil.Ptr("spam"),
 		},
 		Info: &contact.Info{
@@ -160,7 +160,7 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 
 func TestGetAsksForTheServiceTicketTagsAndCustomFields(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{contactPath: {"": fullContact}})
-	if _, err := svc.Get(context.Background(), "c1"); err != nil {
+	if _, err := svc.Get(context.Background(), "7f8c2b1e-0000-4000-8000-000000000001"); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	queries := srv.RequestedQueries(contactPath)
@@ -200,25 +200,6 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get =\n%s\nwant\n%s", testutil.Dump(got), testutil.Dump(want))
-	}
-}
-
-func TestGetTellsTheContactTypeFromItsFlags(t *testing.T) {
-	for flags, want := range map[string]contact.Type{
-		`"isMe":false,"isGroup":true`:                      contact.TypeGroup,
-		`"isMe":false,"isGroup":false,"isBroadcast":true`:  contact.TypeBroadcast,
-		`"isMe":false,"isGroup":false,"isBroadcast":false`: contact.TypeIndividual,
-		`"isMe":true`:                contact.TypeSelf,
-		`"isMe":true,"isGroup":true`: contact.TypeSelf,
-		`"isMe":false,"isGroup":true,"isBroadcast":true`: contact.TypeGroup,
-	} {
-		got, err := getContact(t, `{"id":"c1",`+flags+`}`)
-		if err != nil {
-			t.Fatalf("Get(%s): %v", flags, err)
-		}
-		if got.Type == nil || *got.Type != want {
-			t.Errorf("Get(%s).Type = %v, want %q", flags, got.Type, want)
-		}
 	}
 }
 
@@ -325,31 +306,51 @@ func TestGetOfAnIDOfTheWrongJSONTypeIsAnUnexpectedResponse(t *testing.T) {
 
 func TestGetPassesTheClientSentinelsThrough(t *testing.T) {
 	svc, _ := newService(t, testutil.Routes{})
-	_, err := svc.Get(context.Background(), "c1")
+	_, err := svc.Get(context.Background(), "7f8c2b1e-0000-4000-8000-000000000001")
 	if !errors.Is(err, digisac.ErrNotFound) {
 		t.Errorf("err = %v, want it to wrap ErrNotFound", err)
 	}
 }
 
-// The API leaves a false flag out, so an absent isMe, isGroup or
-// isBroadcast is false; only an explicit null leaves the type null.
-func TestGetReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
-	for flags, want := range map[string]*contact.Type{
-		``:                                   testutil.Ptr(contact.TypeIndividual),
-		`,"isMe":false`:                      testutil.Ptr(contact.TypeIndividual),
-		`,"isMe":false,"isGroup":false`:      testutil.Ptr(contact.TypeIndividual),
-		`,"isGroup":true`:                    testutil.Ptr(contact.TypeGroup),
-		`,"isBroadcast":true`:                testutil.Ptr(contact.TypeBroadcast),
-		`,"isMe":false,"isBroadcast":null`:   nil,
-		`,"isMe":null,"isGroup":false`:       nil,
-		`,"isGroup":null,"isBroadcast":true`: nil,
-	} {
-		got, err := getContact(t, `{"id":"c1"`+flags+`}`)
-		if err != nil {
-			t.Fatalf("Get(%s): %v", flags, err)
+// An id that is not a UUID never reaches the API: "exists" would otherwise
+// hit GET /contacts/exists, a route the CLI does not call.
+func TestGetRefusesAnIDThatIsNotAUUID(t *testing.T) {
+	for _, id := range []string{"exists", "", "c1", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
+		svc, srv := newService(t, testutil.Routes{})
+		_, err := svc.Get(context.Background(), id)
+		if !errors.Is(err, contact.ErrInvalidID) {
+			t.Errorf("Get(%q) err = %v, want ErrInvalidID", id, err)
 		}
-		if !reflect.DeepEqual(got.Type, want) {
-			t.Errorf("Get(%s).Type = %v, want %v", flags, testutil.Dump(got.Type), testutil.Dump(want))
+		if q := srv.RequestedQueries("/api/v1/contacts/" + id); len(q) != 0 {
+			t.Errorf("Get(%q) sent %d requests, want none", id, len(q))
+		}
+	}
+}
+
+func TestGetTakesTheCurrentTicketIDFromTheIncludedTicket(t *testing.T) {
+	for name, ids := range map[string]string{
+		"absent":    ``,
+		"malformed": `"currentTicketId":7,`,
+	} {
+		got, err := getContact(t, `{"id":"c1",`+ids+`"currentTicket":{"id":"t1","protocol":"2026-1"}}`)
+		if err != nil {
+			t.Fatalf("%s: Get: %v", name, err)
+		}
+		want := &schema.TicketRef{ID: "t1", Protocol: testutil.Ptr("2026-1")}
+		if !reflect.DeepEqual(got.CurrentTicket, want) {
+			t.Errorf("%s currentTicketId: CurrentTicket = %s, want %s", name, testutil.Dump(got.CurrentTicket), testutil.Dump(want))
+		}
+	}
+}
+
+func TestGetKeepsAnUnknownBlockStatusNull(t *testing.T) {
+	for _, block := range []string{``, `"block":null,`, `"block":"yes",`} {
+		got, err := getContact(t, `{"id":"c1",`+block+`"dataBlock":{"level":3}}`)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if got.Block == nil || got.Block.Blocked != nil {
+			t.Errorf("%s: Block = %s, want blocked null beside the level", block, testutil.Dump(got.Block))
 		}
 	}
 }

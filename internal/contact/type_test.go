@@ -31,10 +31,18 @@ var typeRecords = map[string]struct {
 	"isBroadcast absent":          {map[string]any{"isMe": false, "isGroup": false, "isBroadcast": absentFlag{}}, testutil.Ptr(contact.TypeIndividual)},
 	"every flag null":             {map[string]any{"isMe": nil, "isGroup": nil, "isBroadcast": nil}, nil},
 	"a group with isMe of a type": {map[string]any{"isMe": "no", "isGroup": true, "isBroadcast": false}, nil},
+	"self wins over group":        {map[string]any{"isMe": true, "isGroup": true, "isBroadcast": absentFlag{}}, testutil.Ptr(contact.TypeSelf)},
+	"group wins over broadcast":   {map[string]any{"isMe": false, "isGroup": true, "isBroadcast": true}, testutil.Ptr(contact.TypeGroup)},
+	"every flag absent":           {map[string]any{"isMe": absentFlag{}, "isGroup": absentFlag{}, "isBroadcast": absentFlag{}}, testutil.Ptr(contact.TypeIndividual)},
+	"only isGroup":                {map[string]any{"isMe": absentFlag{}, "isGroup": true, "isBroadcast": absentFlag{}}, testutil.Ptr(contact.TypeGroup)},
+	"only isBroadcast":            {map[string]any{"isMe": absentFlag{}, "isGroup": absentFlag{}, "isBroadcast": true}, testutil.Ptr(contact.TypeBroadcast)},
+	"isGroup null, a broadcast":   {map[string]any{"isMe": absentFlag{}, "isGroup": nil, "isBroadcast": true}, nil},
 }
 
-// The type a Contact prints comes from the same table --type sends as its
-// where (see TestListFiltersInTheAPIQuery). get still returns the Contact
+// The type a Contact prints comes from the type table, one Where per Type.
+// The API leaves a false flag out, so an absent flag is false; only an
+// explicit null, or a value of the wrong type, leaves the type null. get
+// still returns the Contact
 // when no type keeps it: a type is a field of a resource, not what makes
 // it one.
 func TestTheTypeTableTypesTheSampleContacts(t *testing.T) {
@@ -51,7 +59,7 @@ func TestTheTypeTableTypesTheSampleContacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			svc, _ := newService(t, testutil.Routes{contactPath: {"": string(body)}})
-			c, err := svc.Get(context.Background(), "c1")
+			c, err := svc.Get(context.Background(), "7f8c2b1e-0000-4000-8000-000000000001")
 			if err != nil {
 				t.Fatalf("Get: %v, want the Contact whatever its flags", err)
 			}

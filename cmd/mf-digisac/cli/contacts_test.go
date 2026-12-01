@@ -1,13 +1,15 @@
 package cli
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-const contactPath = "/api/v1/contacts/c1"
+const contactPath = "/api/v1/contacts/7f8c2b1e-0000-4000-8000-000000000001"
 
 // contactBody is the fake API's contact c1. Besides the keys the CLI prints,
 // it carries keys that must never reach stdout.
@@ -112,7 +114,7 @@ func contactServer(t *testing.T, body string) *testutil.FakeServer {
 func getContactCmd(t *testing.T, args ...string) string {
 	t.Helper()
 	srv := contactServer(t, contactBody)
-	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"contacts", "get", "c1"}, args...)...)
+	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"}, args...)...)
 	if err != nil {
 		t.Fatalf("contacts get %v: %v", args, err)
 	}
@@ -171,9 +173,9 @@ func TestContactsGetUsageErrors(t *testing.T) {
 		want []string
 	}{
 		"no id":               {[]string{"contacts", "get"}, nil},
-		"unknown field":       {[]string{"contacts", "get", "c1", "--fields", "id,nope"}, []string{`"nope"`, "id, name, internal_name", "custom_fields"}},
-		"empty fields":        {[]string{"contacts", "get", "c1", "--fields", ""}, nil},
-		"fields and detailed": {[]string{"contacts", "get", "c1", "--fields", "id", "--detailed"}, []string{"--fields", "--detailed"}},
+		"unknown field":       {[]string{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001", "--fields", "id,nope"}, []string{`"nope"`, "id, name, internal_name", "custom_fields"}},
+		"empty fields":        {[]string{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001", "--fields", ""}, nil},
+		"fields and detailed": {[]string{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001", "--fields", "id", "--detailed"}, []string{"--fields", "--detailed"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, exit := failure(t, envCredentials(srv), tc.args...)
@@ -189,5 +191,81 @@ func TestContactsGetUsageErrors(t *testing.T) {
 	}
 	if n := len(srv.RequestedQueries(contactPath)); n != 0 {
 		t.Errorf("usage errors made %d API calls, want 0", n)
+	}
+}
+
+// contactsGetFails runs contacts get against srv and returns its error line.
+func contactsGetFails(t *testing.T, srv *testutil.FakeServer, id string) (errorLine, int) {
+	t.Helper()
+	return failure(t, envCredentials(srv), "contacts", "get", id)
+}
+
+func TestContactsGetAsksForTheIncludesItPrints(t *testing.T) {
+	srv := contactServer(t, contactBody)
+	if _, _, err := run(t, envCredentials(srv), "", "contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"); err != nil {
+		t.Fatal(err)
+	}
+	q := srv.RequestedQueries(contactPath)
+	if len(q) != 1 {
+		t.Fatalf("queries = %v, want one", q)
+	}
+	for key, want := range map[string]string{
+		"include[0]":             "service",
+		"include[1]":             "currentTicket",
+		"include[2]":             "tags",
+		"include[3][model]":      "customFieldValues",
+		"include[3][include][0]": "customField",
+		"formatCustomFields":     "true",
+	} {
+		if got := q[0].Get(key); got != want {
+			t.Errorf("query %s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestContactsGetMapsTheAPIOutcomesToCodes(t *testing.T) {
+	const id = "7f8c2b1e-0000-4000-8000-000000000001"
+	for name, c := range map[string]struct {
+		srv  *testutil.FakeServer
+		code string
+	}{
+		"404":            {testutil.NewFakeDigisac(t, defaultRoutes), "not_found"},
+		"empty response": {contactServer(t, ""), "not_found"},
+		"no usable id":   {contactServer(t, `{"name":"Maria"}`), "unexpected_response"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := contactsGetFails(t, c.srv, id)
+			if got.Error.Code != c.code || exit != 1 {
+				t.Errorf("code = %q, exit = %d, want %s, 1", got.Error.Code, exit, c.code)
+			}
+		})
+	}
+	t.Run("upstream failure", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"message":"down"}`, http.StatusBadGateway)
+		}))
+		t.Cleanup(srv.Close)
+		got, exit := failure(t, map[string]string{"DIGISAC_URL": srv.URL + "/api/v1", "DIGISAC_TOKEN": testutil.FakeToken}, "contacts", "get", id)
+		if got.Error.Code != "api_error" || exit != 1 {
+			t.Errorf("code = %q, exit = %d, want api_error, 1", got.Error.Code, exit)
+		}
+	})
+}
+
+func TestContactsGetOfAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
+	srv := fakeDigisac(t)
+	got, exit := contactsGetFails(t, srv, "exists")
+	if got.Error.Code != "usage_error" || exit != 2 {
+		t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+	}
+}
+
+func TestContactsHasAnExample(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "contacts", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, "Examples:\n") || !strings.Contains(stdout, "contacts get ") {
+		t.Errorf("contacts --help has no contacts get example:\n%s", stdout)
 	}
 }

@@ -73,7 +73,9 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 		t.Opt = Opt[time.Time]{null: s.null, bad: s.bad}
 		return nil
 	}
-	if v, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+	// time.Time.MarshalJSON refuses a year past 9999, which a late
+	// timestamp with a negative offset reaches in UTC: that is unset too.
+	if v, err := time.Parse(time.RFC3339Nano, raw); err == nil && v.UTC().Year() <= 9999 {
 		t.Opt = Opt[time.Time]{v: v.UTC(), set: true}
 		return nil
 	}

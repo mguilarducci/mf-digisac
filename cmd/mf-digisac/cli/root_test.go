@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"reflect"
@@ -181,5 +183,47 @@ func TestExamplesNameThePluginCommandUnderMF(t *testing.T) {
 	}
 	if want := pluginName + " auth login"; !strings.Contains(stdout, want) {
 		t.Errorf("help = %q, want examples running %q", stdout, want)
+	}
+}
+
+func TestVersionFlagWithAnUnknownWordIsAUsageError(t *testing.T) {
+	got, exit := failure(t, nil, "vershun", "--version")
+	if got.Error.Code != "usage_error" || exit != 2 {
+		t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+	}
+}
+
+// failFirstWriter refuses its first write and keeps the later ones.
+type failFirstWriter struct {
+	failed bool
+	later  bytes.Buffer
+}
+
+func (w *failFirstWriter) Write(p []byte) (int, error) {
+	if !w.failed {
+		w.failed = true
+		return 0, errors.New("stdout write failed")
+	}
+	return w.later.Write(p)
+}
+
+// A --version that cannot write reports it once, through main's JSON line,
+// as the version command does: nothing else reaches stdout or stderr.
+func TestVersionFlagWriteFailureIsOnlyTheErrorLine(t *testing.T) {
+	for _, args := range [][]string{{"--version"}, {"version"}} {
+		isolate(t, nil)
+		var stderr bytes.Buffer
+		stdout := &failFirstWriter{}
+		cmd := NewRootCmd()
+		cmd.SetArgs(args)
+		cmd.SetOut(stdout)
+		cmd.SetErr(&stderr)
+		err := cmd.Execute()
+		if e := AsError(err); err == nil || e.Code != CodeError {
+			t.Errorf("%v: err = %v, want a runtime error", args, err)
+		}
+		if stderr.Len() != 0 || stdout.later.Len() != 0 {
+			t.Errorf("%v: stdout = %q, stderr = %q, want nothing beside main's error line", args, stdout.later.String(), stderr.String())
+		}
 	}
 }

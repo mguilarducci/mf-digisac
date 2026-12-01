@@ -76,7 +76,7 @@ func TestNotAuthenticatedExits4WithAHintToLogIn(t *testing.T) {
 func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 	for _, args := range [][]string{
 		{"auth", "status"},
-		{"contacts", "get", "c1"},
+		{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			got, exit := failure(t, nil, args...)
@@ -149,7 +149,7 @@ func TestAGetErrorNamesItsCallOnce(t *testing.T) {
 	t.Cleanup(srv.Close)
 	env := map[string]string{"DIGISAC_URL": srv.URL, "DIGISAC_TOKEN": testutil.FakeToken}
 	for prefix, args := range map[string][]string{
-		"get contact c1: ": {"contacts", "get", "c1"},
+		"get contact 7f8c2b1e-0000-4000-8000-000000000001: ": {"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 	} {
 		t.Run(prefix, func(t *testing.T) {
 			got, _ := failure(t, env, args...)
