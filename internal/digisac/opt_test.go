@@ -132,9 +132,13 @@ func TestTimeDecodesLeniently(t *testing.T) {
 // are not false, as SQL's column = false keeps no NULL.
 func TestOptIsFalseOnlyWhenSetToFalse(t *testing.T) {
 	var v struct {
-		False, True, Null, Malformed, Absent digisac.Opt[bool]
+		False     digisac.Opt[bool] `json:"false"`
+		True      digisac.Opt[bool] `json:"true"`
+		Null      digisac.Opt[bool] `json:"null"`
+		Malformed digisac.Opt[bool] `json:"malformed"`
+		Absent    digisac.Opt[bool] `json:"absent"`
 	}
-	if err := json.Unmarshal([]byte(`{"False":false,"True":true,"Null":null,"Malformed":"no"}`), &v); err != nil {
+	if err := json.Unmarshal([]byte(`{"false":false,"true":true,"null":null,"malformed":"no"}`), &v); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
