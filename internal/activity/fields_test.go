@@ -1,0 +1,87 @@
+package activity_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/mguilarducci/mf-digisac/internal/activity"
+)
+
+// TestEveryCommentFieldIsInTheFieldList fails when a field of the Comment
+// model (its Base) is not printed by any entry of the field list: it sets
+// one model field at a time and checks that some entry's value changes.
+func TestEveryCommentFieldIsInTheFieldList(t *testing.T) {
+	render := func(c activity.Comment) []string {
+		var out []string
+		for _, f := range activity.CommentFields() {
+			b, err := json.Marshal(f.Value(c))
+			if err != nil {
+				t.Fatalf("marshal %s: %v", f.Name, err)
+			}
+			out = append(out, string(b))
+		}
+		return out
+	}
+	zero := render(activity.Comment{})
+	typ := reflect.TypeFor[activity.Base]()
+	for i := range typ.NumField() {
+		var c activity.Comment
+		setNonZero(reflect.ValueOf(&c.Base).Elem().Field(i))
+		if slices.Equal(render(c), zero) {
+			t.Errorf("Base.%s is in no entry of activity.CommentFields()", typ.Field(i).Name)
+		}
+	}
+	if n := reflect.TypeFor[activity.Comment]().NumField(); n != 1 {
+		t.Errorf("Comment has %d fields; this test only walks its Base", n)
+	}
+}
+
+// setNonZero sets v to a value that is not its zero value.
+func setNonZero(v reflect.Value) {
+	if v.Type() == reflect.TypeFor[time.Time]() {
+		v.Set(reflect.ValueOf(time.Unix(1, 0)))
+		return
+	}
+	switch v.Kind() {
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		setNonZero(v.Elem())
+	case reflect.String:
+		v.SetString("x")
+	case reflect.Struct:
+		setNonZero(v.Field(0))
+	default:
+		panic("setNonZero: unhandled kind " + v.Kind().String())
+	}
+}
+
+func TestCommentFieldNamesAreUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range activity.CommentFields() {
+		if seen[f.Name] {
+			t.Errorf("field %q is listed twice", f.Name)
+		}
+		seen[f.Name] = true
+	}
+}
+
+func TestTheCommentsViewsAreTheSpecsLists(t *testing.T) {
+	var concise, all []string
+	for _, f := range activity.CommentFields() {
+		all = append(all, f.Name)
+		if f.Concise {
+			concise = append(concise, f.Name)
+		}
+	}
+	wantConcise := []string{"id", "timestamp", "contact", "ticket", "author", "text"}
+	wantAll := append(slices.Clone(wantConcise), "created_at", "updated_at", "service", "ticket_user", "ticket_department")
+	if !slices.Equal(concise, wantConcise) {
+		t.Errorf("concise fields = %v, want %v", concise, wantConcise)
+	}
+	if !slices.Equal(all, wantAll) {
+		t.Errorf("detailed fields = %v, want %v", all, wantAll)
+	}
+}
