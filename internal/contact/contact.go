@@ -156,10 +156,6 @@ type ListParams struct {
 	Type Type
 }
 
-// ErrInvalidType is a Type filter that is not one of ValidTypes, a usage
-// error like paging's.
-var ErrInvalidType = errors.New("invalid contact type")
-
 // ListQuery is a contacts list call checked and resolved to the page it
 // fetches. Only ListParams.Resolve makes one.
 type ListQuery struct {
@@ -169,14 +165,12 @@ type ListQuery struct {
 
 // Resolve checks p and resolves it to the page it asks for, without calling
 // the API, so a command can report a usage error before it reads the
-// credentials. A Type outside ValidTypes is ErrInvalidType, a negative limit
+// credentials. The caller checks Type against ValidTypes, as the cli checks
+// --type: Resolve checks only what the caller can't know. A negative limit is
 // paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
 // another limit or other filters, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
 func (p ListParams) Resolve() (ListQuery, error) {
-	if p.Type != "" && !p.Type.IsValid() {
-		return ListQuery{}, fmt.Errorf("resolve contacts list: %w: %q", ErrInvalidType, p.Type)
-	}
 	limit, err := paging.Limit(p.Limit)
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)

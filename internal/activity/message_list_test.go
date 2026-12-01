@@ -156,18 +156,6 @@ func TestListMessagesNeverReadsReactions(t *testing.T) {
 	}
 }
 
-func TestMessageListResolveRejectsAnInvalidAuthor(t *testing.T) {
-	p := activity.MessageListParams{ListParams: scoped(window, "c1", ""), Author: "digisac"}
-	_, err := p.Resolve(time.Now())
-	if !errors.Is(err, activity.ErrInvalidAuthor) {
-		t.Errorf("Resolve = %v, want ErrInvalidAuthor", err)
-	}
-	// The domain never sees the CLI, so its message names no flag.
-	if err != nil && strings.Contains(err.Error(), "--") {
-		t.Errorf("Resolve = %q, want a domain message that names no flag", err)
-	}
-}
-
 func TestMessageListResumesAtThePageItsTokenNamesAndRejectsAnotherAuthor(t *testing.T) {
 	p := activity.MessageListParams{ListParams: scoped(window, "c1", ""), Author: activity.AuthorFilterUser}
 	first, _, err := listMessages(t, map[string]string{"1": messagesPage("2", messageRecord("m1", ""))}, p)

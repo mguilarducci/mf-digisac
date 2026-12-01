@@ -10,10 +10,6 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
-// ErrInvalidScope is a list scoped by both a Contact and a Ticket, or by
-// neither, a usage error like paging's.
-var ErrInvalidScope = errors.New("a list of Activities needs exactly one scope: a Contact or a Ticket")
-
 // ListParams is what a list of Activities asks for.
 type ListParams struct {
 	// Limit is the requested page size, coerced by paging.Limit.
@@ -55,8 +51,9 @@ const (
 // before it reads the credentials. The Time window is resolved at the
 // instant now on the first page; on a later one the flags are only read and
 // matched as typed, and the window is the token's, frozen when the first
-// page resolved it. Both scopes or neither is ErrInvalidScope, a window
-// paging.Window cannot read paging.ErrInvalidWindow, a negative limit
+// page resolved it. The caller sets exactly one of Contact and Ticket, as
+// the cli's checkScope does: Resolve checks only what the caller can't know.
+// A window paging.Window cannot read paging.ErrInvalidWindow, a negative limit
 // paging.ErrInvalidLimit, and a page token the CLI did not make, or made
 // for another noun, limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
@@ -78,9 +75,6 @@ func (p ListParams) ResolveTimeline(now time.Time) (ListQuery, error) {
 // hold beside the others given, so one noun never resumes another's pages.
 func (p ListParams) resolve(now time.Time, list string, filters map[string]string) (ListQuery, error) {
 	filters["list"] = list
-	if (p.Contact == "") == (p.Ticket == "") {
-		return ListQuery{}, fmt.Errorf("resolve list: %w", ErrInvalidScope)
-	}
 	q := paging.Query{Filters: filters}
 	if p.PageToken == "" {
 		since, until, err := paging.Window(p.Since, p.Until, now)

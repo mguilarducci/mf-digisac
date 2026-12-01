@@ -142,20 +142,6 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 	}
 }
 
-func TestListRejectsAnInvalidType(t *testing.T) {
-	_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Type: "person"})
-	if !errors.Is(err, contact.ErrInvalidType) {
-		t.Errorf("error = %v, want ErrInvalidType", err)
-	}
-	// The domain never sees the CLI, so its message names no flag.
-	if err != nil && strings.Contains(err.Error(), "--") {
-		t.Errorf("error = %q, want a domain message that names no flag", err)
-	}
-	if len(queries) != 0 {
-		t.Errorf("the API was called: %v", queries)
-	}
-}
-
 func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 	pages := map[string]string{"1": contactsPage("2", "c1"), "2": contactsPage("2", "c2")}
 	params := contact.ListParams{Limit: 1, Type: contact.TypeGroup, Service: "s1", Search: "ana"}

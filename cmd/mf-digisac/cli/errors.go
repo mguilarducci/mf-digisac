@@ -11,7 +11,6 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -115,9 +114,6 @@ var usageSentinels = []usageSentinel{
 	{paging.ErrInvalidToken, "invalid --page-token", ""},
 	{paging.ErrTokenMismatch, "--page-token belongs to another query", "repeat that call's flags"},
 	{paging.ErrInvalidWindow, "", ""},
-	{contact.ErrInvalidType, "invalid --type", ""},
-	{activity.ErrInvalidAuthor, "invalid --author", ""},
-	{activity.ErrInvalidScope, "exactly one of --contact or --ticket is required", ""},
 }
 
 // asUsage is the entry of usageSentinels err wraps, if any.

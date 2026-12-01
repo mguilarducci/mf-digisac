@@ -239,25 +239,6 @@ func TestResolveRejectsALimitOrTokenItCannotRead(t *testing.T) {
 	}
 }
 
-// A list is always scoped to exactly one Contact or Ticket.
-func TestResolveRejectsBothScopesOrNeither(t *testing.T) {
-	for name, p := range map[string]activity.ListParams{
-		"neither": {},
-		"both":    {Contact: "c1", Ticket: "t1"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := p.ResolveComments(time.Now())
-			if !errors.Is(err, activity.ErrInvalidScope) {
-				t.Errorf("Resolve = %v, want ErrInvalidScope", err)
-			}
-			// The domain never sees the CLI, so its message names no flag.
-			if err != nil && strings.Contains(err.Error(), "--") {
-				t.Errorf("Resolve = %q, want a domain message that names no flag", err)
-			}
-		})
-	}
-}
-
 func TestListCommentsOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 	_, _, err := listComments(t, map[string]string{"1": `{"data":[{"timestamp":"2026-11-20T13:00:00Z","isComment":true}],"lastPage":1}`},
 		scoped(window, "c1", ""))

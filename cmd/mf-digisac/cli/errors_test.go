@@ -16,8 +16,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mguilarducci/mf-digisac/internal/activity"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -265,26 +263,6 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			}
 			if strings.Contains(got.Error.Message, tc.domain) {
 				t.Errorf("message = %q, want no %q", got.Error.Message, tc.domain)
-			}
-		})
-	}
-}
-
-// The domain's own checks of --type, --author and the scope sit behind the
-// cli's; should one ever surface, it is a usage error that names its flag.
-func TestDomainSentinelsBehindTheCLIsChecksNameTheirFlags(t *testing.T) {
-	for name, tc := range map[string]struct {
-		err  error
-		want string
-	}{
-		"type":   {contact.ErrInvalidType, "invalid --type"},
-		"author": {activity.ErrInvalidAuthor, "invalid --author"},
-		"scope":  {activity.ErrInvalidScope, "exactly one of --contact or --ticket is required"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := AsError(fmt.Errorf("list: %w: %q", tc.err, "x"))
-			if e.Code != CodeUsage || e.ExitCode() != 2 || !strings.Contains(e.Message, tc.want) {
-				t.Errorf("AsError = %+v, want usage_error, exit 2, a message with %q", e, tc.want)
 			}
 		})
 	}

@@ -2,7 +2,6 @@ package activity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -38,10 +37,6 @@ var recordAuthors = map[AuthorFilter]digisac.RecordAuthor{
 	AuthorFilterBot:     digisac.AuthorBot,
 }
 
-// ErrInvalidAuthor is an Author filter that is not one of
-// ValidAuthorFilters, a usage error like paging's.
-var ErrInvalidAuthor = errors.New("invalid author filter")
-
 // MessageListParams is what messages list asks for: a list of Activities,
 // optionally of one author only ("" is every author).
 type MessageListParams struct {
@@ -51,12 +46,9 @@ type MessageListParams struct {
 }
 
 // Resolve is ListParams.ResolveComments for ListMessages, with the author
-// kept in the page token. An Author outside ValidAuthorFilters is
-// ErrInvalidAuthor.
+// kept in the page token. The caller checks Author against
+// ValidAuthorFilters, as the cli checks --author.
 func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
-	if p.Author != "" && !p.Author.IsValid() {
-		return ListQuery{}, fmt.Errorf("resolve messages list: %w: %q", ErrInvalidAuthor, p.Author)
-	}
 	filters := p.filters()
 	if p.Author != "" {
 		filters["author"] = string(p.Author)
