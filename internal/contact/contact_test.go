@@ -100,7 +100,7 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 		Name:                 testutil.Ptr("Maria"),
 		InternalName:         testutil.Ptr("Maria (billing)"),
 		AlternativeName:      testutil.Ptr("Mary"),
-		Type:                 testutil.Ptr(contact.TypeIndividual),
+		Type:                 contact.TypeIndividual,
 		Phone:                testutil.Ptr("5511900000000"),
 		Email:                testutil.Ptr("maria@example.com"),
 		Handle:               testutil.Ptr("5511900000000@c.us"),
@@ -193,7 +193,7 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 	}
 	want := contact.Contact{
 		ID:           "c1",
-		Type:         testutil.Ptr(contact.TypeIndividual), // no flag: each is false
+		Type:         contact.TypeIndividual, // no flag: each is false
 		Service:      &schema.Ref{ID: "s1"},
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{},
@@ -285,7 +285,7 @@ func TestGetPrintsAValueOfTheWrongJSONTypeAsNullAndTheRestAsUsual(t *testing.T) 
 	want := contact.Contact{
 		ID:           "c1",
 		InternalName: testutil.Ptr("Mary"),
-		Type:         testutil.Ptr(contact.TypeIndividual), // no flag: each is false
+		Type:         contact.TypeIndividual, // no flag: each is false
 		Email:        testutil.Ptr("m@example.com"),
 		Service:      &schema.Ref{ID: "s1"},
 		Info:         &contact.Info{City: testutil.Ptr("Sao Paulo")},

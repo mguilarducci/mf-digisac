@@ -24,7 +24,7 @@ type Contact struct {
 	Name                 *string
 	InternalName         *string
 	AlternativeName      *string
-	Type                 *Type
+	Type                 Type
 	Phone                *string
 	Email                *string
 	Handle               *string
@@ -213,7 +213,7 @@ func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], 
 		Search:     p.Search,
 	}
 	if p.Type != "" {
-		params.Where = typeRecords[p.Type]
+		params.Where = typeWheres[p.Type]
 	}
 	w, err := s.src.ListContacts(ctx, params)
 	if err != nil {
@@ -243,13 +243,10 @@ func (p ListParams) filters() map[string]string {
 	return f
 }
 
-// typeRecords is the Contacts of each Type, declared once as the API's
-// where: --type sends it, and a Contact's type is the one Type whose Where
-// keeps it (contactType), so the type get prints is the filter that keeps
-// the Contact. self wins over group, and group over broadcast. An absent
-// flag is false (the API leaves a false flag out); a null one matches no
-// Type.
-var typeRecords = map[Type][]digisac.Cond{
+// typeWheres is the where --type sends the API for each Type. It states the
+// rule contactType applies to a Contact in hand: self wins over group, and
+// group over broadcast.
+var typeWheres = map[Type][]digisac.Cond{
 	TypeSelf:       {digisac.Eq(digisac.ColumnIsMe, "true")},
 	TypeGroup:      {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "true")},
 	TypeBroadcast:  {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "false"), digisac.Eq(digisac.ColumnIsBroadcast, "true")},
@@ -310,15 +307,20 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 	return c, nil
 }
 
-// contactType is the one Type whose Where keeps the Contact, or nil when
-// none does.
-func contactType(w digisac.Contact) *Type {
-	for _, t := range ValidTypes() {
-		if (digisac.Where{All: typeRecords[t]}).Keeps(w) {
-			return &t
-		}
+// contactType is the Contact's Type: isMe gives self, else isGroup gives
+// group, else isBroadcast gives broadcast, else individual. A flag that is
+// absent, null or not a boolean is false.
+func contactType(w digisac.Contact) Type {
+	switch {
+	case w.IsMe.Value():
+		return TypeSelf
+	case w.IsGroup.Value():
+		return TypeGroup
+	case w.IsBroadcast.Value():
+		return TypeBroadcast
+	default:
+		return TypeIndividual
 	}
-	return nil
 }
 
 func serviceRef(w digisac.Contact) *schema.Ref {

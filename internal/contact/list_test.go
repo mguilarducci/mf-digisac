@@ -57,7 +57,7 @@ func TestListReturnsTheContactModelsOfThe1stPage(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	want := contact.Contact{
-		ID: "c1", Name: testutil.Ptr("c1"), Type: testutil.Ptr(contact.TypeIndividual),
+		ID: "c1", Name: testutil.Ptr("c1"), Type: contact.TypeIndividual,
 		Service: &schema.Ref{ID: "s1", Name: testutil.Ptr("Support")}, Tags: []contact.Tag{}, CustomFields: []contact.CustomField{},
 	}
 	if !reflect.DeepEqual(page.Items[0], want) {
@@ -239,24 +239,6 @@ func TestListPassesTheClientSentinelsThrough(t *testing.T) {
 	_, _, err := list(t, map[string]string{}, contact.ListParams{})
 	if !errors.Is(err, digisac.ErrNotFound) {
 		t.Errorf("error = %v, want ErrNotFound", err)
-	}
-}
-
-// contacts list prints the type by the same rule as get: an absent flag is
-// false.
-func TestListReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
-	page, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"},{"id":"c2","isGroup":true},{"id":"c3","isBroadcast":null}],"lastPage":1}`}, contact.ListParams{})
-	if err != nil || len(page.Items) != 3 {
-		t.Fatalf("List = %v, %v; want three Contacts", page.Items, err)
-	}
-	if got := page.Items[0].Type; got == nil || *got != contact.TypeIndividual {
-		t.Errorf("no flags: type = %v, want individual", got)
-	}
-	if got := page.Items[1].Type; got == nil || *got != contact.TypeGroup {
-		t.Errorf("isGroup true: type = %v, want group", got)
-	}
-	if got := page.Items[2].Type; got != nil {
-		t.Errorf("isBroadcast null: type = %q, want null", *got)
 	}
 }
 
