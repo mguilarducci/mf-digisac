@@ -47,8 +47,6 @@ func itemID(it activity.TimelineItem) string {
 		return it.ID
 	case activity.Event:
 		return it.ID
-	case activity.UnknownActivity:
-		return it.ID
 	}
 	return ""
 }
@@ -159,35 +157,5 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 		if queries[0].Get(k) != queries[1].Get(k) {
 			t.Errorf("page 2 %s = %q, want page 1's %q", k, queries[1].Get(k), queries[0].Get(k))
 		}
-	}
-}
-
-// The API leaves a false flag out, so a record without isComment is a
-// Message on the Timeline; only an explicit null makes its kind unknown.
-func TestTimelineReadsAnAbsentIsCommentAsFalse(t *testing.T) {
-	page, _, err := timeline(t, map[string]string{"1": `{"data":[
-  {"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat"},
-  {"id":"m2","timestamp":"2026-11-20T13:01:00Z","type":"chat","isComment":null}
-],"lastPage":1}`}, scoped(window, contactID, ""))
-	if err != nil || len(page.Items) != 2 {
-		t.Fatalf("Timeline = %v, %v; want two items", page.Items, err)
-	}
-	if got := page.Items[0].Kind(); got != activity.KindMessage {
-		t.Errorf("isComment absent: kind = %q, want message", got)
-	}
-	if got := page.Items[1].Kind(); got != "unknown{chat}" {
-		t.Errorf("isComment null: kind = %q, want unknown{chat}", got)
-	}
-}
-
-// A record of no kind whose type has the wrong JSON type is unknown{}, as
-// one with no type: unknown{<raw>} names only a well-typed raw type.
-func TestTimelineItemOfNoKindWithAWrongTypedTypeIsUnknownWithoutARawType(t *testing.T) {
-	page, _, err := timeline(t, map[string]string{"1": `{"data":[{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7,"isComment":null}],"lastPage":1}`}, scoped(window, contactID, ""))
-	if err != nil || len(page.Items) != 1 {
-		t.Fatalf("Timeline = %v, %v; want one item", page.Items, err)
-	}
-	if got := page.Items[0].Kind(); got != "unknown{}" {
-		t.Errorf("kind = %q, want unknown{}", got)
 	}
 }

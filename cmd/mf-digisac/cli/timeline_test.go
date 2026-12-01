@@ -12,7 +12,7 @@ import (
 
 // timelinePage is a page of the API's message records, oldest first: a
 // Message, a Comment, an Event, a Message whose type has the wrong JSON
-// type, and a record with a null isComment, which no list keeps.
+// type, and a Message with a null isComment, which counts as false.
 const timelinePage = `{"data":[
   {"id":"m1","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false,"isFromMe":false,"isFromBot":false,"text":"hi","accountId":"acc_should_not_print"},
   {"id":"k1","timestamp":"2026-11-20T13:01:00.000Z","type":"comment","isComment":true,"userId":"u1","text":"note"},
@@ -36,8 +36,10 @@ const timelineItems = `[
   "author":{"kind":"contact","id":null,"name":null},"text":"?","type":null,"file":null,"quoted_message":null,
   "reaction_parent_message":null,"ack":null,"edited":false,"revoked":false,"has_reaction":false,"location":null,
   "vcards":[],"mentions":[]}},
-{"kind":"unknown{chat}","activity":{"id":"n1","timestamp":"2026-11-20T13:04:00Z","contact":null,"ticket":null,
-  "author":{"kind":"contact","id":null,"name":null},"text":"??"}}
+{"kind":"message","message":{"id":"n1","timestamp":"2026-11-20T13:04:00Z","contact":null,"ticket":null,
+  "author":{"kind":"contact","id":null,"name":null},"text":"??","type":"chat","file":null,"quoted_message":null,
+  "reaction_parent_message":null,"ack":null,"edited":false,"revoked":false,"has_reaction":false,"location":null,
+  "vcards":[],"mentions":[]}}
 ]`
 
 // timelineWindow is an absolute Time window, so the output is fixed.

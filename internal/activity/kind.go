@@ -6,9 +6,9 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 )
 
-// The record types the classification reads. A record of an Event type is
-// an Event, never a Comment, whatever its isComment mark; a Comment may
-// also come as another type with isComment true.
+// The record types the kind reads. A record of an Event type is an Event,
+// never a Comment, whatever its isComment mark; a Comment may also come as
+// another type with isComment true.
 const (
 	typeComment   = "comment"
 	typeTicket    = "ticket"
@@ -19,11 +19,30 @@ const (
 // eventRecordTypes are the record types that are Events.
 var eventRecordTypes = []string{typeTicket, typeSummary, typeBotAction}
 
-// The classification of a record, declared once per noun as the API's
-// where: each list sends its Where so pages stay full, and a record read
-// alone is of the noun whose Where keeps it, so get, list and the Timeline
-// never disagree. As in SQL, a NULL type or isComment is kept by no
-// comparison (an absent flag is false), so such a record is of no noun.
+// kindOf is the one Kind of a record already in hand: an Event when its
+// type is an Event type; otherwise a Comment when it is marked isComment or
+// of type comment; otherwise a Message. A type that is absent, null or of
+// the wrong JSON type is no Event type, and an isComment that is absent or
+// null is false, so every record has exactly one kind. Every get, the
+// download and the Timeline classify by it; each list sends the where
+// below it instead.
+func kindOf(w digisac.Message) Kind {
+	t := w.Type.Value()
+	switch {
+	case slices.Contains(eventRecordTypes, t):
+		return KindEvent
+	case w.IsComment.Value() || t == typeComment:
+		return KindComment
+	default:
+		return KindMessage
+	}
+}
+
+// Each noun's where, which its list sends to the API so pages stay full.
+// They state kindOf's rule again, as the API's SQL reads it, and disagree
+// with it only on a null type, which SQL drops from NOT IN: such a record
+// is missing from the Comment and Message lists, though a get and the
+// Timeline see it (ADR 0005).
 var (
 	// eventRecords are the Events: a record of an Event type.
 	eventRecords = digisac.Where{All: []digisac.Cond{digisac.In(digisac.ColumnType, eventRecordTypes...)}}

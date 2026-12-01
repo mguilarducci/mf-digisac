@@ -74,8 +74,8 @@ func (s *service) GetEvent(ctx context.Context, id string) (Event, error) {
 	if err != nil {
 		return Event{}, fmt.Errorf("get event %s: %w", id, err)
 	}
-	if !eventRecords.Keeps(w) {
-		return Event{}, fmt.Errorf("get event %s: %w: the record is not an event", id, digisac.ErrNotFound)
+	if kindOf(w) != KindEvent {
+		return Event{}, fmt.Errorf("get event %s: %w", id, digisac.ErrNotFound)
 	}
 	return s.eventFromWire(w)
 }

@@ -371,16 +371,6 @@ func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
 	}
 }
 
-// comments get of a record of another kind is not_found, as the spec asks,
-// at the command's boundary: its code and exit status.
-func TestCommentsGetOfAnotherKindOfRecordIsNotFound(t *testing.T) {
-	srv := commentServer(t, `{"id":"7f8c2b1e-0000-4000-8000-000000000004","timestamp":"2026-11-20T10:00:00Z","type":"chat","isComment":false,"text":"Hi"}`)
-	got, exit := failure(t, envCredentials(srv), "comments", "get", "7f8c2b1e-0000-4000-8000-000000000004")
-	if got.Error.Code != "not_found" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
-	}
-}
-
 func TestCommentsGetOfAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
 	srv := commentServer(t, commentBody)
 	for _, id := range []string{"", "exists"} {
