@@ -97,16 +97,13 @@ func CheckID(id string) error {
 }
 
 // getRecord reads the one record id of collection (such as
-// "/api/v1/contacts") with the query q. An id that is not a UUID is
-// ErrInvalidID, before any request. The API answers a missing id with 200
-// and an empty or null body: that is found false, and the caller decides
-// what it means.
+// "/api/v1/contacts") with the query q. Any id is sent, path-escaped, so it
+// stays one segment of the collection's route. The API answers a missing id
+// with 200 and an empty or null body: that is found false, and the caller
+// decides what it means.
 func getRecord[T any](ctx context.Context, c *Client, collection, id string, q url.Values) (T, bool, error) {
 	var zero T
-	if !uuid.MatchString(id) {
-		return zero, false, fmt.Errorf("GET %s/%q: %w", collection, id, ErrInvalidID)
-	}
-	path := collection + "/" + id + "?" + q.Encode()
+	path := collection + "/" + url.PathEscape(id) + "?" + q.Encode()
 	raw, err := c.fetch(ctx, path)
 	if err != nil {
 		return zero, false, err

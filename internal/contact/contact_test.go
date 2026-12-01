@@ -312,21 +312,6 @@ func TestGetPassesTheClientSentinelsThrough(t *testing.T) {
 	}
 }
 
-// An id that is not a UUID never reaches the API: "exists" would otherwise
-// hit GET /contacts/exists, a route the CLI does not call.
-func TestGetRefusesAnIDThatIsNotAUUID(t *testing.T) {
-	for _, id := range []string{"exists", "", "c1", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
-		svc, srv := newService(t, testutil.Routes{})
-		_, err := svc.Get(context.Background(), id)
-		if !errors.Is(err, digisac.ErrInvalidID) {
-			t.Errorf("Get(%q) err = %v, want ErrInvalidID", id, err)
-		}
-		if q := srv.RequestedQueries("/api/v1/contacts/" + id); len(q) != 0 {
-			t.Errorf("Get(%q) sent %d requests, want none", id, len(q))
-		}
-	}
-}
-
 func TestGetTakesTheCurrentTicketIDFromTheIncludedTicket(t *testing.T) {
 	for name, ids := range map[string]string{
 		"absent":    ``,

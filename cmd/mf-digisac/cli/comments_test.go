@@ -371,19 +371,6 @@ func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
 	}
 }
 
-func TestCommentsGetOfAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
-	srv := commentServer(t, commentBody)
-	for _, id := range []string{"", "exists"} {
-		got, exit := failure(t, envCredentials(srv), "comments", "get", id)
-		if got.Error.Code != "usage_error" || exit != 2 {
-			t.Errorf("comments get %q: code = %q, exit = %d, want usage_error, 2", id, got.Error.Code, exit)
-		}
-	}
-	if n := len(srv.RequestedQueries(commentPath)); n != 0 {
-		t.Errorf("made %d requests, want none", n)
-	}
-}
-
 // The scope is chosen by the flags given: --ticket= with --contact is two
 // scopes, and an empty one is no scope.
 func TestCommentsListScopeIsTheFlagsGiven(t *testing.T) {

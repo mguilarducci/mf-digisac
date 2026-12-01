@@ -343,26 +343,6 @@ func TestAListResponseWithoutADataArrayIsUnexpected(t *testing.T) {
 	}
 }
 
-func TestAOneRecordRouteRefusesAnIDThatIsNotAUUID(t *testing.T) {
-	srv := testutil.NewFakeDigisac(t, testutil.Routes{})
-	c := newClient(t, srv.URL, nil)
-	for _, id := range []string{"", "exists", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
-		if _, _, err := c.GetMessage(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) {
-			t.Errorf("GetMessage(%q) err = %v, want ErrInvalidID", id, err)
-		}
-		if _, _, err := c.GetContact(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) {
-			t.Errorf("GetContact(%q) err = %v, want ErrInvalidID", id, err)
-		}
-	}
-	for _, path := range []string{"/api/v1/messages/", "/api/v1/messages", "/api/v1/contacts/exists", "/api/v1/messages/exists"} {
-		if n := len(srv.RequestedQueries(path)); n != 0 {
-			t.Errorf("%s got %d requests, want none", path, n)
-		}
-	}
-}
-
-// The signed URL's query is its signature: the trace leaves it out, and it
-// never sends the token nor traces the File's bytes.
 func TestDownloadFileTracesTheRequestWithoutTheSignature(t *testing.T) {
 	files := testutil.NewFakeFileServer(t, "JPEG bytes")
 	var debug bytes.Buffer

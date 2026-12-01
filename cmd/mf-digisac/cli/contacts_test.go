@@ -256,14 +256,6 @@ func TestContactsGetMapsTheAPIOutcomesToCodes(t *testing.T) {
 	})
 }
 
-func TestContactsGetOfAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
-	srv := fakeDigisac(t)
-	got, exit := contactsGetFails(t, srv, "exists")
-	if got.Error.Code != "usage_error" || exit != 2 {
-		t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
-	}
-}
-
 func TestContactsHasAnExample(t *testing.T) {
 	stdout, _, err := run(t, nil, "", "contacts", "--help")
 	if err != nil {
