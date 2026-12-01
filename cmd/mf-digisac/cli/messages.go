@@ -32,10 +32,10 @@ func newMessagesListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List one contact's messages, newest first",
 		Example: `  # Newest page of a contact's messages as a table
-  digisac messages list --contact <id>
+  mf-digisac messages list --contact <id>
 
   # Every page, as JSON
-  digisac messages list --contact <id> --all -o json`,
+  mf-digisac messages list --contact <id> --all -o json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(p.ContactID) == "" {
 				return errors.New("--contact must not be empty")
