@@ -119,21 +119,26 @@ func TestEveryListRefusesATokenOfAPageBelowOne(t *testing.T) {
 	}
 }
 
-// With no page size to fill and no lastPage from the API, a page that held
-// items may have a next one, and an empty page is the last.
-func TestAListWithoutALimitOrLastPageEndsOnAnEmptyPage(t *testing.T) {
+// With no lastPage from the API, a page that held items may have a next
+// one and an empty page is the last, whatever --limit asked for: the API
+// may send fewer items than asked, so a short page proves nothing.
+func TestAListWithoutLastPageEndsOnlyOnAnEmptyPage(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body     string
+		limit    []string
 		wantNext bool
 	}{
-		"a page of items": {`{"data":[` + contactBody + `]}`, true},
-		"an empty page":   {`{"data":[]}`, false},
+		"items, no --limit":         {`{"data":[` + contactBody + `]}`, nil, true},
+		"items, fewer than --limit": {`{"data":[` + contactBody + `]}`, []string{"--limit", "200"}, true},
+		"empty, no --limit":         {`{"data":[]}`, nil, false},
+		"empty, with --limit":       {`{"data":[]}`, []string{"--limit", "200"}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got struct {
 				Next *string `json:"next_page_token"`
 			}
-			if err := json.Unmarshal([]byte(listContacts(t, contactsServer(t, map[string]string{"1": tc.body}))), &got); err != nil {
+			out := listContacts(t, contactsServer(t, map[string]string{"1": tc.body}), tc.limit...)
+			if err := json.Unmarshal([]byte(out), &got); err != nil {
 				t.Fatal(err)
 			}
 			if (got.Next != nil) != tc.wantNext {

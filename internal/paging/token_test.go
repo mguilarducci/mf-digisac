@@ -101,7 +101,7 @@ func TestNoFiltersMatchesAnEmptyFilterSet(t *testing.T) {
 	}
 }
 
-func TestHasNextFollowsTheAPIsLastPageElseAFullPage(t *testing.T) {
+func TestHasNextFollowsTheAPIsLastPageElseANonEmptyPage(t *testing.T) {
 	tok := paging.Token{Page: 2, Query: paging.Query{PerPage: new(15)}}
 	for name, tc := range map[string]struct {
 		n, lastPage int
@@ -111,7 +111,8 @@ func TestHasNextFollowsTheAPIsLastPageElseAFullPage(t *testing.T) {
 		"before the last page":    {15, 3, true, true},
 		"on the last page":        {15, 2, true, false},
 		"no lastPage, full page":  {15, 0, false, true},
-		"no lastPage, short page": {14, 0, false, false},
+		"no lastPage, short page": {14, 0, false, true},
+		"no lastPage, empty page": {0, 0, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := tok.HasNext(tc.n, tc.lastPage, tc.hasLast); got != tc.want {

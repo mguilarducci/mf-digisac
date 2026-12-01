@@ -195,19 +195,6 @@ func TestListOfNoContactsIsAnEmptyLastPage(t *testing.T) {
 	}
 }
 
-// Without lastPage, a full page may have a next one and a short page is the
-// last.
-func TestListWithoutALastPageTellsTheEndByAShortPage(t *testing.T) {
-	full, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: new(1)})
-	if err != nil || full.Next == "" {
-		t.Errorf("full page: Next = %q, err = %v; want a token", full.Next, err)
-	}
-	short, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"}]}`}, contact.ListParams{Limit: new(2)})
-	if err != nil || short.Next != "" {
-		t.Errorf("short page: Next = %q, err = %v; want none", short.Next, err)
-	}
-}
-
 func TestListOfAContactWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 	_, _, err := list(t, map[string]string{"1": `{"data":[{"id":"c1"},{"name":"x"}],"lastPage":1}`}, contact.ListParams{})
 	if !errors.Is(err, digisac.ErrUnexpectedResponse) {

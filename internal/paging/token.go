@@ -131,13 +131,11 @@ func decode(token string) (Token, error) {
 
 // HasNext tells whether a page follows the page t fetched, which held n
 // items: by the API's last page number when it sends one (hasLast), else by
-// whether the page was full or, with no page size to fill, not empty.
+// whether the page held any item. A short page proves nothing: the API may
+// send fewer items than the page size asked for.
 func (t Token) HasNext(n, lastPage int, hasLast bool) bool {
 	if hasLast {
 		return t.Page < lastPage
 	}
-	if t.PerPage == nil {
-		return n > 0
-	}
-	return n == *t.PerPage
+	return n > 0
 }
