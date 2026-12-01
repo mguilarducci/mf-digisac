@@ -198,8 +198,8 @@ func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 		Base:                  b,
 		Type:                  messageTypeFromWire(w.Type),
 		File:                  fileFromWire(w.File),
-		QuotedMessage:         idRefFromWire(w.QuotedMessageID),
-		ReactionParentMessage: idRefFromWire(w.ReactionParentMessageID),
+		QuotedMessage:         idRef(w.QuotedMessageID, messageRef),
+		ReactionParentMessage: idRef(w.ReactionParentMessageID, messageRef),
 		Ack:                   ackFromWire(data.Ack),
 		Edited:                flagFromWire(data.Edited),
 		Revoked:               flagFromWire(data.SoftRevoked),
@@ -283,13 +283,8 @@ func fileFromWire(f digisac.Opt[digisac.IncludedFile]) *File {
 	return &File{ID: id, Name: w.Name.Ptr(), Mimetype: w.Mimetype.Ptr(), Extension: w.Extension.Ptr(), Checksum: w.Checksum.Ptr()}
 }
 
-func idRefFromWire(id digisac.Opt[string]) *IDRef {
-	v, ok := id.Get()
-	if !ok {
-		return nil
-	}
-	return &IDRef{ID: v}
-}
+// messageRef is a reference to another Message, labelled by its id alone.
+func messageRef(id string) IDRef { return IDRef{ID: id} }
 
 // locationFromWire is the location, or nil unless both its lat and lng are
 // numbers.

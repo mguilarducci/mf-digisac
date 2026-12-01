@@ -119,8 +119,8 @@ func (s *service) eventFromWire(w digisac.Message) (Event, error) {
 	}
 	if hasSnap {
 		e.Assignment = &Assignment{
-			From: Party{User: idRef(snap.FromUserID), Department: idRef(snap.FromDepartmentID)},
-			To:   Party{User: idRef(snap.ToUserID), Department: idRef(snap.ToDepartmentID)},
+			From: Party{User: idRef(snap.FromUserID, unnamed), Department: idRef(snap.FromDepartmentID, unnamed)},
+			To:   Party{User: idRef(snap.ToUserID, unnamed), Department: idRef(snap.ToDepartmentID, unnamed)},
 		}
 	}
 	return e, nil

@@ -205,9 +205,9 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 		Text:             w.Text.Ptr(),
 		CreatedAt:        parseTime(w.CreatedAt),
 		UpdatedAt:        parseTime(w.UpdatedAt),
-		Service:          idRef(w.ServiceID),
-		TicketUser:       idRef(w.TicketUserID),
-		TicketDepartment: idRef(w.TicketDepartmentID),
+		Service:          idRef(w.ServiceID, unnamed),
+		TicketUser:       idRef(w.TicketUserID, unnamed),
+		TicketDepartment: idRef(w.TicketDepartmentID, unnamed),
 	}, nil
 }
 
@@ -236,14 +236,20 @@ func ticketRef(w digisac.Message) *TicketRef {
 	return &TicketRef{ID: id, Protocol: w.Ticket.Value().Protocol.Ptr()}
 }
 
-// idRef is a reference whose name the call does not return.
-func idRef(id digisac.Opt[string]) *Ref {
+// idRef is the reference ref makes of id, or nil when the record has none.
+// It builds both kinds of reference by id alone: a Ref whose name the call
+// does not return (unnamed) and a Message's IDRef (messageRef).
+func idRef[R Ref | IDRef](id digisac.Opt[string], ref func(id string) R) *R {
 	v, ok := id.Get()
 	if !ok {
 		return nil
 	}
-	return &Ref{ID: v}
+	r := ref(v)
+	return &r
 }
+
+// unnamed is a Ref whose name the call does not return, printed as null.
+func unnamed(id string) Ref { return Ref{ID: id} }
 
 // parseTime is the API timestamp in UTC, or nil when it is absent or not
 // RFC 3339.
