@@ -234,3 +234,37 @@ func TestTheMessagesViewsAreTheSpecsLists(t *testing.T) {
 		t.Errorf("get detailed fields = %v, want %v", all, wantGetAll)
 	}
 }
+
+// TestEveryBaseFieldIsInTheBaseFieldList fails when a field of the Activity
+// base is not printed by any entry of BaseFields, the list the Timeline
+// prints for an Activity whose kind can't be told.
+func TestEveryBaseFieldIsInTheBaseFieldList(t *testing.T) {
+	render := func(b activity.Base) []string {
+		var out []string
+		for _, f := range activity.BaseFields() {
+			j, err := json.Marshal(f.Value(b))
+			if err != nil {
+				t.Fatalf("marshal %s: %v", f.Name, err)
+			}
+			out = append(out, string(j))
+		}
+		return out
+	}
+	zero := render(activity.Base{})
+	typ := reflect.TypeFor[activity.Base]()
+	for i := range typ.NumField() {
+		var b activity.Base
+		setNonZero(reflect.ValueOf(&b).Elem().Field(i))
+		if slices.Equal(render(b), zero) {
+			t.Errorf("Base.%s is in no entry of activity.BaseFields()", typ.Field(i).Name)
+		}
+	}
+	var names []string
+	for _, f := range activity.BaseFields() {
+		names = append(names, f.Name)
+	}
+	want := []string{"id", "timestamp", "contact", "ticket", "author", "text", "created_at", "updated_at", "service", "ticket_user", "ticket_department"}
+	if !slices.Equal(names, want) {
+		t.Errorf("fields = %v, want %v", names, want)
+	}
+}
