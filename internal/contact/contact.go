@@ -315,8 +315,8 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 		UpdatedAt:            parseTime(w.UpdatedAt),
 		DeletedAt:            parseTime(w.DeletedAt),
 		LastMessage:          messageRef(w.LastMessageID),
-		Status:               fromWire(w.Status, statusFromWire),
-		Origin:               fromWire(w.Origin, originFromWire),
+		Status:               enumFromWire(w.Status, statusFromWire),
+		Origin:               enumFromWire(w.Origin, originFromWire),
 		Saved:                w.IsMyContact.Ptr(),
 		HadChat:              w.HadChat.Ptr(),
 		Silenced:             w.IsSilenced.Ptr(),
@@ -338,9 +338,9 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 	return c, nil
 }
 
-// fromWire converts a present raw enum value with enum.FromWire; an absent
+// enumFromWire converts a present raw enum value with enum.FromWire; an absent
 // one is null, never unknown{}.
-func fromWire[T ~string](raw digisac.Opt[string], table map[string]T) *T {
+func enumFromWire[T ~string](raw digisac.Opt[string], table map[string]T) *T {
 	r, ok := raw.Get()
 	if !ok {
 		return nil
@@ -495,7 +495,7 @@ func customFields(w map[string]digisac.Opt[digisac.ContactCustomField]) []Custom
 		if len(value) == 0 {
 			value = json.RawMessage("null")
 		}
-		out = append(out, CustomField{Name: name, Type: fromWire(f.Type, customFieldTypeFromWire), Value: value})
+		out = append(out, CustomField{Name: name, Type: enumFromWire(f.Type, customFieldTypeFromWire), Value: value})
 	}
 	slices.SortFunc(out, func(a, b CustomField) int { return strings.Compare(a.Name, b.Name) })
 	return out
