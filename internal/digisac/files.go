@@ -37,8 +37,7 @@ func (c *Client) DownloadFile(ctx context.Context, signedURL string) (io.ReadClo
 		// Not checkStatus: the storage host is not the Digisac API, so a
 		// 401 or 404 is neither a rejected token nor a missing resource.
 		// Its body is dropped, as object stores echo the signature in it.
-		resp.Body.Close()
-		return nil, fmt.Errorf("GET %s: %w: %s", shown, ErrAPI, resp.Status)
+		return nil, errors.Join(fmt.Errorf("GET %s: %w: %s", shown, ErrAPI, resp.Status), resp.Body.Close())
 	}
 	return networkBody{resp.Body}, nil
 }
