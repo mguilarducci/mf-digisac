@@ -40,9 +40,10 @@ func kindOf(w digisac.Message) Kind {
 
 // Each noun's where, which its list sends to the API so pages stay full.
 // They state kindOf's rule again, as the API's SQL reads it, and disagree
-// with it only on a null type, which SQL drops from NOT IN: such a record
-// is missing from the Comment and Message lists, though a get and the
-// Timeline see it (ADR 0005).
+// with it only on a null column, which no SQL comparison keeps: a record
+// with a null type is missing from the Comment and Message lists (NOT IN),
+// and one with a null isComment is missing from the Message list
+// (isComment = false), though a get and the Timeline see both (spec #153).
 var (
 	// eventRecords are the Events: a record of an Event type.
 	eventRecords = digisac.Where{All: []digisac.Cond{digisac.In(digisac.ColumnType, eventRecordTypes...)}}
