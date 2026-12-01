@@ -27,6 +27,16 @@ if [ -n "$status" ]; then
   exit 1
 fi
 
+# Ensure the tag lands on the latest main, not on a stale local checkout
+git fetch origin main --quiet
+head="$(git rev-parse HEAD)"
+remote="$(git rev-parse origin/main)"
+if [ "$head" != "$remote" ]; then
+  echo "Error: HEAD (${head}) is not origin/main (${remote})"
+  echo "Check out main and run 'git pull' first"
+  exit 1
+fi
+
 git tag "$VERSION"
 echo "Created tag ${VERSION}"
 
