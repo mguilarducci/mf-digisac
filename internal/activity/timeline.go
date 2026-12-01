@@ -39,7 +39,7 @@ type TimelineItem struct {
 }
 
 func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[TimelineItem], error) {
-	page, err := listPage(ctx, s, q, listTimeline, digisac.RecordAll, s.timelineItemFromWire)
+	page, err := listPage(ctx, s, q, listTimeline, digisac.Where{}, s.timelineItemFromWire)
 	if err != nil {
 		return paging.Page[TimelineItem]{}, fmt.Errorf("list timeline: %w", err)
 	}
@@ -55,13 +55,13 @@ func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[Timeli
 // type (ADR 0004 amendment), rather than drop it or fail the page.
 func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 	switch {
-	case isEvent(w):
+	case eventRecords.Keeps(w):
 		e, err := s.eventFromWire(w)
 		return TimelineItem{Kind: KindEvent, Event: &e}, err
-	case isComment(w):
+	case commentRecords.Keeps(w):
 		c, err := s.commentFromWire(w)
 		return TimelineItem{Kind: KindComment, Comment: &c}, err
-	case isMessage(w):
+	case messageRecords.Keeps(w):
 		m, err := s.messageFromWire(w)
 		return TimelineItem{Kind: KindMessage, Message: &m}, err
 	default:

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
@@ -29,13 +28,6 @@ func ValidAuthorFilters() []AuthorFilter {
 
 // IsValid reports whether f is a known AuthorFilter.
 func (f AuthorFilter) IsValid() bool { return slices.Contains(ValidAuthorFilters(), f) }
-
-// recordAuthors maps each AuthorFilter to the client's.
-var recordAuthors = map[AuthorFilter]digisac.RecordAuthor{
-	AuthorFilterContact: digisac.AuthorContact,
-	AuthorFilterUser:    digisac.AuthorUser,
-	AuthorFilterBot:     digisac.AuthorBot,
-}
 
 // MessageListParams is what messages list asks for: a list of Activities,
 // optionally of one author only ("" is every author).
@@ -62,7 +54,7 @@ func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
 }
 
 func (s *service) ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error) {
-	page, err := listPage(ctx, s, q, listMessages, digisac.RecordMessages, s.messageFromWire)
+	page, err := listPage(ctx, s, q, listMessages, messagesBy(q.author), s.messageFromWire)
 	if err != nil {
 		return paging.Page[Message]{}, fmt.Errorf("list messages: %w", err)
 	}

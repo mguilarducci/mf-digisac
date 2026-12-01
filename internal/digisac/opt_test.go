@@ -101,27 +101,3 @@ func TestTimeDecodesLeniently(t *testing.T) {
 		})
 	}
 }
-
-// IsFalse is true for a flag set to false or left out, as the API leaves a
-// false flag out; null and malformed are not false, as SQL's column = false
-// keeps no NULL.
-func TestIsFalseWhenSetToFalseOrAbsent(t *testing.T) {
-	var v struct {
-		False     digisac.Opt[bool] `json:"false"`
-		True      digisac.Opt[bool] `json:"true"`
-		Null      digisac.Opt[bool] `json:"null"`
-		Malformed digisac.Opt[bool] `json:"malformed"`
-		Absent    digisac.Opt[bool] `json:"absent"`
-	}
-	if err := json.Unmarshal([]byte(`{"false":false,"true":true,"null":null,"malformed":"no"}`), &v); err != nil {
-		t.Fatal(err)
-	}
-	for name, tc := range map[string]struct {
-		o    digisac.Opt[bool]
-		want bool
-	}{"false": {v.False, true}, "true": {v.True, false}, "null": {v.Null, false}, "malformed": {v.Malformed, false}, "absent": {v.Absent, true}} {
-		if got := digisac.IsFalse(tc.o); got != tc.want {
-			t.Errorf("%s: IsFalse = %v, want %v", name, got, tc.want)
-		}
-	}
-}

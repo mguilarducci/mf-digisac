@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"strconv"
 )
 
 // Contact is a contact as GET /contacts and GET /contacts/:id return it,
@@ -138,11 +137,9 @@ type ListContactsParams struct {
 	// Search keeps the contacts whose name, internal name, alternative
 	// name, number, e-mail or idFromService holds it, ignoring case.
 	Search string
-	// IsMe, IsGroup and IsBroadcast keep the contacts whose flag has this
-	// value.
-	IsMe        *bool
-	IsGroup     *bool
-	IsBroadcast *bool
+	// Where keeps the contacts of one type, as the domain declares it. Its
+	// Any must stay empty: Search is the query's $or.
+	Where Where
 }
 
 // contactSearchKeys are the keys a Contact search matches, in the API's where
@@ -165,11 +162,7 @@ func (c *Client) ListContacts(ctx context.Context, p ListContactsParams) (Page[C
 			q.Set(fmt.Sprintf("where[$or][%d][%s][$iLike]", i, key), "%"+p.Search+"%")
 		}
 	}
-	for key, v := range map[string]*bool{"isMe": p.IsMe, "isGroup": p.IsGroup, "isBroadcast": p.IsBroadcast} {
-		if v != nil {
-			q.Set("where["+key+"]", strconv.FormatBool(*v))
-		}
-	}
+	p.Where.set(q)
 	return getPage[Contact](ctx, c, "/api/v1/contacts", q, p.PageParams)
 }
 

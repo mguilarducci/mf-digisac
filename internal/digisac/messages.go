@@ -158,58 +158,6 @@ func (c *Client) getMessage(ctx context.Context, id string, q url.Values) (Messa
 	return *out, true, nil
 }
 
-// The record types that are events. A record of one of them is an event,
-// never a comment, whatever its isComment mark.
-const (
-	TypeTicket    = "ticket"
-	TypeSummary   = "summary"
-	TypeBotAction = "bot_action"
-)
-
-// TypeComment is the record type of a comment. A comment may also come as
-// another type with isComment true.
-const TypeComment = "comment"
-
-// EventTypes is the one list of the record types that are events, which
-// both list filters and the domain's classification read.
-func EventTypes() []string { return []string{TypeTicket, TypeSummary, TypeBotAction} }
-
-// RecordKind selects which message records a list returns, in the API's
-// where, so pages stay full.
-type RecordKind string
-
-// The record kinds a list can select.
-const (
-	// RecordAll keeps every record: no type filter.
-	RecordAll RecordKind = ""
-	// RecordComments keeps the comments: isComment true, or type comment,
-	// and no type of EventTypes. As in SQL, a NULL type is kept by no list
-	// that compares it.
-	RecordComments RecordKind = "comment"
-	// RecordEvents keeps the events: type ticket, summary or bot_action.
-	RecordEvents RecordKind = "event"
-	// RecordMessages keeps the messages: isComment false and a type that is
-	// neither comment nor of EventTypes, so a type not listed here still
-	// comes back. As in SQL, a NULL isComment or type is kept by neither
-	// comparison, so such a record is in no typed list.
-	RecordMessages RecordKind = "message"
-)
-
-// RecordAuthor selects message records by who wrote them, in the API's
-// where; "" selects them all.
-type RecordAuthor string
-
-// The authors a list of messages can select.
-const (
-	// AuthorContact keeps what the contact sent: not from the account,
-	// not from a bot.
-	AuthorContact RecordAuthor = "contact"
-	// AuthorUser keeps what a user sent: from the account, not from a bot.
-	AuthorUser RecordAuthor = "user"
-	// AuthorBot keeps what a bot sent.
-	AuthorBot RecordAuthor = "bot"
-)
-
 // ListMessagesParams selects one page of the message records of one contact
 // or one ticket, in [Since, Until).
 type ListMessagesParams struct {
@@ -220,9 +168,9 @@ type ListMessagesParams struct {
 	TicketID  string
 	Since     time.Time
 	Until     time.Time
-	Kind      RecordKind
-	// Author applies to RecordMessages only.
-	Author RecordAuthor
+	// Where keeps the records of one kind, as the domain declares it; the
+	// zero Where keeps them all.
+	Where Where
 }
 
 // ListMessages returns one page of message records with the includes of
@@ -240,39 +188,6 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	}
 	q.Set("where[timestamp][$gte]", p.Since.UTC().Format(time.RFC3339Nano))
 	q.Set("where[timestamp][$lt]", p.Until.UTC().Format(time.RFC3339Nano))
-	switch p.Kind {
-	case RecordAll:
-		// No type filter.
-	case RecordComments:
-		q.Set("where[$or][0][isComment]", "true")
-		q.Set("where[$or][1][type]", TypeComment)
-		for i, t := range EventTypes() {
-			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
-		}
-	case RecordEvents:
-		for i, t := range EventTypes() {
-			q.Set("where[type][$in]["+strconv.Itoa(i)+"]", t)
-		}
-	case RecordMessages:
-		q.Set("where[isComment]", "false")
-		for i, t := range append([]string{TypeComment}, EventTypes()...) {
-			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
-		}
-		setAuthor(q, p.Author)
-	}
+	p.Where.set(q)
 	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
-}
-
-// setAuthor sets the where of a list of messages written by author.
-func setAuthor(q url.Values, author RecordAuthor) {
-	switch author {
-	case AuthorContact:
-		q.Set("where[isFromMe]", "false")
-		q.Set("where[isFromBot]", "false")
-	case AuthorUser:
-		q.Set("where[isFromMe]", "true")
-		q.Set("where[isFromBot]", "false")
-	case AuthorBot:
-		q.Set("where[isFromBot]", "true")
-	}
 }

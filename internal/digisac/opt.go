@@ -37,15 +37,6 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 // An absent key and a null are unset but not malformed.
 func (o Opt[T]) Malformed() bool { return o.bad }
 
-// IsFalse reports whether the flag o is false as the API's where compares
-// it: set to false, or absent, since the API leaves a false flag out. An
-// explicit null is SQL's NULL, which column = false never keeps, and a
-// malformed value is not false either.
-func IsFalse(o Opt[bool]) bool {
-	v, ok := o.Get()
-	return ok && !v || o.absent()
-}
-
 // absent reports whether the key was left out: unset, and neither null nor
 // malformed.
 func (o Opt[T]) absent() bool { return !o.set && !o.null && !o.bad }

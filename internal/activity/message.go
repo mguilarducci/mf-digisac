@@ -159,7 +159,7 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	if !found {
 		return Message{}, fmt.Errorf("get message %s: %w: the API answered with no record", id, digisac.ErrNotFound)
 	}
-	if !isMessage(w) {
+	if !messageRecords.Keeps(w) {
 		return Message{}, fmt.Errorf("get message %s: %w: the record is not a message", id, digisac.ErrNotFound)
 	}
 	m, err := s.messageFromWire(w)
@@ -170,15 +170,6 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 		m.Reactions = reactionsFromWire(rs)
 	}
 	return m, nil
-}
-
-// isMessage tells a Message record by the rule of the messages list's
-// where, NULLs included, so get and list agree: isComment false or absent
-// (the API leaves a false flag out), and a type that is set and is neither
-// comment nor an Event's. A type the CLI does not know is a Message; a
-// record whose isComment is null, or with no type, is none.
-func isMessage(w digisac.Message) bool {
-	return digisac.IsFalse(w.IsComment) && hasType(w) && w.Type.Value() != digisac.TypeComment && !isEvent(w)
 }
 
 // messageFromWire turns the wire record into a Message. Only the id and

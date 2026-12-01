@@ -209,7 +209,9 @@ func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], 
 		ServiceID:  p.Service,
 		Search:     p.Search,
 	}
-	params.IsMe, params.IsGroup, params.IsBroadcast = typeFlags(p.Type)
+	if p.Type != "" {
+		params.Where = typeRecords[p.Type]
+	}
 	w, err := s.src.ListContacts(ctx, params)
 	if err != nil {
 		return paging.Page[Contact]{}, fmt.Errorf("list contacts: %w", err)
@@ -238,21 +240,17 @@ func (p ListParams) filters() map[string]string {
 	return f
 }
 
-// typeFlags is the API flags that keep the Contacts of type t, the inverse
-// of contactType: self wins over group, and group over broadcast.
-func typeFlags(t Type) (isMe, isGroup, isBroadcast *bool) {
-	yes, no := true, false
-	switch t {
-	case TypeSelf:
-		return &yes, nil, nil
-	case TypeGroup:
-		return &no, &yes, nil
-	case TypeBroadcast:
-		return &no, &no, &yes
-	case TypeIndividual:
-		return &no, &no, &no
-	}
-	return nil, nil, nil
+// typeRecords is the Contacts of each Type, declared once as the API's
+// where: --type sends it, and a Contact's type is the one Type whose Where
+// keeps it (contactType), so the type get prints is the filter that keeps
+// the Contact. self wins over group, and group over broadcast. An absent
+// flag is false (the API leaves a false flag out); a null one matches no
+// Type.
+var typeRecords = map[Type]digisac.Where{
+	TypeSelf:       {All: []digisac.Cond{digisac.Eq("isMe", "true")}},
+	TypeGroup:      {All: []digisac.Cond{digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "true")}},
+	TypeBroadcast:  {All: []digisac.Cond{digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "false"), digisac.Eq("isBroadcast", "true")}},
+	TypeIndividual: {All: []digisac.Cond{digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "false"), digisac.Eq("isBroadcast", "false")}},
 }
 
 // fromWire turns the wire contact into the model. Only the id is required;
@@ -309,32 +307,15 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 	return c, nil
 }
 
-// contactType is the Contact's type by the rule of the --type filters'
-// where (typeFlags), NULLs included, so the type it prints is the one filter
-// that keeps the Contact: self when isMe is true; else, with isMe false, a
-// group when isGroup is true; else, with isGroup false, a broadcast when
-// isBroadcast is true and an individual when it is false. An absent flag is
-// false (the API leaves a false flag out); one that is null where the rule
-// reads it matches no filter, so the type is nil.
+// contactType is the one Type whose Where keeps the Contact, or nil when
+// none does.
 func contactType(w digisac.Contact) *Type {
-	var t Type
-	switch {
-	case w.IsMe.Value():
-		t = TypeSelf
-	case !digisac.IsFalse(w.IsMe):
-		return nil
-	case w.IsGroup.Value():
-		t = TypeGroup
-	case !digisac.IsFalse(w.IsGroup):
-		return nil
-	case w.IsBroadcast.Value():
-		t = TypeBroadcast
-	case digisac.IsFalse(w.IsBroadcast):
-		t = TypeIndividual
-	default:
-		return nil
+	for _, t := range ValidTypes() {
+		if typeRecords[t].Keeps(w) {
+			return &t
+		}
 	}
-	return &t
+	return nil
 }
 
 func serviceRef(w digisac.Contact) *schema.Ref {

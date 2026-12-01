@@ -120,7 +120,7 @@ func (p ListParams) filters() map[string]string {
 }
 
 func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error) {
-	page, err := listPage(ctx, s, q, listComments, digisac.RecordComments, s.commentFromWire)
+	page, err := listPage(ctx, s, q, listComments, commentRecords, s.commentFromWire)
 	if err != nil {
 		return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
 	}
@@ -128,21 +128,21 @@ func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Co
 }
 
 func (s *service) ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error) {
-	page, err := listPage(ctx, s, q, listEvents, digisac.RecordEvents, s.eventFromWire)
+	page, err := listPage(ctx, s, q, listEvents, eventRecords, s.eventFromWire)
 	if err != nil {
 		return paging.Page[Event]{}, fmt.Errorf("list events: %w", err)
 	}
 	return page, nil
 }
 
-// listPage fetches the page q resolved to, of the records of kind, and
+// listPage fetches the page q resolved to, of the records where keeps, and
 // converts each with fromWire, in the API's order. q must have been
 // resolved for the noun list.
-func listPage[T any](ctx context.Context, s *service, q ListQuery, list string, kind digisac.RecordKind, fromWire func(digisac.Message) (T, error)) (paging.Page[T], error) {
+func listPage[T any](ctx context.Context, s *service, q ListQuery, list string, where digisac.Where, fromWire func(digisac.Message) (T, error)) (paging.Page[T], error) {
 	if q.list != list {
 		return paging.Page[T]{}, fmt.Errorf("the query was resolved for %q, not %q", q.list, list)
 	}
-	w, err := s.list(ctx, q, kind)
+	w, err := s.list(ctx, q, where)
 	if err != nil {
 		return paging.Page[T]{}, err
 	}
@@ -150,8 +150,8 @@ func listPage[T any](ctx context.Context, s *service, q ListQuery, list string, 
 	return paging.PageOf(q.tok, w.Data, last, hasLast, fromWire)
 }
 
-// list fetches the page q resolved to, of the records of kind.
-func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind) (digisac.Page[digisac.Message], error) {
+// list fetches the page q resolved to, of the records where keeps.
+func (s *service) list(ctx context.Context, q ListQuery, where digisac.Where) (digisac.Page[digisac.Message], error) {
 	tok := q.tok
 	if tok.Page < 1 {
 		return digisac.Page[digisac.Message]{}, errors.New("the query was not resolved with a Resolve method")
@@ -162,8 +162,7 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 		TicketID:   q.params.Ticket,
 		Since:      *tok.Since,
 		Until:      *tok.Until,
-		Kind:       kind,
-		Author:     recordAuthors[q.author],
+		Where:      where,
 	})
 	if err != nil {
 		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)
