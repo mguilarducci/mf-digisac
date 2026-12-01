@@ -161,7 +161,7 @@ func wrapContext(err, inner error) string {
 }
 
 // wordInput words a *paging.InputError of an invalid input: "invalid
-// --limit: <reason>".
+// --page-token: <reason>".
 func wordInput(err error) (string, error) {
 	e, ok := errors.AsType[*paging.InputError](err)
 	if !ok {
