@@ -322,7 +322,7 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 		"bad since":         {[]string{"comments", "list", "--contact", listContact, "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
 		"bad until":         {[]string{"comments", "list", "--contact", listContact, "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
 		"since after until": {[]string{"comments", "list", "--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
-		"neither scope": {[]string{"comments", "list"}, []string{"exactly one of --contact or --ticket is required"}, "invalid scope"},
+		"neither scope":     {[]string{"comments", "list"}, []string{"exactly one of --contact or --ticket is required"}, "invalid scope"},
 		"both scopes": {
 			[]string{"events", "list", "--contact", listContact, "--ticket", listTicket},
 			[]string{"--contact and --ticket cannot be used together; pass exactly one"}, "invalid scope",
