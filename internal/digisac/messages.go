@@ -113,7 +113,9 @@ type RecordKind string
 const (
 	// RecordComments keeps the comments: isComment true, or type comment.
 	RecordComments RecordKind = "comment"
-	// RecordEvents keeps the events: type ticket, summary or bot_action.
+	// RecordEvents keeps the events: type ticket, summary or bot_action,
+	// and not marked isComment, so no record is both a comment and an
+	// event.
 	RecordEvents RecordKind = "event"
 )
 
@@ -153,6 +155,7 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 		for i, t := range []string{"ticket", "summary", "bot_action"} {
 			q.Set("where[type][$in]["+strconv.Itoa(i)+"]", t)
 		}
+		q.Set("where[isComment][$ne]", "true")
 	}
 	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
 }

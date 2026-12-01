@@ -266,7 +266,7 @@ func TestEventsListAsksTheAPIForOneScopesEventsInTheWindow(t *testing.T) {
 				tc.key: "x1", "page": "1", "perPage": "15",
 				"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
 				"order[0][0]": "timestamp", "order[0][1]": "ASC",
-				"where[type][$in][0]": "ticket", "where[type][$in][1]": "summary", "where[type][$in][2]": "bot_action",
+				"where[type][$in][0]": "ticket", "where[type][$in][1]": "summary", "where[type][$in][2]": "bot_action", "where[isComment][$ne]": "true",
 				"where[timestamp][$gte]": "2026-11-01T00:00:00Z", "where[timestamp][$lt]": "2026-11-22T00:00:00Z",
 			}
 			q := queries[0]
