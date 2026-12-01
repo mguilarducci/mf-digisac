@@ -14,9 +14,6 @@ type Opt[T any] struct {
 	set bool
 }
 
-// Some returns an Opt holding v.
-func Some[T any](v T) Opt[T] { return Opt[T]{v: v, set: true} }
-
 // UnmarshalJSON sets o when b decodes as a T, and leaves it unset otherwise.
 func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 	*o = Opt[T]{}
