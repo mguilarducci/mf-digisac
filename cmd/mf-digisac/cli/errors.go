@@ -12,6 +12,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -117,6 +118,7 @@ var usageSentinels = []usageSentinel{
 	{paging.ErrTokenMismatch, wordMismatch},
 	{paging.ErrInvalidWindow, wordWindow},
 	{activity.ErrInvalidScope, wordScope},
+	{contact.ErrInvalidType, wordType},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
@@ -226,6 +228,16 @@ func wordScope(err error) (string, error) {
 	default:
 		return scopeFlags[e.Given[0]] + " and " + scopeFlags[e.Given[1]] + " cannot be used together; pass exactly one", e
 	}
+}
+
+// wordType words a --type that is no Contact Type (*contact.TypeError), with
+// the valid ones.
+func wordType(err error) (string, error) {
+	e, ok := errors.AsType[*contact.TypeError](err)
+	if !ok {
+		return "", nil
+	}
+	return fmt.Sprintf("invalid --type %q; valid types: %s", e.Value, joinValues(contact.ValidTypes())), e
 }
 
 // AsError turns what the root command returned into the Error main

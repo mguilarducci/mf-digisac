@@ -101,10 +101,10 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 	}{
 		"service":         {contact.ListParams{Service: "s1"}, url.Values{"where[serviceId]": {"s1"}}},
 		"search":          {contact.ListParams{Search: "ana"}, search},
-		"type individual": {contact.ListParams{Type: contact.TypeIndividual}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"false"}}},
-		"type group":      {contact.ListParams{Type: contact.TypeGroup}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"true"}}},
-		"type broadcast":  {contact.ListParams{Type: contact.TypeBroadcast}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"true"}}},
-		"type self":       {contact.ListParams{Type: contact.TypeSelf}, url.Values{"where[isMe]": {"true"}}},
+		"type individual": {contact.ListParams{Type: new(contact.TypeIndividual)}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"false"}}},
+		"type group":      {contact.ListParams{Type: new(contact.TypeGroup)}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"true"}}},
+		"type broadcast":  {contact.ListParams{Type: new(contact.TypeBroadcast)}, url.Values{"where[isMe]": {"false"}, "where[isGroup]": {"false"}, "where[isBroadcast]": {"true"}}},
+		"type self":       {contact.ListParams{Type: new(contact.TypeSelf)}, url.Values{"where[isMe]": {"true"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, tc.params)
@@ -126,7 +126,7 @@ func TestListFiltersInTheAPIQuery(t *testing.T) {
 
 func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 	pages := map[string]string{"1": contactsPage("2", "c1"), "2": contactsPage("2", "c2")}
-	params := contact.ListParams{Limit: new(1), Type: contact.TypeGroup, Service: "s1", Search: "ana"}
+	params := contact.ListParams{Limit: new(1), Type: new(contact.TypeGroup), Service: "s1", Search: "ana"}
 	svc, srv := newService(t, testutil.Routes{contactsPath: pages})
 	first, err := resolveAndList(svc, params)
 	if err != nil {
@@ -157,16 +157,16 @@ func TestListResumesAtThePageItsTokenNames(t *testing.T) {
 
 func TestListRejectsATokenOfAnotherQuery(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{contactsPath: {"1": contactsPage("2", "c1")}})
-	first, err := resolveAndList(svc, contact.ListParams{Type: contact.TypeGroup})
+	first, err := resolveAndList(svc, contact.ListParams{Type: new(contact.TypeGroup)})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
 	for name, p := range map[string]contact.ListParams{
-		"another type":  {Type: contact.TypeSelf},
+		"another type":  {Type: new(contact.TypeSelf)},
 		"no type":       {},
-		"a service":     {Type: contact.TypeGroup, Service: "s1"},
-		"a search":      {Type: contact.TypeGroup, Search: "ana"},
-		"another limit": {Type: contact.TypeGroup, Limit: new(20)},
+		"a service":     {Type: new(contact.TypeGroup), Service: "s1"},
+		"a search":      {Type: new(contact.TypeGroup), Search: "ana"},
+		"another limit": {Type: new(contact.TypeGroup), Limit: new(20)},
 	} {
 		p.PageToken = first.Next
 		if _, err := p.Resolve(); !errors.Is(err, paging.ErrTokenMismatch) {
@@ -233,6 +233,24 @@ func TestListRejectsAPageTokenWithATimeWindow(t *testing.T) {
 		_, err := contact.ListParams{PageToken: paging.Token{Page: 2, Query: q}.String()}.Resolve()
 		if !errors.Is(err, paging.ErrTokenMismatch) {
 			t.Errorf("%s: Resolve = %v, want ErrTokenMismatch", name, err)
+		}
+	}
+}
+
+// A type filter that is no Type, even an empty one, is refused before any
+// request, with a *TypeError holding the value given.
+func TestListRefusesATypeThatIsNoType(t *testing.T) {
+	for _, typ := range []contact.Type{"person", "", "Group"} {
+		_, queries, err := list(t, map[string]string{"1": contactsPage("1")}, contact.ListParams{Type: &typ})
+		e, ok := errors.AsType[*contact.TypeError](err)
+		if !ok || !errors.Is(err, contact.ErrInvalidType) {
+			t.Fatalf("%q: List = %v, want a *TypeError that is ErrInvalidType", typ, err)
+		}
+		if e.Value != typ {
+			t.Errorf("Value = %q, want %q", e.Value, typ)
+		}
+		if len(queries) != 0 {
+			t.Errorf("%q: the API was called %d times, want 0", typ, len(queries))
 		}
 	}
 }

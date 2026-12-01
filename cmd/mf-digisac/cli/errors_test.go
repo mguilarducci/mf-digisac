@@ -19,6 +19,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
@@ -328,6 +329,7 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			[]string{"--contact and --ticket cannot be used together; pass exactly one"}, "invalid scope",
 		},
 		"an empty scope": {[]string{"timeline", "list", "--ticket="}, []string{"--ticket must not be empty"}, "invalid scope"},
+		"unknown type":   {[]string{"contacts", "list", "--type", "person"}, []string{`invalid --type "person"; valid types: individual, group, broadcast, self`}, "invalid contact type"},
 		"activity token of other filters": {
 			[]string{"comments", "list", "--contact", listContact, "--page-token", token(`{"page":2,"per_page":null,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with other filters", "repeat that call's flags"}, "does not match this query",
@@ -402,6 +404,8 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 		},
 		"an empty contact": {&activity.ScopeError{Given: []activity.Scope{activity.ScopeContact}}, "--contact must not be empty"},
 		"an empty ticket":  {&activity.ScopeError{Given: []activity.Scope{activity.ScopeTicket}}, "--ticket must not be empty"},
+		"unknown type":     {&contact.TypeError{Value: "person"}, `invalid --type "person"; valid types: individual, group, broadcast, self`},
+		"empty type":       {&contact.TypeError{}, `invalid --type ""; valid types: individual, group, broadcast, self`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, wrap := range []string{"", "list comments: resolve list: "} {
@@ -430,7 +434,7 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 func TestEveryUsageSentinelIsAUsageError(t *testing.T) {
 	for _, sentinel := range []error{
 		auth.ErrInvalidLogin, paging.ErrInvalidToken, paging.ErrTokenMismatch, paging.ErrInvalidWindow,
-		activity.ErrInvalidScope,
+		activity.ErrInvalidScope, contact.ErrInvalidType,
 	} {
 		if e := AsError(fmt.Errorf("x: %w", sentinel)); e.Code != CodeUsage {
 			t.Errorf("%v: code = %q, want usage_error", sentinel, e.Code)

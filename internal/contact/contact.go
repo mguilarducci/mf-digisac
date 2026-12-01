@@ -6,6 +6,7 @@ package contact
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -134,9 +135,25 @@ type ListParams struct {
 	// Search keeps the Contacts whose three names, phone, e-mail or handle
 	// hold it, ignoring case.
 	Search string
-	// Type keeps the Contacts of one Type; "" keeps every one.
-	Type Type
+	// Type keeps the Contacts of one Type; nil keeps every one. A Type
+	// given empty is no Type: a *TypeError.
+	Type *Type
 }
+
+// ErrInvalidType is a type filter that is no Type, as a *TypeError.
+var ErrInvalidType = errors.New("invalid contact type")
+
+// TypeError is a type filter that is no Type: Value is the one given. It is
+// ErrInvalidType.
+type TypeError struct {
+	Value Type
+}
+
+func (e *TypeError) Error() string {
+	return fmt.Sprintf("%s %q", ErrInvalidType, e.Value)
+}
+
+func (e *TypeError) Unwrap() error { return ErrInvalidType }
 
 // ListQuery is a contacts list call checked and resolved to the page it
 // fetches. Only ListParams.Resolve makes one.
@@ -147,11 +164,13 @@ type ListQuery struct {
 
 // Resolve checks p and resolves it to the page it asks for, without calling
 // the API, so a command can report a usage error before it reads the
-// credentials. The caller checks Type against ValidTypes, as the cli checks
-// --type: Resolve checks only what the caller can't know. A page token the
-// CLI did not make, or made for another limit or other filters, is
+// credentials. A type filter that is no Type is ErrInvalidType, and a page
+// token the CLI did not make, or made for another limit or other filters,
 // paging.ErrInvalidToken or paging.ErrTokenMismatch.
 func (p ListParams) Resolve() (ListQuery, error) {
+	if p.Type != nil && !p.Type.IsValid() {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", &TypeError{Value: *p.Type})
+	}
 	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: p.Limit, Filters: p.filters()})
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
@@ -208,8 +227,8 @@ func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], 
 		ServiceID:  p.Service,
 		Search:     p.Search,
 	}
-	if p.Type != "" {
-		params.Where = typeWheres[p.Type]
+	if p.Type != nil {
+		params.Where = typeWheres[*p.Type]
 	}
 	w, err := s.src.ListContacts(ctx, params)
 	if err != nil {
@@ -233,8 +252,8 @@ func (p ListParams) filters() map[string]string {
 	if p.Search != "" {
 		f["search"] = p.Search
 	}
-	if p.Type != "" {
-		f["type"] = string(p.Type)
+	if p.Type != nil {
+		f["type"] = string(*p.Type)
 	}
 	return f
 }
