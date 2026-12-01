@@ -3,7 +3,6 @@ package activity
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
@@ -18,12 +17,6 @@ const (
 	KindComment Kind = "comment"
 	KindEvent   Kind = "event"
 )
-
-// ValidKinds lists every Kind.
-func ValidKinds() []Kind { return []Kind{KindMessage, KindComment, KindEvent} }
-
-// IsValid reports whether k is a known Kind.
-func (k Kind) IsValid() bool { return slices.Contains(ValidKinds(), k) }
 
 // TimelineItem is one Activity of a Timeline: a Message, a Comment or an
 // Event. The item is its model, so a kind never lacks the model it names.
