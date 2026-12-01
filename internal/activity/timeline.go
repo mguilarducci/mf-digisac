@@ -39,7 +39,7 @@ type TimelineItem struct {
 }
 
 func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[TimelineItem], error) {
-	page, err := listPage(ctx, s, q, listTimeline, digisac.RecordAll, timelineItemFromWire)
+	page, err := listPage(ctx, s, q, listTimeline, digisac.RecordAll, s.timelineItemFromWire)
 	if err != nil {
 		return paging.Page[TimelineItem]{}, fmt.Errorf("list timeline: %w", err)
 	}
@@ -54,16 +54,16 @@ func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[Timeli
 // ever narrow: it keeps the record's base, with the Message's author rule,
 // under unknown{<raw type>} (ADR 0004 amendment), rather than drop it or
 // fail the page.
-func timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
+func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 	switch {
 	case isEvent(w):
-		e, err := eventFromWire(w)
+		e, err := s.eventFromWire(w)
 		return TimelineItem{Kind: KindEvent, Event: &e}, err
 	case isComment(w):
-		c, err := commentFromWire(w)
+		c, err := s.commentFromWire(w)
 		return TimelineItem{Kind: KindComment, Comment: &c}, err
 	case isMessage(w):
-		m, err := messageFromWire(w)
+		m, err := s.messageFromWire(w)
 		return TimelineItem{Kind: KindMessage, Message: &m}, err
 	default:
 		raw := w.Type.Value()

@@ -154,7 +154,7 @@ func (s *service) GetComment(ctx context.Context, id string) (Comment, error) {
 	if !isComment(w) {
 		return Comment{}, fmt.Errorf("get comment %s: %w: the record is not a comment", id, digisac.ErrNotFound)
 	}
-	return commentFromWire(w)
+	return s.commentFromWire(w)
 }
 
 // get reads the record id; an empty answer is digisac.ErrNotFound.
@@ -175,7 +175,7 @@ func isComment(w digisac.Message) bool {
 	return (w.IsComment.Value() || w.Type.Value() == digisac.TypeComment) && !isEvent(w)
 }
 
-func commentFromWire(w digisac.Message) (Comment, error) {
+func (s *service) commentFromWire(w digisac.Message) (Comment, error) {
 	b, err := baseFromWire(w, Author{Kind: AuthorKindUser, ID: w.UserID.Ptr(), Name: userName(w)})
 	if err != nil {
 		return Comment{}, err

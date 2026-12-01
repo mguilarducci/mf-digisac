@@ -69,7 +69,7 @@ func (s *service) GetEvent(ctx context.Context, id string) (Event, error) {
 	if !isEvent(w) {
 		return Event{}, fmt.Errorf("get event %s: %w: the record is not an event", id, digisac.ErrNotFound)
 	}
-	return eventFromWire(w)
+	return s.eventFromWire(w)
 }
 
 // isEvent tells an Event record by its type alone: one of
@@ -102,7 +102,7 @@ func eventRawType(w digisac.Message) string {
 	return set[0]
 }
 
-func eventFromWire(w digisac.Message) (Event, error) {
+func (s *service) eventFromWire(w digisac.Message) (Event, error) {
 	snap, hasSnap := w.Data.Value().TicketTransferSnapshot.Get()
 	if w.Type.Value() != digisac.TypeTicket {
 		hasSnap = false

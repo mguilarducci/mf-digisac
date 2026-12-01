@@ -168,7 +168,7 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	if !isMessage(w) {
 		return Message{}, fmt.Errorf("get message %s: %w: the record is not a message", id, digisac.ErrNotFound)
 	}
-	m, err := messageFromWire(w)
+	m, err := s.messageFromWire(w)
 	if err != nil {
 		return Message{}, fmt.Errorf("get message %s: %w", id, err)
 	}
@@ -188,7 +188,7 @@ func isMessage(w digisac.Message) bool {
 // messageFromWire turns the wire record into a Message. Only the id and
 // the timestamp are required; any other key that is absent, null or
 // malformed becomes null, or an empty list.
-func messageFromWire(w digisac.Message) (Message, error) {
+func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 	b, err := baseFromWire(w, messageAuthor(w))
 	if err != nil {
 		return Message{}, err

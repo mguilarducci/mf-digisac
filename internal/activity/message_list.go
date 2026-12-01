@@ -70,7 +70,7 @@ func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
 }
 
 func (s *service) ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error) {
-	page, err := listPage(ctx, s, q, listMessages, digisac.RecordMessages, messageFromWire)
+	page, err := listPage(ctx, s, q, listMessages, digisac.RecordMessages, s.messageFromWire)
 	if err != nil {
 		return paging.Page[Message]{}, fmt.Errorf("list messages: %w", err)
 	}

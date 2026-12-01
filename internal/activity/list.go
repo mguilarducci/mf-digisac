@@ -124,7 +124,7 @@ func (p ListParams) filters() map[string]string {
 }
 
 func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error) {
-	page, err := listPage(ctx, s, q, listComments, digisac.RecordComments, commentFromWire)
+	page, err := listPage(ctx, s, q, listComments, digisac.RecordComments, s.commentFromWire)
 	if err != nil {
 		return paging.Page[Comment]{}, fmt.Errorf("list comments: %w", err)
 	}
@@ -132,7 +132,7 @@ func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Co
 }
 
 func (s *service) ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error) {
-	page, err := listPage(ctx, s, q, listEvents, digisac.RecordEvents, eventFromWire)
+	page, err := listPage(ctx, s, q, listEvents, digisac.RecordEvents, s.eventFromWire)
 	if err != nil {
 		return paging.Page[Event]{}, fmt.Errorf("list events: %w", err)
 	}
