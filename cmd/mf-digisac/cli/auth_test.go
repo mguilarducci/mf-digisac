@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,9 +41,8 @@ func TestAuthStatusPrintsItsFieldsInTheFieldListsOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("auth status: %v", err)
 	}
-	url, user, token := strings.Index(stdout, `"url"`), strings.Index(stdout, `"user"`), strings.Index(stdout, `"token"`)
-	if url < 0 || url > user || user > token {
-		t.Errorf("stdout = %s, want the keys in the order url, user, token", stdout)
+	if got, want := topLevelKeys(t, stdout), []string{"url", "user", "token"}; !slices.Equal(got, want) {
+		t.Errorf("top-level keys = %v, want %v", got, want)
 	}
 }
 
@@ -255,4 +255,31 @@ func TestAuthStatusErrorsNameTheTokenCheck(t *testing.T) {
 	if want := "check token: unexpected response: current user has no id"; got.Error.Message != want {
 		t.Errorf("message = %q, want %q", got.Error.Message, want)
 	}
+}
+
+// topLevelKeys is the keys of the JSON object doc, in order, with repeats,
+// skipping every nested value.
+func topLevelKeys(t *testing.T, doc string) []string {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(doc))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		t.Fatalf("stdout %q is not a JSON object", doc)
+	}
+	var keys []string
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			t.Fatalf("read key of %q: %v", doc, err)
+		}
+		key, ok := tok.(string)
+		if !ok {
+			t.Fatalf("key token %v of %q is not a string", tok, doc)
+		}
+		keys = append(keys, key)
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			t.Fatalf("read value of %q: %v", doc, err)
+		}
+	}
+	return keys
 }
