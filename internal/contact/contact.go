@@ -24,7 +24,7 @@ type Contact struct {
 	Name                 *string
 	InternalName         *string
 	AlternativeName      *string
-	Type                 Type
+	Type                 *Type
 	Phone                *string
 	Email                *string
 	Handle               *string
@@ -156,10 +156,6 @@ type ListParams struct {
 	Type Type
 }
 
-// ErrInvalidType is a Type filter that is not one of ValidTypes, a usage
-// error like paging's.
-var ErrInvalidType = errors.New("invalid contact type")
-
 // ListQuery is a contacts list call checked and resolved to the page it
 // fetches. Only ListParams.Resolve makes one.
 type ListQuery struct {
@@ -169,14 +165,12 @@ type ListQuery struct {
 
 // Resolve checks p and resolves it to the page it asks for, without calling
 // the API, so a command can report a usage error before it reads the
-// credentials. A Type outside ValidTypes is ErrInvalidType, a negative limit
+// credentials. The caller checks Type against ValidTypes, as the cli checks
+// --type: Resolve checks only what the caller can't know. A negative limit is
 // paging.ErrInvalidLimit, and a page token the CLI did not make, or made for
 // another limit or other filters, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
 func (p ListParams) Resolve() (ListQuery, error) {
-	if p.Type != "" && !p.Type.IsValid() {
-		return ListQuery{}, fmt.Errorf("resolve contacts list: %w: %q", ErrInvalidType, p.Type)
-	}
 	limit, err := paging.Limit(p.Limit)
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
@@ -305,26 +299,26 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 		Handle:               w.IDFromService.Ptr(),
 		Service:              serviceRef(w),
 		CurrentTicket:        ticketRef(w),
-		LastMessageAt:        parseTime(w.LastMessageAt),
-		LastContactMessageAt: parseTime(w.LastContactMessageAt),
+		LastMessageAt:        w.LastMessageAt.Ptr(),
+		LastContactMessageAt: w.LastContactMessageAt.Ptr(),
 		Unread:               w.Unread.Ptr(),
 		Archived:             archived,
 		Visible:              w.Visible.Ptr(),
-		ArchivedAt:           parseTime(w.ArchivedAt),
-		CreatedAt:            parseTime(w.CreatedAt),
-		UpdatedAt:            parseTime(w.UpdatedAt),
-		DeletedAt:            parseTime(w.DeletedAt),
+		ArchivedAt:           w.ArchivedAt.Ptr(),
+		CreatedAt:            w.CreatedAt.Ptr(),
+		UpdatedAt:            w.UpdatedAt.Ptr(),
+		DeletedAt:            w.DeletedAt.Ptr(),
 		LastMessage:          messageRef(w.LastMessageID),
-		Status:               fromWire(w.Status, statusFromWire),
-		Origin:               fromWire(w.Origin, originFromWire),
+		Status:               enum.FromWirePtr(w.Status.Get, statusFromWire),
+		Origin:               enum.FromWirePtr(w.Origin.Get, originFromWire),
 		Saved:                w.IsMyContact.Ptr(),
 		HadChat:              w.HadChat.Ptr(),
 		Silenced:             w.IsSilenced.Ptr(),
 		Unsubscribed:         w.Unsubscribed.Ptr(),
 		BotRunning:           data.BotIsRunning.Ptr(),
 		Note:                 w.Note.Ptr(),
-		AcceptedTermAt:       parseTime(w.AcceptedTermAt),
-		HSMExpiresAt:         parseTime(w.HSMExpirationTime),
+		AcceptedTermAt:       w.AcceptedTermAt.Ptr(),
+		HSMExpiresAt:         w.HSMExpirationTime.Ptr(),
 		DefaultUser:          idRef(w.DefaultUserID),
 		DefaultDepartment:    idRef(w.DefaultDepartmentID),
 		Person:               idRef(w.PersonID),
@@ -338,30 +332,31 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 	return c, nil
 }
 
-// fromWire converts a present raw enum value with enum.FromWire; an absent
-// one is null, never unknown{}.
-func fromWire[T ~string](raw digisac.Opt[string], table map[string]T) *T {
-	r, ok := raw.Get()
-	if !ok {
-		return nil
-	}
-	v := enum.FromWire(r, table)
-	return &v
-}
-
-// contactType tells the Type from the flags; self wins over group, and
-// group over broadcast.
-func contactType(w digisac.Contact) Type {
+// contactType is the Contact's type by the rule of the --type filters'
+// where (typeFlags), NULLs included, so the type it prints is the one filter
+// that keeps the Contact: self when isMe is true; else, with isMe false, a
+// group when isGroup is true; else, with isGroup false, a broadcast when
+// isBroadcast is true and an individual when it is false. A flag that is
+// NULL where the rule reads it matches no filter, so the type is nil.
+func contactType(w digisac.Contact) *Type {
+	var t Type
 	switch {
 	case w.IsMe.Value():
-		return TypeSelf
+		t = TypeSelf
+	case !digisac.IsFalse(w.IsMe):
+		return nil
 	case w.IsGroup.Value():
-		return TypeGroup
+		t = TypeGroup
+	case !digisac.IsFalse(w.IsGroup):
+		return nil
 	case w.IsBroadcast.Value():
-		return TypeBroadcast
+		t = TypeBroadcast
+	case digisac.IsFalse(w.IsBroadcast):
+		t = TypeIndividual
 	default:
-		return TypeIndividual
+		return nil
 	}
+	return &t
 }
 
 func serviceRef(w digisac.Contact) *Ref {
@@ -415,7 +410,7 @@ func block(w digisac.Contact) *Block {
 	b := &Block{
 		Blocked:     blocked,
 		ByUser:      idRef(d.ByUserID),
-		At:          parseTime(d.Date),
+		At:          d.Date.Ptr(),
 		Description: d.Description.Ptr(),
 	}
 	if raw, ok := d.Level.Get(); ok {
@@ -460,7 +455,7 @@ func group(d digisac.ContactData) *Group {
 		OnlyAdminCanEdit:           settings.OnlyAdminCanEditProperties.Ptr(),
 		OnlyAdminCanAddMembers:     settings.OnlyAdminCanAddMembers.Ptr(),
 		OnlyAdminCanApproveMembers: settings.OnlyAdminCanApproveMembers.Ptr(),
-		SyncedAt:                   parseTime(d.GroupSyncedAt),
+		SyncedAt:                   d.GroupSyncedAt.Ptr(),
 	}
 }
 
@@ -495,23 +490,8 @@ func customFields(w map[string]digisac.Opt[digisac.ContactCustomField]) []Custom
 		if len(value) == 0 {
 			value = json.RawMessage("null")
 		}
-		out = append(out, CustomField{Name: name, Type: fromWire(f.Type, customFieldTypeFromWire), Value: value})
+		out = append(out, CustomField{Name: name, Type: enum.FromWirePtr(f.Type.Get, customFieldTypeFromWire), Value: value})
 	}
 	slices.SortFunc(out, func(a, b CustomField) int { return strings.Compare(a.Name, b.Name) })
 	return out
-}
-
-// parseTime is the API timestamp in UTC, or nil when it is absent or not
-// RFC 3339.
-func parseTime(raw digisac.Opt[string]) *time.Time {
-	s, ok := raw.Get()
-	if !ok {
-		return nil
-	}
-	v, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	v = v.UTC()
-	return &v
 }

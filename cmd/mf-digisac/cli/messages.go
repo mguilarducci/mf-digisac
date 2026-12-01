@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -42,13 +43,13 @@ reaction. The output is {items, next_page_token, since, until}; since and
 until are the window used. To read the next page, repeat the same call with
 --page-token set to next_page_token; null means the last page.`,
 		Example: `  # A Contact's Messages of the last 24 hours
-  digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001
+  mf-digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001
 
   # Only what the Contact sent in one Ticket, since a date
-  digisac messages list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --author contact --since 2026-11-01
+  mf-digisac messages list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --author contact --since 2026-11-01
 
   # The next page: the same call plus the token the last one printed
-  digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
+  mf-digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
@@ -60,7 +61,7 @@ until are the window used. To read the next page, repeat the same call with
 					return &usageError{err: fmt.Errorf("invalid --author %q; valid authors: %s", author, joinValues(activity.ValidAuthorFilters()))}
 				}
 			}
-			fields, err := selectFields(cmd, messageFields())
+			fields, err := selectFields(cmd, fieldsOf(activity.MessageFields()))
 			if err != nil {
 				return err
 			}
@@ -102,13 +103,13 @@ func newMessagesGetCmd() *cobra.Command {
 Comment or an Event is not_found. The Concise view is the default; --detailed
 adds every field, and --fields picks some.`,
 		Example: `  # The Concise view, with the reactions
-  digisac messages get 7f8c2b1e-0000-4000-8000-000000000005
+  mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005
 
   # Every field
-  digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
+  mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, messageGetFields())
+			fields, err := selectFields(cmd, fieldsOf(activity.MessageGetFields()))
 			if err != nil {
 				return err
 			}
@@ -143,10 +144,10 @@ mimetype}. An existing file is never overwritten unless --clobber is set
 (file_exists otherwise). A Message without a File is no_file; an id of a
 Comment or an Event is not_found.`,
 		Example: `  # Save a Message's File into the current directory
-  digisac messages download 7f8c2b1e-0000-4000-8000-000000000005
+  mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005
 
   # Into another directory, replacing a file of the same name
-  digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
+  mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Checked before the credentials are read, so a usage error
@@ -189,10 +190,10 @@ func runMessagesDownload(ctx context.Context, stdout, debug io.Writer, id, dir s
 	return printJSON(stdout, downloaded{Path: filepath.Join(dir, d.Name), Name: d.Name, Mimetype: d.Mimetype})
 }
 
-// writeFile creates name in dir, failing with errFileExists when it
-// exists unless clobber is set, and copies content into it. It opens dir as
-// an os.Root, so the name can never leave it. A copy that fails removes
-// what it wrote, as gh's release download does.
+// writeFile creates name in dir and copies content into it. It opens dir
+// as an os.Root, so the name can never leave it. Without clobber it creates
+// name itself (createNew); with clobber it replaces name only once the new
+// content is whole (replace).
 func writeFile(dir, name string, content io.Reader, clobber bool) error {
 	path := filepath.Join(dir, name)
 	root, err := os.OpenRoot(dir)
@@ -200,33 +201,56 @@ func writeFile(dir, name string, content io.Reader, clobber bool) error {
 		return fmt.Errorf("open --dir %s: %w", dir, err)
 	}
 	defer root.Close()
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
 	if clobber {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+		return replace(root, path, name, content)
 	}
-	f, err := root.OpenFile(name, flags, 0o600)
+	return createNew(root, path, name, content)
+}
+
+// createNew creates name in root, failing with errFileExists when it
+// exists, and copies content into it. A copy that fails removes what it
+// wrote, as gh's release download does.
+func createNew(root *os.Root, path, name string, content io.Reader) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if os.IsExist(err) {
 		return fmt.Errorf("%w: %s", errFileExists, path)
 	}
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
 	}
-	_, err = io.Copy(f, content)
-	err = errors.Join(err, f.Close())
-	if err != nil {
+	if err := copyClose(f, content); err != nil {
 		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(name)))
 	}
 	return nil
 }
 
-// messageFields is the domain's field list of messages list, as the
-// renderer reads it.
-func messageFields() []field[activity.Message] {
-	return activityFields(activity.MessageFields())
+// replace writes content to a temp file beside name in root and renames it
+// over name only once the copy and the close succeed, so a failed download
+// leaves the old file as it was; a failure removes only the temp file.
+func replace(root *os.Root, path, name string, content io.Reader) error {
+	tmp := tempName(name)
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
+	}
+	err = copyClose(f, content)
+	if err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(tmp)))
+	}
+	return nil
 }
 
-// messageGetFields is the domain's field list of messages get, as the
-// renderer reads it.
-func messageGetFields() []field[activity.Message] {
-	return activityFields(activity.MessageGetFields())
+// copyClose copies content into f and closes it.
+func copyClose(f *os.File, content io.Reader) error {
+	_, err := io.Copy(f, content)
+	return errors.Join(err, f.Close())
+}
+
+// tempName is a fresh hidden name beside name, for a file that replaces
+// name only once it is whole.
+func tempName(name string) string {
+	return "." + name + "." + rand.Text() + ".tmp"
 }

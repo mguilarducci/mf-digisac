@@ -23,6 +23,7 @@ const commentBody = `{
   "accountId": "acc_should_not_print",
   "data": {"secret": "secret_should_not_print"},
   "createdAt": "2026-11-20T13:00:01.000Z", "updatedAt": "2026-11-20T13:00:02.000Z",
+  "deletedAt": "2026-11-21T09:00:00.000-03:00",
   "contact": {"id": "c1", "name": "Maria", "accountId": "acc_should_not_print"},
   "ticket": {"id": "t1", "protocol": "2026112000001"},
   "user": {"id": "u1", "name": "Ada Lovelace", "email": "ada_should_not_print@example.com"}
@@ -50,7 +51,8 @@ const commentConcise = `{
 
 // commentDetailedTail is what the Detailed view prints after the Concise
 // fields. The API does not return the Service, Ticket User or Ticket
-// Department names in this call, so they are null.
+// Department names in this call, so they are null. deleted_at is kept, in
+// UTC (ADR 0002).
 const commentDetailedTail = `  "created_at": "2026-11-20T13:00:01Z",
   "updated_at": "2026-11-20T13:00:02Z",
   "service": {
@@ -64,7 +66,8 @@ const commentDetailedTail = `  "created_at": "2026-11-20T13:00:01Z",
   "ticket_department": {
     "id": "d1",
     "name": null
-  }
+  },
+  "deleted_at": "2026-11-21T12:00:00Z"
 }
 `
 
@@ -159,7 +162,7 @@ func TestCommentsGetRuntimeErrors(t *testing.T) {
 		exit              int
 	}{
 		"empty 200":      {"", testutil.FakeToken, "not_found", 1},
-		"no timestamp":   {`{"id":"k1","isComment":true}`, testutil.FakeToken, "unexpected_response", 1},
+		"no timestamp":   {`{"id":"k1","isComment":true,"type":"comment"}`, testutil.FakeToken, "unexpected_response", 1},
 		"rejected token": {commentBody, "tok_wrong", "token_rejected", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -446,7 +449,7 @@ func TestAgentHelpForCommentsIsReadOnlyWithExamples(t *testing.T) {
 		if err != nil {
 			t.Fatalf("agent-help comments %s: %v", verb, err)
 		}
-		for _, want := range []string{"Audience: read-only", "Examples:\n", "digisac comments " + verb} {
+		for _, want := range []string{"Audience: read-only", "Examples:\n", "mf-digisac comments " + verb} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("agent-help comments %s lacks %q:\n%s", verb, want, stdout)
 			}

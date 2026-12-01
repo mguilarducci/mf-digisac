@@ -511,7 +511,7 @@ func TestAgentHelpForContactsListIsReadOnlyWithExamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agent-help contacts list: %v", err)
 	}
-	for _, want := range []string{"Audience: read-only", "Examples:\n", "digisac contacts list --type individual", "--page-token string", "--limit int"} {
+	for _, want := range []string{"Audience: read-only", "Examples:\n", "mf-digisac contacts list --type individual", "--page-token string", "--limit int"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, stdout)
 		}

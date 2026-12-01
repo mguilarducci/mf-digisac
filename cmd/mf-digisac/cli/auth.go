@@ -39,13 +39,13 @@ func newAuthLoginCmd() *cobra.Command {
 The token is always prompted for and read without echo, so it never lands in
 shell history. When stdin is not a terminal, the token is read from stdin.`,
 		Example: `  # Interactive
-  digisac auth login
+  mf-digisac auth login
 
   # URL as a flag, token prompted
-  digisac auth login --url https://acme.digisac.io/api/v1
+  mf-digisac auth login --url https://acme.digisac.io/api/v1
 
   # Token from a secret manager, via stdin
-  op read op://vault/digisac/token | digisac auth login --url https://acme.digisac.io/api/v1`,
+  op read op://vault/digisac/token | mf-digisac auth login --url https://acme.digisac.io/api/v1`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthLogin(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), debugWriter(cmd), url)
 		},
@@ -109,20 +109,11 @@ func newAuthStatusCmd() *cobra.Command {
 		Args:  usageArgs(cobra.NoArgs),
 		Short: "Show which account the current credentials belong to",
 		Example: `  # The URL, the current User and the masked token
-  digisac auth status`,
+  mf-digisac auth status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd))
 		},
 	}
-}
-
-// authStatusFields is user's Status field list, as the renderer reads it.
-func authStatusFields() []field[user.Status] {
-	var out []field[user.Status]
-	for _, f := range user.StatusFields() {
-		out = append(out, field[user.Status]{name: f.Name, concise: f.Concise, value: f.Value})
-	}
-	return out
 }
 
 func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
@@ -135,7 +126,7 @@ func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 		return fmt.Errorf("check token: %w", err)
 	}
 	status := user.Status{URL: creds.URL, User: me, Token: creds.MaskedToken()}
-	return printObject(stdout, status, authStatusFields())
+	return printObject(stdout, status, fieldsOf(user.StatusFields()))
 }
 
 func newAuthLogoutCmd() *cobra.Command {
@@ -144,7 +135,7 @@ func newAuthLogoutCmd() *cobra.Command {
 		Args:  usageArgs(cobra.NoArgs),
 		Short: "Remove the saved credentials",
 		Example: `  # Delete the saved URL and token
-  digisac auth logout`,
+  mf-digisac auth logout`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthLogout(cmd.OutOrStdout())
 		},

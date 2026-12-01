@@ -31,6 +31,7 @@ type Base struct {
 	Service          *Ref
 	TicketUser       *Ref
 	TicketDepartment *Ref
+	DeletedAt        *time.Time
 }
 
 // Comment is an internal note a User wrote on a Contact's Timeline: the
@@ -154,7 +155,7 @@ func (s *service) GetComment(ctx context.Context, id string) (Comment, error) {
 	if !isComment(w) {
 		return Comment{}, fmt.Errorf("get comment %s: %w: the record is not a comment", id, digisac.ErrNotFound)
 	}
-	return commentFromWire(w)
+	return s.commentFromWire(w)
 }
 
 // get reads the record id; an empty answer is digisac.ErrNotFound.
@@ -169,13 +170,22 @@ func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 	return w, nil
 }
 
-// isComment tells a Comment record: isComment true, or type comment, and
-// not an Event, whose type wins over the mark, so no record is both.
+// isComment tells a Comment record by the rule of the comments list's
+// where, NULLs included, so get and list agree: isComment true or type
+// comment, with a type that is set (SQL's NOT IN keeps no NULL) and not an
+// Event's, whose type wins over the mark, so no record is both.
 func isComment(w digisac.Message) bool {
-	return (w.IsComment.Value() || w.Type.Value() == digisac.TypeComment) && !isEvent(w)
+	return hasType(w) && (w.IsComment.Value() || w.Type.Value() == digisac.TypeComment) && !isEvent(w)
 }
 
-func commentFromWire(w digisac.Message) (Comment, error) {
+// hasType reports whether the record's type is set: not absent and not
+// null, as a SQL column is not NULL. A value of the wrong JSON type is set.
+func hasType(w digisac.Message) bool {
+	_, ok := w.Type.Get()
+	return ok || w.Type.Malformed()
+}
+
+func (s *service) commentFromWire(w digisac.Message) (Comment, error) {
 	b, err := baseFromWire(w, Author{Kind: AuthorKindUser, ID: w.UserID.Ptr(), Name: userName(w)})
 	if err != nil {
 		return Comment{}, err
@@ -192,7 +202,7 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 	if id == "" {
 		return Base{}, fmt.Errorf("%w: record has no id", digisac.ErrUnexpectedResponse)
 	}
-	ts := parseTime(w.Timestamp)
+	ts := w.Timestamp.Ptr()
 	if ts == nil {
 		return Base{}, fmt.Errorf("%w: record %s has no usable timestamp", digisac.ErrUnexpectedResponse, id)
 	}
@@ -203,11 +213,12 @@ func baseFromWire(w digisac.Message, author Author) (Base, error) {
 		Ticket:           ticketRef(w),
 		Author:           author,
 		Text:             w.Text.Ptr(),
-		CreatedAt:        parseTime(w.CreatedAt),
-		UpdatedAt:        parseTime(w.UpdatedAt),
-		Service:          idRef(w.ServiceID),
-		TicketUser:       idRef(w.TicketUserID),
-		TicketDepartment: idRef(w.TicketDepartmentID),
+		CreatedAt:        w.CreatedAt.Ptr(),
+		UpdatedAt:        w.UpdatedAt.Ptr(),
+		Service:          idRef(w.ServiceID, unnamed),
+		TicketUser:       idRef(w.TicketUserID, unnamed),
+		TicketDepartment: idRef(w.TicketDepartmentID, unnamed),
+		DeletedAt:        w.DeletedAt.Ptr(),
 	}, nil
 }
 
@@ -236,26 +247,17 @@ func ticketRef(w digisac.Message) *TicketRef {
 	return &TicketRef{ID: id, Protocol: w.Ticket.Value().Protocol.Ptr()}
 }
 
-// idRef is a reference whose name the call does not return.
-func idRef(id digisac.Opt[string]) *Ref {
+// idRef is the reference ref makes of id, or nil when the record has none.
+// It builds both kinds of reference by id alone: a Ref whose name the call
+// does not return (unnamed) and a Message's IDRef (messageRef).
+func idRef[R Ref | IDRef](id digisac.Opt[string], ref func(id string) R) *R {
 	v, ok := id.Get()
 	if !ok {
 		return nil
 	}
-	return &Ref{ID: v}
+	r := ref(v)
+	return &r
 }
 
-// parseTime is the API timestamp in UTC, or nil when it is absent or not
-// RFC 3339.
-func parseTime(raw digisac.Opt[string]) *time.Time {
-	s, ok := raw.Get()
-	if !ok {
-		return nil
-	}
-	v, err := time.Parse(time.RFC3339Nano, s)
-	if err != nil {
-		return nil
-	}
-	v = v.UTC()
-	return &v
-}
+// unnamed is a Ref whose name the call does not return, printed as null.
+func unnamed(id string) Ref { return Ref{ID: id} }

@@ -14,7 +14,7 @@ import (
 // Opt); the domain checks the required ones.
 type Message struct {
 	ID                 Opt[string]      `json:"id"`
-	Timestamp          Opt[string]      `json:"timestamp"`
+	Timestamp          Time             `json:"timestamp"`
 	Type               Opt[string]      `json:"type"`
 	IsComment          Opt[bool]        `json:"isComment"`
 	IsFromMe           Opt[bool]        `json:"isFromMe"`
@@ -27,9 +27,9 @@ type Message struct {
 	ServiceID          Opt[string]      `json:"serviceId"`
 	TicketUserID       Opt[string]      `json:"ticketUserId"`
 	TicketDepartmentID Opt[string]      `json:"ticketDepartmentId"`
-	CreatedAt          Opt[string]      `json:"createdAt"`
-	UpdatedAt          Opt[string]      `json:"updatedAt"`
-	DeletedAt          Opt[string]      `json:"deletedAt"`
+	CreatedAt          Time             `json:"createdAt"`
+	UpdatedAt          Time             `json:"updatedAt"`
+	DeletedAt          Time             `json:"deletedAt"`
 	Data               Opt[MessageData] `json:"data"`
 
 	QuotedMessageID         Opt[string]                 `json:"quotedMessageId"`
@@ -183,12 +183,15 @@ const (
 	// RecordAll keeps every record: no type filter.
 	RecordAll RecordKind = ""
 	// RecordComments keeps the comments: isComment true, or type comment,
-	// and no type of EventTypes.
+	// and no type of EventTypes. As in SQL, a NULL type is kept by no list
+	// that compares it.
 	RecordComments RecordKind = "comment"
 	// RecordEvents keeps the events: type ticket, summary or bot_action.
 	RecordEvents RecordKind = "event"
-	// RecordMessages keeps the messages: neither a comment nor of a type of
-	// EventTypes, so a type not listed here still comes back.
+	// RecordMessages keeps the messages: isComment false and a type that is
+	// neither comment nor of EventTypes, so a type not listed here still
+	// comes back. As in SQL, a NULL isComment or type is kept by neither
+	// comparison, so such a record is in no typed list.
 	RecordMessages RecordKind = "message"
 )
 

@@ -26,11 +26,26 @@ func printJSON(w io.Writer, v any) error {
 
 // field is one entry of a resource's field list, as each domain package
 // declares it: the JSON name, whether the Concise view holds it, and its
-// value on a model.
+// value on a model. Every domain field type has this shape.
 type field[T any] struct {
-	name    string
-	concise bool
-	value   func(T) any
+	Name    string
+	Concise bool
+	Value   func(T) any
+}
+
+// fieldsOf is a domain field list as the renderer reads it. Every domain's
+// field type (activity.Field, contact.Field, user.StatusField) has field's
+// shape, so each entry converts directly.
+func fieldsOf[T any, F ~struct {
+	Name    string
+	Concise bool
+	Value   func(T) any
+}](fs []F) []field[T] {
+	out := make([]field[T], len(fs))
+	for i, f := range fs {
+		out[i] = field[T](f)
+	}
+	return out
 }
 
 // addViewFlags adds --detailed and --fields to a command that prints a
@@ -67,7 +82,7 @@ func selectFields[T any](cmd *cobra.Command, all []field[T]) ([]field[T], error)
 func conciseFields[T any](all []field[T]) []field[T] {
 	var out []field[T]
 	for _, f := range all {
-		if f.concise {
+		if f.Concise {
 			out = append(out, f)
 		}
 	}
@@ -79,7 +94,7 @@ func conciseFields[T any](all []field[T]) []field[T] {
 func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
 	valid := make([]string, 0, len(all))
 	for _, f := range all {
-		valid = append(valid, f.name)
+		valid = append(valid, f.Name)
 	}
 	want := map[string]bool{}
 	for _, n := range names {
@@ -94,7 +109,7 @@ func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
 	}
 	var out []field[T]
 	for _, f := range all {
-		if want[f.name] {
+		if want[f.Name] {
 			out = append(out, f)
 		}
 	}
@@ -180,13 +195,13 @@ func writeObject[T any](b *bytes.Buffer, v T, fields []field[T]) error {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		key, err := json.Marshal(f.name)
+		key, err := json.Marshal(f.Name)
 		if err != nil {
 			return fmt.Errorf("write JSON: %w", err)
 		}
-		value, err := json.Marshal(f.value(v))
+		value, err := json.Marshal(f.Value(v))
 		if err != nil {
-			return fmt.Errorf("write JSON field %s: %w", f.name, err)
+			return fmt.Errorf("write JSON field %s: %w", f.Name, err)
 		}
 		b.Write(key)
 		b.WriteByte(':')

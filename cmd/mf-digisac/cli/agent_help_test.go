@@ -23,6 +23,7 @@ func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
 		"read-only",
 		"Never call the Digisac API directly",
 		"never read the saved token",
+		"Read a conversation with `mf-digisac timeline list`",
 		"read-only, safe to run:\n    agent-help · version\n",
 		"the user's, suggest and don't run:\n    auth\n",
 	} {
@@ -47,7 +48,7 @@ func TestAgentHelpForOneCommandPrintsItsFlagsAndExamples(t *testing.T) {
 		t.Fatalf("agent-help auth login: %v", err)
 	}
 	for _, want := range []string{
-		"digisac auth login: Save the Digisac URL and API token",
+		"mf-digisac auth login: Save the Digisac URL and API token",
 		"Audience: user-owned",
 		"Examples:\n",
 		"digisac auth login --url https://acme.digisac.io/api/v1",
@@ -81,7 +82,7 @@ func TestAgentHelpForAnUnknownCommandIsAUsageError(t *testing.T) {
 }
 
 func TestAgentHelpGuidanceIsInheritedAndKeptOutOfHelp(t *testing.T) {
-	const guidance = "Suggest `digisac auth login` to the user"
+	const guidance = "Suggest `mf-digisac auth login` to the user"
 	stdout, _, err := run(t, nil, "", "agent-help", "auth", "status")
 	if err != nil {
 		t.Fatalf("agent-help auth status: %v", err)
@@ -264,13 +265,13 @@ func TestAgentHelpJSONForOneCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("decode stdout %q: %v", stdout, err)
 	}
-	if got.Command != "digisac auth login" || got.Audience != "user-owned" {
-		t.Errorf("command, audience = %q, %q, want digisac auth login, user-owned", got.Command, got.Audience)
+	if got.Command != "mf-digisac auth login" || got.Audience != "user-owned" {
+		t.Errorf("command, audience = %q, %q, want mf-digisac auth login, user-owned", got.Command, got.Audience)
 	}
-	if !strings.Contains(got.Guidance, "Suggest `digisac auth login`") {
+	if !strings.Contains(got.Guidance, "Suggest `mf-digisac auth login`") {
 		t.Errorf("guidance = %q, want the inherited auth guidance", got.Guidance)
 	}
-	if !strings.Contains(got.Examples, "digisac auth login --url") {
+	if !strings.Contains(got.Examples, "mf-digisac auth login --url") {
 		t.Errorf("examples = %q", got.Examples)
 	}
 	if len(got.Flags) != 1 || got.Flags[0].Name != "url" || got.Flags[0].Type != "string" {
@@ -371,19 +372,27 @@ func TestAgentHelpShowsMessagesDownloadAsTaskDrivenWithItsGuidance(t *testing.T)
 	}
 }
 
-// Examples and guidance name the command as the overview does: digisac on
-// its own, mf digisac as an mf plugin (MF_PLUGIN_NAME), in text and JSON.
+// Examples and guidance name the command as the overview does: mf-digisac,
+// the shipped executable, on its own, mf digisac as an mf plugin
+// (MF_PLUGIN_NAME), in text and JSON.
 func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 	// runs counts the runs of the command named name in text.
 	runs := func(name, text string) int {
-		re := regexp.MustCompile("(^|[\\s`(])" + name + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
+		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
 		return len(re.FindAllString(text, -1))
+	}
+	// wrongRuns counts the runs of the command in text by a name other than
+	// root: mf-digisac, mf digisac or a bare digisac.
+	wrongRuns := func(root, text string) int {
+		hyphen, mf := runs("mf-digisac", text), runs("mf digisac", text)
+		byName := map[string]int{"mf-digisac": hyphen, "mf digisac": mf, "digisac": runs("digisac", text) - mf}
+		return byName["mf-digisac"] + byName["mf digisac"] + byName["digisac"] - byName[root]
 	}
 	for name, tc := range map[string]struct {
 		env  map[string]string
 		root string
 	}{
-		"standalone": {nil, "digisac"},
+		"standalone": {nil, "mf-digisac"},
 		"mf plugin":  {map[string]string{"MF_PLUGIN_NAME": "digisac"}, "mf digisac"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -400,9 +409,7 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 				if !strings.Contains(text, "`"+tc.root+" auth login`") {
 					t.Errorf("overview %s lacks `%s auth login` in its error codes:\n%s", what, tc.root, text)
 				}
-				mf := runs("mf digisac", text)
-				plain := runs("(mf )?digisac", text) - mf
-				if wrong := map[string]int{"digisac": mf, "mf digisac": plain}[tc.root]; wrong != 0 {
+				if wrong := wrongRuns(tc.root, text); wrong != 0 {
 					t.Errorf("overview %s runs the command %d times by a name other than %q:\n%s", what, wrong, tc.root, text)
 				}
 			}
@@ -431,11 +438,8 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 					if what != "guidance" && !strings.Contains(text, "  "+tc.root+" ") {
 						t.Errorf("%v %s lacks an example run as %q:\n%s", args, what, tc.root, text)
 					}
-					// Every run of the command, "digisac x" or "mf digisac x", is a
-					// run of the resolved name.
-					mf := runs("mf digisac", text)
-					plain := runs("(mf )?digisac", text) - mf
-					if wrong := map[string]int{"digisac": mf, "mf digisac": plain}[tc.root]; wrong != 0 {
+					// Every run of the command is a run of the resolved name.
+					if wrong := wrongRuns(tc.root, text); wrong != 0 {
 						t.Errorf("%v %s runs the command %d times by a name other than %q:\n%s", args, what, wrong, tc.root, text)
 					}
 				}

@@ -29,24 +29,24 @@ type Contact struct {
 	Data                 Opt[ContactData]      `json:"data"`
 	Note                 Opt[string]           `json:"note"`
 	Unread               Opt[int]              `json:"unread"`
-	LastMessageAt        Opt[string]           `json:"lastMessageAt"`
+	LastMessageAt        Time                  `json:"lastMessageAt"`
 	Unsubscribed         Opt[bool]             `json:"unsubscribed"`
-	LastContactMessageAt Opt[string]           `json:"lastContactMessageAt"`
-	AcceptedTermAt       Opt[string]           `json:"acceptedTermAt"`
-	HSMExpirationTime    Opt[string]           `json:"hsmExpirationTime"`
+	LastContactMessageAt Time                  `json:"lastContactMessageAt"`
+	AcceptedTermAt       Time                  `json:"acceptedTermAt"`
+	HSMExpirationTime    Time                  `json:"hsmExpirationTime"`
 	Block                Opt[bool]             `json:"block"`
 	DataBlock            Opt[ContactDataBlock] `json:"dataBlock"`
 	Origin               Opt[string]           `json:"origin"`
-	ArchivedAt           Opt[string]           `json:"archivedAt"`
+	ArchivedAt           Time                  `json:"archivedAt"`
 	ServiceID            Opt[string]           `json:"serviceId"`
 	DefaultDepartmentID  Opt[string]           `json:"defaultDepartmentId"`
 	DefaultUserID        Opt[string]           `json:"defaultUserId"`
 	CurrentTicketID      Opt[string]           `json:"currentTicketId"`
 	LastMessageID        Opt[string]           `json:"lastMessageId"`
 	PersonID             Opt[string]           `json:"personId"`
-	CreatedAt            Opt[string]           `json:"createdAt"`
-	UpdatedAt            Opt[string]           `json:"updatedAt"`
-	DeletedAt            Opt[string]           `json:"deletedAt"`
+	CreatedAt            Time                  `json:"createdAt"`
+	UpdatedAt            Time                  `json:"updatedAt"`
+	DeletedAt            Time                  `json:"deletedAt"`
 
 	// Relations, present only when the query includes them.
 	Service       Opt[IncludedService]                    `json:"service"`
@@ -65,7 +65,7 @@ type ContactData struct {
 	ValidNumber   Opt[string]               `json:"validNumber"`
 	Valid         Opt[bool]                 `json:"valid"`
 	Info          Opt[ContactInfo]          `json:"info"`
-	GroupSyncedAt Opt[string]               `json:"groupSyncedAt"`
+	GroupSyncedAt Time                      `json:"groupSyncedAt"`
 	GroupSettings Opt[ContactGroupSettings] `json:"groupSettings"`
 }
 
@@ -97,7 +97,7 @@ type ContactGroupSettings struct {
 type ContactDataBlock struct {
 	Level       Opt[Scalar] `json:"level"`
 	ByUserID    Opt[string] `json:"byUserId"`
-	Date        Opt[string] `json:"date"`
+	Date        Time        `json:"date"`
 	Description Opt[string] `json:"description"`
 }
 

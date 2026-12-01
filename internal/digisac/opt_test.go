@@ -3,6 +3,7 @@ package digisac_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 )
@@ -92,6 +93,60 @@ func TestOptKeepsTheTextOfAValueOfTheWrongType(t *testing.T) {
 	for name, o := range map[string]digisac.Opt[string]{"present": v.Present, "null": v.Null, "absent": v.Absent} {
 		if got, ok := o.MalformedText(); ok {
 			t.Errorf("%s = %q, true; want no text", name, got)
+		}
+	}
+}
+
+// Time is a lenient timestamp: an RFC 3339 string is set, in UTC; an absent
+// key, a null, a value of the wrong JSON type or an unparsable string is
+// unset, so one odd timestamp never fails its object.
+func TestTimeDecodesLeniently(t *testing.T) {
+	want := time.Date(2026, 11, 20, 13, 0, 0, 500_000_000, time.UTC)
+	for name, tc := range map[string]struct {
+		json string
+		want *time.Time
+	}{
+		"RFC 3339 with an offset": {`{"at":"2026-11-20T10:00:00.500-03:00"}`, &want},
+		"RFC 3339 in UTC":         {`{"at":"2026-11-20T13:00:00.5Z"}`, &want},
+		"absent":                  {`{}`, nil},
+		"null":                    {`{"at":null}`, nil},
+		"wrong JSON type":         {`{"at":7}`, nil},
+		"unparsable":              {`{"at":"yesterday"}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var v struct {
+				At digisac.Time `json:"at"`
+			}
+			if err := json.Unmarshal([]byte(tc.json), &v); err != nil {
+				t.Fatalf("Unmarshal: %v", err)
+			}
+			got := v.At.Ptr()
+			if (got == nil) != (tc.want == nil) || (got != nil && (!got.Equal(*tc.want) || got.Location() != time.UTC)) {
+				t.Errorf("Ptr() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// IsFalse is true only for a bool set to false: absent, null and malformed
+// are not false, as SQL's column = false keeps no NULL.
+func TestIsFalseOnlyWhenSetToFalse(t *testing.T) {
+	var v struct {
+		False     digisac.Opt[bool] `json:"false"`
+		True      digisac.Opt[bool] `json:"true"`
+		Null      digisac.Opt[bool] `json:"null"`
+		Malformed digisac.Opt[bool] `json:"malformed"`
+		Absent    digisac.Opt[bool] `json:"absent"`
+	}
+	if err := json.Unmarshal([]byte(`{"false":false,"true":true,"null":null,"malformed":"no"}`), &v); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		o    digisac.Opt[bool]
+		want bool
+	}{"false": {v.False, true}, "true": {v.True, false}, "null": {v.Null, false}, "malformed": {v.Malformed, false}, "absent": {v.Absent, false}} {
+		if got := digisac.IsFalse(tc.o); got != tc.want {
+			t.Errorf("%s: IsFalse = %v, want %v", name, got, tc.want)
 		}
 	}
 }

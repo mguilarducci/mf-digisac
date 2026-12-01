@@ -37,7 +37,6 @@ type Message struct {
 
 	Obfuscated *bool
 	Origin     *Origin
-	DeletedAt  *time.Time
 }
 
 // File is the metadata of a Message's File. Its signed URL is never part of
@@ -63,9 +62,10 @@ type Location struct {
 }
 
 // Reaction is one reaction to a Message: who reacted, when, with what, and
-// whether it was later removed.
+// whether it was later removed. ID is null when the API sends none, so the
+// reaction still prints.
 type Reaction struct {
-	ID        string     `json:"id"`
+	ID        *string    `json:"id"`
 	Timestamp *time.Time `json:"timestamp"`
 	Author    Author     `json:"author"`
 	Text      *string    `json:"text"`
@@ -167,7 +167,7 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	if !isMessage(w) {
 		return Message{}, fmt.Errorf("get message %s: %w: the record is not a message", id, digisac.ErrNotFound)
 	}
-	m, err := messageFromWire(w)
+	m, err := s.messageFromWire(w)
 	if err != nil {
 		return Message{}, fmt.Errorf("get message %s: %w", id, err)
 	}
@@ -177,17 +177,18 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	return m, nil
 }
 
-// isMessage tells a Message record: neither a Comment nor an Event (one of
-// digisac.EventTypes, the list messages list excludes in the API's where).
-// A type the CLI does not know is a Message.
+// isMessage tells a Message record by the rule of the messages list's
+// where, NULLs included, so get and list agree: isComment set to false, and
+// a type that is set and is neither comment nor an Event's. A type the CLI
+// does not know is a Message; a record with a NULL in either is none.
 func isMessage(w digisac.Message) bool {
-	return !isComment(w) && !isEvent(w)
+	return digisac.IsFalse(w.IsComment) && hasType(w) && w.Type.Value() != digisac.TypeComment && !isEvent(w)
 }
 
 // messageFromWire turns the wire record into a Message. Only the id and
 // the timestamp are required; any other key that is absent, null or
 // malformed becomes null, or an empty list.
-func messageFromWire(w digisac.Message) (Message, error) {
+func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 	b, err := baseFromWire(w, messageAuthor(w))
 	if err != nil {
 		return Message{}, err
@@ -197,8 +198,8 @@ func messageFromWire(w digisac.Message) (Message, error) {
 		Base:                  b,
 		Type:                  messageTypeFromWire(w.Type),
 		File:                  fileFromWire(w.File),
-		QuotedMessage:         idRefFromWire(w.QuotedMessageID),
-		ReactionParentMessage: idRefFromWire(w.ReactionParentMessageID),
+		QuotedMessage:         idRef(w.QuotedMessageID, messageRef),
+		ReactionParentMessage: idRef(w.ReactionParentMessageID, messageRef),
 		Ack:                   ackFromWire(data.Ack),
 		Edited:                flagFromWire(data.Edited),
 		Revoked:               flagFromWire(data.SoftRevoked),
@@ -207,13 +208,15 @@ func messageFromWire(w digisac.Message) (Message, error) {
 		VCards:                vcardsFromWire(data.VCard),
 		Mentions:              mentionsFromWire(w.MentionedList),
 		Obfuscated:            w.Obfuscated.Ptr(),
-		Origin:                enumPtr(w.Origin.Get, origins),
-		DeletedAt:             parseTime(w.DeletedAt),
+		Origin:                enum.FromWirePtr(w.Origin.Get, origins),
 	}, nil
 }
 
 // messageAuthor is who wrote the Message: a bot, else a User when it is
-// from the Account's side, else the Contact (in a group, the member).
+// from the Account's side, else the Contact (in a group, the member). The
+// kind is always one of the closed AuthorKinds (spec story 59), so a NULL
+// isFromBot counts as not a bot and a NULL isFromMe as the Contact. The
+// --author filters compare with SQL and leave such a row out (#125).
 func messageAuthor(w digisac.Message) Author {
 	switch {
 	case w.IsFromBot.Value():
@@ -237,18 +240,7 @@ func messageTypeFromWire(t digisac.Opt[string]) *MessageType {
 		v := enum.FromWire(raw, messageTypes)
 		return &v
 	}
-	return enumPtr(t.Get, messageTypes)
-}
-
-// enumPtr converts the raw value get returns with table, or nil when it is
-// absent.
-func enumPtr[T ~string](get func() (string, bool), table map[string]T) *T {
-	raw, ok := get()
-	if !ok {
-		return nil
-	}
-	v := enum.FromWire(raw, table)
-	return &v
+	return enum.FromWirePtr(t.Get, messageTypes)
 }
 
 // flagFromWire is a data flag the API sends only when true: false when its
@@ -282,13 +274,8 @@ func fileFromWire(f digisac.Opt[digisac.IncludedFile]) *File {
 	return &File{ID: id, Name: w.Name.Ptr(), Mimetype: w.Mimetype.Ptr(), Extension: w.Extension.Ptr(), Checksum: w.Checksum.Ptr()}
 }
 
-func idRefFromWire(id digisac.Opt[string]) *IDRef {
-	v, ok := id.Get()
-	if !ok {
-		return nil
-	}
-	return &IDRef{ID: v}
-}
+// messageRef is a reference to another Message, labelled by its id alone.
+func messageRef(id string) IDRef { return IDRef{ID: id} }
 
 // locationFromWire is the location, or nil unless both its lat and lng are
 // numbers.
@@ -321,7 +308,7 @@ func mentionsFromWire(list digisac.Opt[[]digisac.Opt[digisac.IncludedContact]]) 
 }
 
 // reactionsFromWire is the reactions to a Message; one without a usable id
-// is skipped.
+// prints with its id null, and only a null entry is skipped.
 func reactionsFromWire(list []digisac.Opt[digisac.Message]) []Reaction {
 	out := []Reaction{}
 	for _, item := range list {
@@ -329,12 +316,8 @@ func reactionsFromWire(list []digisac.Opt[digisac.Message]) []Reaction {
 		if !ok {
 			continue
 		}
-		id, ok := w.ID.Get()
-		if !ok {
-			continue
-		}
 		out = append(out, Reaction{
-			ID: id, Timestamp: parseTime(w.Timestamp), Author: messageAuthor(w), Text: w.Text.Ptr(),
+			ID: w.ID.Ptr(), Timestamp: w.Timestamp.Ptr(), Author: messageAuthor(w), Text: w.Text.Ptr(),
 			Revoked: w.IsRevokedReaction.Ptr(),
 		})
 	}

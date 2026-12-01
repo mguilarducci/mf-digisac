@@ -11,7 +11,6 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -46,7 +45,7 @@ type codeInfo struct {
 // agent-help prints it in this order.
 var codes = []codeInfo{
 	{CodeUsage, 2, "a command line the CLI does not accept"},
-	{CodeNotAuthenticated, 4, "no credentials: the user runs `digisac auth login`"},
+	{CodeNotAuthenticated, 4, "no credentials: the user runs `mf-digisac auth login`"},
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
 	{CodeNoFile, 1, "the Message has no File to download"},
@@ -96,25 +95,41 @@ type errorJSON struct {
 	Hint    *string `json:"hint"`
 }
 
-// flagWords are the cli's words for the domain's usage sentinels, which
-// name no flag: the flag the user typed, and the advice to add.
-var flagWords = []struct {
+// usageSentinel is one usage error of internal/ (exit 2) with the cli's
+// words for it: the flag the user typed in place of the domain's words,
+// which name no flag, and the advice to add. An empty flag keeps the
+// domain's words.
+type usageSentinel struct {
 	sentinel error
 	flag     string
 	advice   string
-}{
+}
+
+// usageSentinels is every usage sentinel of internal/, the one place that
+// makes one a usage error and names its flag. A Time window error names its
+// flag through its BoundError or OrderError (flagMessage).
+var usageSentinels = []usageSentinel{
+	{auth.ErrInvalidLogin, "", ""},
 	{paging.ErrInvalidLimit, "invalid --limit", ""},
 	{paging.ErrInvalidToken, "invalid --page-token", ""},
 	{paging.ErrTokenMismatch, "--page-token belongs to another query", "repeat that call's flags"},
-	{contact.ErrInvalidType, "invalid --type", ""},
-	{activity.ErrInvalidAuthor, "invalid --author", ""},
-	{activity.ErrInvalidScope, "exactly one of --contact or --ticket is required", ""},
+	{paging.ErrInvalidWindow, "", ""},
 }
 
-// flagMessage is the message of a domain usage error, with the domain's
+// asUsage is the entry of usageSentinels err wraps, if any.
+func asUsage(err error) (usageSentinel, bool) {
+	for _, u := range usageSentinels {
+		if errors.Is(err, u.sentinel) {
+			return u, true
+		}
+	}
+	return usageSentinel{}, false
+}
+
+// flagMessage is the message of a domain usage error u, with the domain's
 // words for what went wrong replaced by the flag the user typed. The
 // domain's detail is kept.
-func flagMessage(err error) string {
+func flagMessage(err error, u usageSentinel) string {
 	msg := err.Error()
 	if e, ok := errors.AsType[*paging.BoundError](err); ok {
 		return strings.Replace(msg, e.Error(), fmt.Sprintf("%s: --%s %q is not %s", paging.ErrInvalidWindow, e.Bound, e.Value, paging.BoundFormats), 1)
@@ -126,40 +141,31 @@ func flagMessage(err error) string {
 	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
 		return strings.Replace(msg, e.Error(), fmt.Sprintf("--page-token belongs to another query: it was made with --limit %d, not %d; repeat that call's flags", e.Token, e.Query), 1)
 	}
-	for _, w := range flagWords {
-		if errors.Is(err, w.sentinel) {
-			msg = strings.Replace(msg, w.sentinel.Error(), w.flag, 1)
-			if w.advice != "" {
-				msg += "; " + w.advice
-			}
-			return msg
-		}
+	if u.flag != "" {
+		msg = strings.Replace(msg, u.sentinel.Error(), u.flag, 1)
+	}
+	if u.advice != "" {
+		msg += "; " + u.advice
 	}
 	return msg
 }
 
 // AsError turns what the root command returned into the Error main
 // reports. It is the one place that maps errors to codes: a usageError (a
-// command line cobra rejected), then the sentinels of internal/, with
-// errors.Is.
+// command line cobra rejected), then the usage sentinels of internal/
+// (usageSentinels), then its other sentinels, with errors.Is.
 func AsError(err error) *Error {
 	if _, ok := errors.AsType[*usageError](err); ok {
-		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
+		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
+	}
+	if u, ok := asUsage(err); ok {
+		return &Error{Code: CodeUsage, Message: flagMessage(err, u), Hint: usageHint()}
 	}
 	switch {
-	case errors.Is(err, auth.ErrInvalidLogin),
-		errors.Is(err, paging.ErrInvalidLimit),
-		errors.Is(err, paging.ErrInvalidToken),
-		errors.Is(err, paging.ErrTokenMismatch),
-		errors.Is(err, paging.ErrInvalidWindow),
-		errors.Is(err, contact.ErrInvalidType),
-		errors.Is(err, activity.ErrInvalidScope),
-		errors.Is(err, activity.ErrInvalidAuthor):
-		return &Error{Code: CodeUsage, Message: flagMessage(err), Hint: usageHint}
 	case errors.Is(err, auth.ErrNotAuthenticated):
-		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
+		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint()}
 	case errors.Is(err, digisac.ErrUnauthorized):
-		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint}
+		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint()}
 	case errors.Is(err, activity.ErrNoFile):
 		return &Error{Code: CodeNoFile, Message: err.Error()}
 	case errors.Is(err, errFileExists):
@@ -204,7 +210,14 @@ func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 }
 
 const (
-	loginHint   = "Run `digisac auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
-	usageHint   = "Run `digisac --help` for usage."
 	clobberHint = "Pass --clobber to overwrite it, or --dir to save it elsewhere."
 )
+
+// loginHint tells how to give the CLI credentials, naming the command as the
+// user runs it.
+func loginHint() string {
+	return "Run `" + commandName() + " auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
+}
+
+// usageHint points to the help, naming the command as the user runs it.
+func usageHint() string { return "Run `" + commandName() + " --help` for usage." }

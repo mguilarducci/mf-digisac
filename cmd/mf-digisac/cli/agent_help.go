@@ -70,18 +70,18 @@ var commandClasses = map[string]classification{
 
 // commandGuidance is the hand-written, agent-only advice.
 var commandGuidance = map[string]string{
-	"timeline": "Read a conversation with `digisac timeline list`: one call per page gives\n" +
+	"timeline": "Read a conversation with `mf-digisac timeline list`: one call per page gives\n" +
 		"its Messages, Comments and Events in time order. Switch on kind; use\n" +
 		"`messages`, `comments` or `events` only to skip the kinds you don't need, and\n" +
 		"`get` for every field of one item.",
 	"messages": "A reaction is a Message of type reaction: attach it to the Message in its\n" +
-		"reaction_parent_message. has_reaction tells when `digisac messages get <id>`\n" +
+		"reaction_parent_message. has_reaction tells when `mf-digisac messages get <id>`\n" +
 		"is worth a call to see who reacted. In a group, contact is the group and\n" +
 		"author the member who wrote.",
 	"messages download": "A File's URL is signed and expires: download it promptly, in the\n" +
 		"task that needs it, instead of saving the Message id to download later.\n" +
 		"It writes one local file; run it only when the task needs the File.",
-	"auth": "Suggest `digisac auth login` to the user when credentials are missing or\n" +
+	"auth": "Suggest `mf-digisac auth login` to the user when credentials are missing or\n" +
 		"rejected; never run auth commands yourself, and never read the saved token.",
 }
 
@@ -89,6 +89,8 @@ var commandGuidance = map[string]string{
 const agentHelpOverview = `%[1]s is a read-only CLI over the Digisac API. It is the source of truth
 for its own usage: read its commands and flags here, never guess them.
 Never call the Digisac API directly and never read the saved token.
+Read a conversation with ` + "`%[1]s timeline list`" + `: its Messages, Comments and
+Events in time order (see ` + "`%[1]s agent-help timeline`" + `).
 `
 
 func newAgentHelpCmd() *cobra.Command {
@@ -103,13 +105,13 @@ func newAgentHelpCmdWith(tables agentHelpTables) *cobra.Command {
 command is for, whether an agent may run it unprompted, and the error codes.
 Text by default, on a terminal or not; --json prints the structured form.`,
 		Example: `  # The map of the commands and the error codes
-  digisac agent-help
+  mf-digisac agent-help
 
   # One command's flags and examples
-  digisac agent-help auth login
+  mf-digisac agent-help auth login
 
   # The same, structured
-  digisac agent-help auth login --json`,
+  mf-digisac agent-help auth login --json`,
 		Args: usageArgs(cobra.MaximumNArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, err := resolve(cmd.Root(), args)
@@ -312,8 +314,8 @@ func (t agentHelpTables) command(cmd *cobra.Command) agentHelpCommand {
 }
 
 // commandRun is a run of the command as examples and guidance write it:
-// digisac at the start of a word, then a space.
-var commandRun = regexp.MustCompile("(^|[\\s`])digisac ")
+// the executable at the start of a word, then a space.
+var commandRun = regexp.MustCompile("(^|[\\s`])" + regexp.QuoteMeta(executable) + " ")
 
 // runAs rewrites every run of the command in text as a run of root, the name
 // the overview resolves, so an agent copies the command it can run.

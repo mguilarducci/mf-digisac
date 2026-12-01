@@ -44,13 +44,13 @@ in full with messages get, comments get or events get. The output is
 To read the next page, repeat the same call with --page-token set to
 next_page_token; null means the last page.`,
 		Example: `  # A Contact's conversation of the last 24 hours
-  digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001
+  mf-digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001
 
   # One Ticket's conversation since a date
-  digisac timeline list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
+  mf-digisac timeline list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
 
   # The next page: the same call plus the token the last one printed
-  digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
+  mf-digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
@@ -85,31 +85,45 @@ func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 
 // writeTimelineItem writes it as {"kind", "<kind>": {…Concise view…}}, or
 // for an Activity whose kind can't be told {"kind", "activity": {…base…}}.
+// The key is the item's Kind, so the kind names live only in activity.
 func writeTimelineItem(b *bytes.Buffer, it activity.TimelineItem) error {
-	kind, err := json.Marshal(it.Kind)
+	switch it.Kind {
+	case activity.KindMessage:
+		return writeTimelineObject(b, it.Kind, it.Message, fieldsOf(activity.MessageFields()))
+	case activity.KindComment:
+		return writeTimelineObject(b, it.Kind, it.Comment, fieldsOf(activity.CommentFields()))
+	case activity.KindEvent:
+		return writeTimelineObject(b, it.Kind, it.Event, fieldsOf(activity.EventFields()))
+	default:
+		return writeTimelineObject(b, it.Kind, it.Activity, fieldsOf(activity.BaseFields()))
+	}
+}
+
+// writeTimelineObject writes {"kind": kind, "<key>": {…the Concise view of
+// v…}}, the key being kind, or activity for a kind that can't be told. A nil
+// v is an item without the model its kind names.
+func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v *T, fields []field[T]) error {
+	if v == nil {
+		return fmt.Errorf("write timeline item: kind %s has no model", kind)
+	}
+	key := string(kind)
+	if !kind.IsValid() {
+		key = "activity"
+	}
+	head, err := json.Marshal(kind)
+	if err != nil {
+		return fmt.Errorf("write JSON: %w", err)
+	}
+	name, err := json.Marshal(key)
 	if err != nil {
 		return fmt.Errorf("write JSON: %w", err)
 	}
 	b.WriteString(`{"kind":`)
-	b.Write(kind)
+	b.Write(head)
 	b.WriteByte(',')
-	switch {
-	case it.Message != nil:
-		b.WriteString(`"message":`)
-		err = writeObject(b, *it.Message, conciseFields(messageFields()))
-	case it.Comment != nil:
-		b.WriteString(`"comment":`)
-		err = writeObject(b, *it.Comment, conciseFields(commentFields()))
-	case it.Event != nil:
-		b.WriteString(`"event":`)
-		err = writeObject(b, *it.Event, conciseFields(eventFields()))
-	case it.Activity != nil:
-		b.WriteString(`"activity":`)
-		err = writeObject(b, *it.Activity, conciseFields(activityFields(activity.BaseFields())))
-	default:
-		return fmt.Errorf("write timeline item: kind %s has no model", it.Kind)
-	}
-	if err != nil {
+	b.Write(name)
+	b.WriteByte(':')
+	if err := writeObject(b, *v, conciseFields(fields)); err != nil {
 		return err
 	}
 	b.WriteByte('}')

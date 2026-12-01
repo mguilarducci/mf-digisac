@@ -3,6 +3,7 @@ package digisac
 import (
 	"bytes"
 	"encoding/json"
+	"time"
 )
 
 // Opt is an optional API value, decoded leniently: an absent key, a JSON
@@ -41,6 +42,13 @@ func (o Opt[T]) Malformed() bool { return o.bad }
 // the API sent it, and whether the key held one.
 func (o Opt[T]) MalformedText() (string, bool) { return o.raw, o.bad }
 
+// IsFalse reports whether o is set to false, as a SQL column = false keeps
+// no NULL: absent, null or malformed is not false.
+func IsFalse(o Opt[bool]) bool {
+	v, ok := o.Get()
+	return ok && !v
+}
+
 // Get returns the value and whether it is set.
 func (o Opt[T]) Get() (T, bool) { return o.v, o.set }
 
@@ -54,4 +62,34 @@ func (o Opt[T]) Ptr() *T {
 	}
 	v := o.v
 	return &v
+}
+
+// Time is an optional API timestamp, decoded leniently like Opt: an absent
+// key, a null, a value of the wrong JSON type or a string that is not RFC
+// 3339 leaves it unset. A set Time is in UTC. Every domain reads timestamps
+// through it, so "an unusable timestamp is null" is one rule.
+type Time struct {
+	Opt[time.Time]
+}
+
+// UnmarshalJSON sets t when b is an RFC 3339 string, and leaves it unset
+// otherwise.
+func (t *Time) UnmarshalJSON(b []byte) error {
+	var s Opt[string]
+	if err := s.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	*t = Time{}
+	raw, ok := s.Get()
+	if !ok {
+		t.Opt = Opt[time.Time]{bad: s.bad, raw: s.raw}
+		return nil
+	}
+	if v, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		t.Opt = Opt[time.Time]{v: v.UTC(), set: true}
+		return nil
+	}
+	// Not RFC 3339: unset, like a value of the wrong JSON type.
+	t.Opt = Opt[time.Time]{bad: true, raw: string(bytes.TrimSpace(b))}
+	return nil
 }

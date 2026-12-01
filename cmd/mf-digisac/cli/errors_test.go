@@ -16,8 +16,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mguilarducci/mf-digisac/internal/activity"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -66,8 +64,8 @@ func TestNotAuthenticatedExits4WithAHintToLogIn(t *testing.T) {
 	if got.Error.Code != "not_authenticated" || exit != 4 {
 		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
-	if !strings.Contains(got.Error.Hint, "digisac auth login") {
-		t.Errorf("hint = %q, want it to suggest `digisac auth login`", got.Error.Hint)
+	if !strings.Contains(got.Error.Hint, "`mf-digisac auth login`") {
+		t.Errorf("hint = %q, want it to suggest `mf-digisac auth login`", got.Error.Hint)
 	}
 	if got.Error.Message == "" {
 		t.Error("message is empty")
@@ -106,8 +104,8 @@ func TestRejectedTokenExits1WithAHintToLogIn(t *testing.T) {
 	if got.Error.Code != "token_rejected" || exit != 1 {
 		t.Errorf("code = %q, exit = %d, want token_rejected, 1", got.Error.Code, exit)
 	}
-	if !strings.Contains(got.Error.Hint, "digisac auth login") {
-		t.Errorf("hint = %q, want it to suggest `digisac auth login`", got.Error.Hint)
+	if !strings.Contains(got.Error.Hint, "`mf-digisac auth login`") {
+		t.Errorf("hint = %q, want it to suggest `mf-digisac auth login`", got.Error.Hint)
 	}
 }
 
@@ -270,22 +268,56 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 	}
 }
 
-// The domain's own checks of --type, --author and the scope sit behind the
-// cli's; should one ever surface, it is a usage error that names its flag.
-func TestDomainSentinelsBehindTheCLIsChecksNameTheirFlags(t *testing.T) {
-	for name, tc := range map[string]struct {
-		err  error
-		want string
-	}{
-		"type":   {contact.ErrInvalidType, "invalid --type"},
-		"author": {activity.ErrInvalidAuthor, "invalid --author"},
-		"scope":  {activity.ErrInvalidScope, "exactly one of --contact or --ticket is required"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := AsError(fmt.Errorf("list: %w: %q", tc.err, "x"))
-			if e.Code != CodeUsage || e.ExitCode() != 2 || !strings.Contains(e.Message, tc.want) {
-				t.Errorf("AsError = %+v, want usage_error, exit 2, a message with %q", e, tc.want)
+// One table holds every usage sentinel of internal/ with its flag words, so
+// listing a sentinel there is all it takes for it to exit 2 naming its flag.
+func TestEveryUsageSentinelIsAUsageErrorInItsFlagWords(t *testing.T) {
+	for _, u := range usageSentinels {
+		t.Run(u.sentinel.Error(), func(t *testing.T) {
+			e := AsError(fmt.Errorf("list: %w: detail", u.sentinel))
+			if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint() {
+				t.Errorf("AsError = %+v, want usage_error, exit 2, the usage hint", e)
+			}
+			words := u.flag
+			if words == "" {
+				words = u.sentinel.Error()
+			}
+			if !strings.Contains(e.Message, words) || !strings.HasSuffix(e.Message, u.advice) {
+				t.Errorf("message = %q, want %q and the advice %q", e.Message, words, u.advice)
 			}
 		})
+	}
+}
+
+// Hints name the command as it runs: mf-digisac on its own, mf digisac as
+// an mf plugin (MF_PLUGIN_NAME).
+func TestHintsNameTheCommandAsItRuns(t *testing.T) {
+	for root, env := range map[string]map[string]string{
+		"mf-digisac": nil,
+		"mf digisac": {"MF_PLUGIN_NAME": "digisac"},
+	} {
+		t.Run(root, func(t *testing.T) {
+			got, _ := failure(t, env, "auth", "status")
+			if want := "Run `" + root + " auth login`"; !strings.HasPrefix(got.Error.Hint, want) {
+				t.Errorf("login hint = %q, want it to start with %q", got.Error.Hint, want)
+			}
+			got, _ = failure(t, env, "contacts", "list", "--limit", "-1")
+			if want := "Run `" + root + " --help` for usage."; got.Error.Hint != want {
+				t.Errorf("usage hint = %q, want %q", got.Error.Hint, want)
+			}
+		})
+	}
+}
+
+// Every example runs the shipped executable, mf-digisac, in --help too.
+func TestHelpExamplesRunMfDigisac(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "contacts", "list", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, "  mf-digisac contacts list --type individual") || strings.Contains(stdout, "  digisac ") {
+		t.Errorf("contacts list --help examples do not run mf-digisac:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, "mf-digisac contacts list [flags]") {
+		t.Errorf("contacts list --help usage does not name mf-digisac:\n%s", stdout)
 	}
 }

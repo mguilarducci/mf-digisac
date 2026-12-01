@@ -15,28 +15,29 @@ type Field[T any] struct {
 // renderer walks it for the Concise view, the Detailed view and a pick of fields; a
 // test fails when a model field is missing from it.
 func CommentFields() []Field[Comment] {
-	return baseFields(func(c Comment) Base { return c.Base })
+	return baseFields(func(c Comment) Base { return c.Base }, nil, nil)
 }
 
 // BaseFields is the Activity base in print order: what the Timeline prints
 // for an Activity whose kind can't be told.
 func BaseFields() []Field[Base] {
-	return baseFields(func(b Base) Base { return b })
+	return baseFields(func(b Base) Base { return b }, nil, nil)
 }
 
 // EventFields is the Event schema in print order: the Concise base, the
 // Event's type and assignment, then what every Detailed view adds.
 func EventFields() []Field[Event] {
-	return baseFields(func(e Event) Base { return e.Base },
-		Field[Event]{"type", true, func(e Event) any { return e.Type }},
-		Field[Event]{"assignment", true, func(e Event) any { return e.Assignment }},
-	)
+	return baseFields(func(e Event) Base { return e.Base }, []Field[Event]{
+		{"type", true, func(e Event) any { return e.Type }},
+		{"assignment", true, func(e Event) any { return e.Assignment }},
+	}, nil)
 }
 
 // baseFields is the Activity base as fields of T, whose Base base returns:
-// the Concise base, then own, the fields of T's kind, then what every
-// Detailed view adds.
-func baseFields[T any](base func(T) Base, own ...Field[T]) []Field[T] {
+// the Concise base, then own, the Concise fields of T's kind, then what every
+// Detailed view adds, with ownDetailed, the Detailed fields of T's kind,
+// before deleted_at, which ends every Detailed view.
+func baseFields[T any](base func(T) Base, own, ownDetailed []Field[T]) []Field[T] {
 	concise := []Field[T]{
 		{"id", true, func(v T) any { return base(v).ID }},
 		{"timestamp", true, func(v T) any { return base(v).Timestamp }},
@@ -52,7 +53,8 @@ func baseFields[T any](base func(T) Base, own ...Field[T]) []Field[T] {
 		{"ticket_user", false, func(v T) any { return base(v).TicketUser }},
 		{"ticket_department", false, func(v T) any { return base(v).TicketDepartment }},
 	}
-	return slices.Concat(concise, own, detailed)
+	deleted := Field[T]{"deleted_at", false, func(v T) any { return base(v).DeletedAt }}
+	return slices.Concat(concise, own, detailed, ownDetailed, []Field[T]{deleted})
 }
 
 // MessageFields is the Message schema of messages list in print order: the
@@ -87,7 +89,6 @@ func messageFields(extra ...Field[Message]) []Field[Message] {
 	detailed := []Field[Message]{
 		{"obfuscated", false, func(m Message) any { return m.Obfuscated }},
 		{"origin", false, func(m Message) any { return m.Origin }},
-		{"deleted_at", false, func(m Message) any { return m.DeletedAt }},
 	}
-	return append(baseFields(func(m Message) Base { return m.Base }, slices.Concat(concise, extra)...), detailed...)
+	return baseFields(func(m Message) Base { return m.Base }, slices.Concat(concise, extra), detailed)
 }

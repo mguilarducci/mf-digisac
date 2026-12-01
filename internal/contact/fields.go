@@ -1,20 +1,21 @@
 package contact
 
-// Field is one field of the Contact schema: its JSON name, whether the
-// Concise view holds it, and how to read it from the model. The Detailed
-// view holds every field.
-type Field struct {
+// Field is one field of a schema T, here the Contact's: its JSON name,
+// whether the Concise view holds it, and how to read it from the model. The
+// Detailed view holds every field. It has the shape of every domain's field
+// type, so the renderer reads them all alike.
+type Field[T any] struct {
 	Name    string
 	Concise bool
-	Value   func(Contact) any
+	Value   func(T) any
 }
 
 // Fields is the Contact schema of contacts list in print order. The renderer
 // walks it for the Concise view, the Detailed view and a pick of fields. It leaves out
 // tags and custom fields: the list never fetches them, so printing them empty
 // would claim the Contact has none.
-func Fields() []Field {
-	return []Field{
+func Fields() []Field[Contact] {
+	return []Field[Contact]{
 		{"id", true, func(c Contact) any { return c.ID }},
 		{"name", true, func(c Contact) any { return c.Name }},
 		{"internal_name", true, func(c Contact) any { return c.InternalName }},
@@ -58,9 +59,9 @@ func Fields() []Field {
 // GetFields is the Contact schema of contacts get: Fields with tags and
 // custom fields at the end of the Detailed view. A test fails when a model
 // field is missing from it.
-func GetFields() []Field {
+func GetFields() []Field[Contact] {
 	return append(Fields(),
-		Field{"tags", false, func(c Contact) any { return c.Tags }},
-		Field{"custom_fields", false, func(c Contact) any { return c.CustomFields }},
+		Field[Contact]{"tags", false, func(c Contact) any { return c.Tags }},
+		Field[Contact]{"custom_fields", false, func(c Contact) any { return c.CustomFields }},
 	)
 }

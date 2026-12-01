@@ -22,7 +22,7 @@ func messagesPage(lastPage string, records ...string) string {
 }
 
 func messageRecord(id, extra string) string {
-	return `{"id":"` + id + `","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false` + extra + `}`
+	return `{"id":"` + id + `","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false,"isFromMe":false,"isFromBot":false` + extra + `}`
 }
 
 func listMessages(t *testing.T, pages map[string]string, p activity.MessageListParams) (paging.Page[activity.Message], []url.Values, error) {
@@ -153,18 +153,6 @@ func TestListMessagesNeverReadsReactions(t *testing.T) {
 	}
 	if page.Items[0].Reactions != nil {
 		t.Errorf("reactions = %v, want nil", page.Items[0].Reactions)
-	}
-}
-
-func TestMessageListResolveRejectsAnInvalidAuthor(t *testing.T) {
-	p := activity.MessageListParams{ListParams: scoped(window, "c1", ""), Author: "digisac"}
-	_, err := p.Resolve(time.Now())
-	if !errors.Is(err, activity.ErrInvalidAuthor) {
-		t.Errorf("Resolve = %v, want ErrInvalidAuthor", err)
-	}
-	// The domain never sees the CLI, so its message names no flag.
-	if err != nil && strings.Contains(err.Error(), "--") {
-		t.Errorf("Resolve = %q, want a domain message that names no flag", err)
 	}
 }
 

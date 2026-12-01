@@ -93,7 +93,8 @@ const eventDetailedTail = `  "created_at": "2026-11-20T13:00:01Z",
   "ticket_department": {
     "id": "d2",
     "name": null
-  }
+  },
+  "deleted_at": null
 }
 `
 
@@ -371,7 +372,7 @@ func TestAgentHelpForEventsIsReadOnlyWithExamples(t *testing.T) {
 		if err != nil {
 			t.Fatalf("agent-help events %s: %v", verb, err)
 		}
-		for _, want := range []string{"Audience: read-only", "Examples:\n", "digisac events " + verb} {
+		for _, want := range []string{"Audience: read-only", "Examples:\n", "mf-digisac events " + verb} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("agent-help events %s lacks %q:\n%s", verb, want, stdout)
 			}
