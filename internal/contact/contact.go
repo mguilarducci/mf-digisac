@@ -6,9 +6,7 @@ package contact
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -119,14 +117,6 @@ type CustomField struct {
 	Value json.RawMessage  `json:"value"`
 }
 
-// ErrInvalidID is an id that is not a UUID, the form of every Digisac id. Get
-// refuses it before any request, so a word such as "exists" never reaches
-// another route of the API.
-var ErrInvalidID = errors.New("not a Contact id: want a UUID")
-
-// uuid is the form of a Digisac id.
-var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // Source is what the service needs from the Digisac client.
 type Source interface {
 	GetContact(ctx context.Context, id string) (digisac.Contact, bool, error)
@@ -184,7 +174,7 @@ func (p ListParams) Resolve() (ListQuery, error) {
 // Service reads Contacts.
 type Service interface {
 	// Get returns the Contact id with its tags and custom fields. It returns
-	// ErrInvalidID for an id that is not a UUID, digisac.ErrNotFound when the API has no such Contact, including a 200
+	// digisac.ErrInvalidID for an id that is not a UUID, digisac.ErrNotFound when the API has no such Contact, including a 200
 	// with an empty body, digisac.ErrUnexpectedResponse when the answer
 	// lacks a usable id, and the client's other sentinels as they are. Any
 	// other key that is absent or malformed prints as null.
@@ -205,9 +195,6 @@ func NewService(src Source) Service {
 }
 
 func (s *service) Get(ctx context.Context, id string) (Contact, error) {
-	if !uuid.MatchString(id) {
-		return Contact{}, fmt.Errorf("get contact %q: %w", id, ErrInvalidID)
-	}
 	w, found, err := s.src.GetContact(ctx, id)
 	if err != nil {
 		return Contact{}, fmt.Errorf("get contact %s: %w", id, err)

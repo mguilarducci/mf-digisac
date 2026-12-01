@@ -30,3 +30,39 @@ func (s *Scalar) UnmarshalJSON(b []byte) error {
 	}
 	return nil
 }
+
+// VCards is the vcard data of a message, which the API sends as one string,
+// a list of strings or a list of {vcard} objects. A null item, or an item of
+// any other shape, is skipped, and a value of any other shape fails to
+// decode, so an Opt[VCards] stays unset for it.
+type VCards []string
+
+// UnmarshalJSON reads each shape the API sends.
+func (v *VCards) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		*v = VCards{one}
+		return nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(b, &items); err != nil {
+		return fmt.Errorf("decode vcard: %w", err)
+	}
+	out := VCards{}
+	for _, item := range items {
+		var s *string
+		var obj struct {
+			VCard *string `json:"vcard"`
+		}
+		switch {
+		case json.Unmarshal(item, &s) == nil:
+			if s != nil {
+				out = append(out, *s)
+			}
+		case json.Unmarshal(item, &obj) == nil && obj.VCard != nil:
+			out = append(out, *obj.VCard)
+		}
+	}
+	*v = out
+	return nil
+}

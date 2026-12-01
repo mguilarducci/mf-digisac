@@ -9,11 +9,12 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 )
 
-// User is the current User as the CLI prints it.
+// User is the current User as the CLI prints it. A command nests it as a
+// value object, so its JSON names are set here.
 type User struct {
-	ID    string
-	Name  string
-	Email string
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 // Source is what the service needs from the Digisac client.

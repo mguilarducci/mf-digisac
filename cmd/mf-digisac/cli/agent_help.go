@@ -45,19 +45,42 @@ type agentHelpTables struct {
 // commandClasses is the one classification table. A test fails when a command
 // of the tree is missing from it.
 var commandClasses = map[string]classification{
-	"contacts":      {audienceReadOnly, true},
-	"contacts list": {audienceReadOnly, true},
-	"contacts get":  {audienceReadOnly, true},
-	"version":       {audienceReadOnly, false},
-	"agent-help":    {audienceReadOnly, false},
-	"auth":          {audienceUserOwned, false},
-	"auth login":    {audienceUserOwned, false},
-	"auth status":   {audienceUserOwned, false},
-	"auth logout":   {audienceUserOwned, false},
+	"contacts":          {audienceReadOnly, true},
+	"contacts list":     {audienceReadOnly, true},
+	"contacts get":      {audienceReadOnly, true},
+	"timeline":          {audienceReadOnly, true},
+	"timeline list":     {audienceReadOnly, true},
+	"messages":          {audienceReadOnly, true},
+	"messages list":     {audienceReadOnly, true},
+	"messages get":      {audienceReadOnly, true},
+	"messages download": {audienceTaskDriven, true},
+	"comments":          {audienceReadOnly, true},
+	"comments list":     {audienceReadOnly, true},
+	"comments get":      {audienceReadOnly, true},
+	"events":            {audienceReadOnly, true},
+	"events list":       {audienceReadOnly, true},
+	"events get":        {audienceReadOnly, true},
+	"version":           {audienceReadOnly, false},
+	"agent-help":        {audienceReadOnly, false},
+	"auth":              {audienceUserOwned, false},
+	"auth login":        {audienceUserOwned, false},
+	"auth status":       {audienceUserOwned, false},
+	"auth logout":       {audienceUserOwned, false},
 }
 
 // commandGuidance is the hand-written, agent-only advice.
 var commandGuidance = map[string]string{
+	"timeline": "Read a conversation with `mf-digisac timeline list`: one call per page gives\n" +
+		"its Messages, Comments and Events in time order. Switch on kind; use\n" +
+		"`messages`, `comments` or `events` only to skip the kinds you don't need, and\n" +
+		"`get` for every field of one item.",
+	"messages": "A reaction is a Message of type reaction: attach it to the Message in its\n" +
+		"reaction_parent_message. has_reaction tells when `mf-digisac messages get <id>`\n" +
+		"is worth a call to see who reacted. In a group, contact is the group and\n" +
+		"author the member who wrote.",
+	"messages download": "A File's URL is signed and expires: download it promptly, in the\n" +
+		"task that needs it, instead of saving the Message id to download later.\n" +
+		"It writes one local file; run it only when the task needs the File.",
 	"auth": "Suggest `mf-digisac auth login` to the user when credentials are missing or\n" +
 		"rejected; never run auth commands yourself, and never read the saved token.",
 }
@@ -66,6 +89,8 @@ var commandGuidance = map[string]string{
 const agentHelpOverview = `%[1]s is a read-only CLI over the Digisac API. It is the source of truth
 for its own usage: read its commands and flags here, never guess them.
 Never call the Digisac API directly and never read the saved token.
+Read a conversation with ` + "`%[1]s timeline list`" + `: its Messages, Comments and
+Events in time order (see ` + "`%[1]s agent-help timeline`" + `).
 `
 
 func newAgentHelpCmd() *cobra.Command {

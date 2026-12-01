@@ -318,7 +318,7 @@ func TestGetRefusesAnIDThatIsNotAUUID(t *testing.T) {
 	for _, id := range []string{"exists", "", "c1", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
 		svc, srv := newService(t, testutil.Routes{})
 		_, err := svc.Get(context.Background(), id)
-		if !errors.Is(err, contact.ErrInvalidID) {
+		if !errors.Is(err, digisac.ErrInvalidID) {
 			t.Errorf("Get(%q) err = %v, want ErrInvalidID", id, err)
 		}
 		if q := srv.RequestedQueries("/api/v1/contacts/" + id); len(q) != 0 {

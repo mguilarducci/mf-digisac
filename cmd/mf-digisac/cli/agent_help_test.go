@@ -24,6 +24,7 @@ func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
 		"read-only",
 		"Never call the Digisac API directly",
 		"never read the saved token",
+		"Read a conversation with `mf-digisac timeline list`",
 		"read-only, safe to run:\n    agent-help · version\n",
 		"the user's, suggest and don't run:\n    auth\n",
 	} {
@@ -274,6 +275,8 @@ func TestAgentHelpListsTheErrorCodesWithTheirExitCodes(t *testing.T) {
 		"not_authenticated":   "4",
 		"token_rejected":      "1",
 		"not_found":           "1",
+		"no_file":             "1",
+		"file_exists":         "1",
 		"api_error":           "1",
 		"network_error":       "1",
 		"unexpected_response": "1",
@@ -320,7 +323,11 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 	wantCommands := []command{
 		{"agent-help", "read-only", false},
 		{"auth", "user-owned", false},
+		{"comments", "read-only", true},
 		{"contacts", "read-only", true},
+		{"events", "read-only", true},
+		{"messages", "read-only", true},
+		{"timeline", "read-only", true},
 		{"version", "read-only", false},
 	}
 	if !reflect.DeepEqual(got.Commands, wantCommands) {
@@ -332,7 +339,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 	}
 	wantErrors := []code{
 		{"usage_error", 2}, {"not_authenticated", 4}, {"token_rejected", 1}, {"not_found", 1},
-		{"api_error", 1}, {"network_error", 1}, {"unexpected_response", 1}, {"error", 1},
+		{"no_file", 1}, {"file_exists", 1}, {"api_error", 1}, {"network_error", 1}, {"unexpected_response", 1}, {"error", 1},
 	}
 	if !reflect.DeepEqual(got.Errors, wantErrors) {
 		t.Errorf("errors = %+v, want %+v", got.Errors, wantErrors)
@@ -415,13 +422,62 @@ func TestEveryClassifiedOrGuidedPathIsACommand(t *testing.T) {
 	}
 }
 
+// TestEveryLeafCommandHasOneToThreeExamples guards the spec's rule that an
+// agent can copy a working call from --help and agent-help. Each example
+// opens with a "# " comment line, and runs the command it documents.
+func TestEveryLeafCommandHasOneToThreeExamples(t *testing.T) {
+	var check func(cmd *cobra.Command)
+	check = func(cmd *cobra.Command) {
+		subs := advertised(cmd)
+		for _, sub := range subs {
+			check(sub)
+		}
+		if len(subs) > 0 || !cmd.HasParent() {
+			return
+		}
+		examples := exampleBlocks(cmd.Example)
+		if len(examples) < 1 || len(examples) > 3 {
+			t.Errorf("%q has %d examples, want 1 to 3", commandPath(cmd), len(examples))
+		}
+		call := executable + " " + commandPath(cmd)
+		for _, ex := range examples {
+			if !strings.Contains(ex, call) {
+				t.Errorf("%q example %q runs no %q", commandPath(cmd), ex, call)
+			}
+		}
+	}
+	check(NewRootCmd())
+}
+
+// exampleBlocks splits an Example into its examples, each from its "# "
+// comment line to the next one.
+func exampleBlocks(example string) []string {
+	var blocks []string
+	for _, line := range strings.Split(example, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "# ") {
+			blocks = append(blocks, "")
+		}
+		if len(blocks) > 0 {
+			blocks[len(blocks)-1] += line + "\n"
+		}
+	}
+	return blocks
+}
+
+func TestExampleBlocksNeedACall(t *testing.T) {
+	got := exampleBlocks("  # one\n  mf-digisac version\n\n  # only a comment\n")
+	if len(got) != 2 || !strings.Contains(got[0], "mf-digisac version") || strings.Contains(got[1], "mf-digisac") {
+		t.Errorf("blocks = %q, want a block with the call and one without", got)
+	}
+}
+
 // Examples and guidance name the command as the overview does: mf-digisac,
 // the shipped executable, on its own, mf digisac as an mf plugin
 // (MF_PLUGIN_NAME), in text and JSON.
 func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 	// runs counts the runs of the command named name in text.
 	runs := func(name, text string) int {
-		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|auth|agent-help|version)")
+		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
 		return len(re.FindAllString(text, -1))
 	}
 	// wrongRuns counts the runs of the command in text by a name other than
@@ -457,6 +513,8 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 				}
 			}
 			for _, args := range [][]string{
+				{"agent-help", "timeline", "list"},
+				{"agent-help", "messages", "get"},
 				{"agent-help", "auth", "login"},
 				{"agent-help", "agent-help"},
 			} {
@@ -489,5 +547,31 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAgentHelpShowsMessagesDownloadAsTaskDrivenWithItsGuidance(t *testing.T) {
+	top, _, err := run(t, nil, "", "agent-help")
+	if err != nil {
+		t.Fatalf("agent-help: %v", err)
+	}
+	if want := "  messages  Read the Messages of a Contact or a Ticket\n            read-only except: download\n"; !strings.Contains(top, want) {
+		t.Errorf("agent-help lacks %q:\n%s", want, top)
+	}
+	got, _, err := run(t, nil, "", "agent-help", "messages", "download")
+	if err != nil {
+		t.Fatalf("agent-help messages download: %v", err)
+	}
+	for _, want := range []string{"Audience: task-driven\n", "signed and expires: download it promptly", "--clobber"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("agent-help messages download lacks %q:\n%s", want, got)
+		}
+	}
+	help, _, err := run(t, nil, "", "messages", "download", "--help")
+	if err != nil {
+		t.Fatalf("messages download --help: %v", err)
+	}
+	if strings.Contains(help, "signed and expires") {
+		t.Errorf("--help shows agent-only guidance:\n%s", help)
 	}
 }

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -25,6 +26,8 @@ const (
 	CodeNotAuthenticated   Code = "not_authenticated"
 	CodeTokenRejected      Code = "token_rejected"
 	CodeNotFound           Code = "not_found"
+	CodeNoFile             Code = "no_file"
+	CodeFileExists         Code = "file_exists"
 	CodeAPIError           Code = "api_error"
 	CodeNetworkError       Code = "network_error"
 	CodeUnexpectedResponse Code = "unexpected_response"
@@ -45,6 +48,8 @@ var codes = []codeInfo{
 	{CodeNotAuthenticated, 4, "no credentials: the user runs `mf-digisac auth login`"},
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
+	{CodeNoFile, 1, "the Message has no File to download"},
+	{CodeFileExists, 1, "the file to download already exists"},
 	{CodeAPIError, 1, "any other non-2xx answer from the API"},
 	{CodeNetworkError, 1, "a request that got no answer, or an answer whose body could not be read"},
 	{CodeUnexpectedResponse, 1, "an answer whose shape the CLI cannot read"},
@@ -106,16 +111,23 @@ type usageSentinel struct {
 // the context that wraps it.
 var usageSentinels = []usageSentinel{
 	{auth.ErrInvalidLogin, nil},
-	{contact.ErrInvalidID, nil},
+	{digisac.ErrInvalidID, nil},
 	{paging.ErrInvalidLimit, wordInput},
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},
+	{paging.ErrInvalidWindow, wordWindow},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
 var inputFlags = map[paging.Input]string{
 	paging.InputLimit:     "--limit",
 	paging.InputPageToken: "--page-token",
+}
+
+// boundFlags is the flag the user typed for each bound of a Time window.
+var boundFlags = map[paging.Bound]string{
+	paging.BoundSince: "--since",
+	paging.BoundUntil: "--until",
 }
 
 // asUsage is the cli's message for err when it wraps a usage sentinel of
@@ -172,6 +184,19 @@ func wordMismatch(err error) (string, error) {
 	return "", nil
 }
 
+// wordWindow words a Time window that can't be used, by its bound
+// (*paging.BoundError) or its order (*paging.OrderError).
+func wordWindow(err error) (string, error) {
+	if e, ok := errors.AsType[*paging.BoundError](err); ok {
+		return fmt.Sprintf("%s: %s %q is not %s", paging.ErrInvalidWindow, boundFlags[e.Bound], e.Value, paging.BoundFormats), e
+	}
+	if e, ok := errors.AsType[*paging.OrderError](err); ok {
+		return fmt.Sprintf("%s: %s %s is not before %s %s", paging.ErrInvalidWindow,
+			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339)), e
+	}
+	return "", nil
+}
+
 // AsError turns what the root command returned into the Error main
 // reports. It is the one place that maps errors to codes: a usageError (a
 // command line cobra rejected), then the usage sentinels of internal/
@@ -193,6 +218,10 @@ func AsError(err error) *Error {
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint()}
 	case errors.Is(err, digisac.ErrUnauthorized):
 		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint()}
+	case errors.Is(err, activity.ErrNoFile):
+		return &Error{Code: CodeNoFile, Message: err.Error()}
+	case errors.Is(err, errFileExists):
+		return &Error{Code: CodeFileExists, Message: err.Error(), Hint: clobberHint}
 	case errors.Is(err, digisac.ErrNotFound):
 		return &Error{Code: CodeNotFound, Message: err.Error()}
 	case errors.Is(err, digisac.ErrAPI):
@@ -249,6 +278,9 @@ func usageArgsTree(cmd *cobra.Command) {
 		usageArgsTree(c)
 	}
 }
+
+// clobberHint tells how to save a File whose name is already taken.
+const clobberHint = "Pass --clobber to overwrite it, or --dir to save it elsewhere."
 
 // loginHint tells how to give the CLI credentials, naming the command as the
 // user runs it.

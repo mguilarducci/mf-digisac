@@ -9,6 +9,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The Use of the verbs every noun shares.
+const (
+	useList = "list"
+	useGet  = "get <id>"
+)
+
 // executable is the name of the shipped binary (.goreleaser.yaml), which
 // every example and hint runs.
 const executable = "mf-digisac"
@@ -57,7 +63,7 @@ func NewRootCmd() *cobra.Command {
 	// version command does.
 	cmd.Flags().BoolP("version", "v", false, "Print the plugin version")
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newContactsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
+	cmd.AddCommand(newContactsCmd(), newTimelineCmd(), newMessagesCmd(), newCommentsCmd(), newEventsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	// Add cobra's completion command now rather than at Execute, so its
 	// argument errors are usage errors like every other command's.
 	cmd.InitDefaultCompletionCmd()
@@ -73,9 +79,11 @@ func NewRootCmd() *cobra.Command {
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print the plugin version",
 		Args:  usageArgs(cobra.NoArgs),
-		RunE:  func(cmd *cobra.Command, _ []string) error { return writeVersion(cmd) },
+		Short: "Print the plugin version",
+		Example: `  # The version, as JSON
+  mf-digisac version`,
+		RunE: func(cmd *cobra.Command, _ []string) error { return writeVersion(cmd) },
 	}
 }
 
