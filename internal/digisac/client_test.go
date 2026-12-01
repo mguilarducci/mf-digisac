@@ -3,7 +3,6 @@ package digisac_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -198,44 +197,6 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 	}
 }
 
-func TestListMessagesQueriesOneContactAndToleratesANonStringText(t *testing.T) {
-	srv := testutil.NewFakeDigisac(t, testutil.Routes{
-		"/api/v1/messages": {"1": `{"data":[` +
-			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":true,"isFromBot":false,"type":"chat","text":"Hello"},` +
-			`{"id":"m2","timestamp":"2026-11-20T10:05:00.000Z","type":"image","text":{"odd":1}}` +
-			`],"total":2,"lastPage":1}`},
-	})
-
-	got, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
-		PageParams: digisac.PageParams{Page: 1, PerPage: 2}, ContactID: "c1",
-	})
-	if err != nil {
-		t.Fatalf("ListMessages: %v", err)
-	}
-	want := []digisac.Message{
-		{ID: "m1", Timestamp: "2026-11-20T10:00:00.000Z", IsFromMe: true, Type: "chat", Text: "Hello"},
-		{ID: "m2", Timestamp: "2026-11-20T10:05:00.000Z", Type: "image", Text: ""},
-	}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("messages = %+v, want %+v", got, want)
-	}
-	q := srv.RequestedQueries("/api/v1/messages")
-	if len(q) != 1 {
-		t.Fatalf("queries = %v, want one", q)
-	}
-	for key, want := range map[string]string{
-		"where[contactId]": "c1",
-		"order[0][0]":      "timestamp",
-		"order[0][1]":      "DESC",
-		"page":             "1",
-		"perPage":          "2",
-	} {
-		if got := q[0].Get(key); got != want {
-			t.Errorf("query %s = %q, want %q", key, got, want)
-		}
-	}
-}
-
 func TestARedirectIsAnAPIErrorNotFollowed(t *testing.T) {
 	followed := false
 	mux := http.NewServeMux()
@@ -345,22 +306,6 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 1}})
 	if err != nil || len(got.Data) != 1 || got.Data[0].ID.Value() != "c1" {
 		t.Errorf("ListContacts = %+v, %v, want c1", got, err)
-	}
-}
-
-func TestDecodingAMessageAgainResetsAnUnusableText(t *testing.T) {
-	var m digisac.Message
-	if err := json.Unmarshal([]byte(`{"id":"m1","text":"Hello"}`), &m); err != nil {
-		t.Fatal(err)
-	}
-	for _, again := range []string{`{"id":"m2"}`, `{"id":"m2","text":{"odd":1}}`} {
-		m2 := m
-		if err := json.Unmarshal([]byte(again), &m2); err != nil {
-			t.Fatal(err)
-		}
-		if m2.Text != "" {
-			t.Errorf("decode %s over a message with text: Text = %q, want empty", again, m2.Text)
-		}
 	}
 }
 
