@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -86,6 +87,11 @@ func AsError(err error) *Error {
 	if _, ok := errors.AsType[*usageError](err); ok {
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
 	}
+	// cobra rejects an unknown command while it resolves the command line,
+	// with a plain error; gh's main recognizes it the same way.
+	if strings.HasPrefix(err.Error(), "unknown command ") {
+		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
+	}
 	switch {
 	case errors.Is(err, auth.ErrInvalidLogin):
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
@@ -129,6 +135,24 @@ func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 			return &usageError{err: err}
 		}
 		return nil
+	}
+}
+
+// usageArgsTree makes the argument errors of cmd and its subcommands usage
+// errors, for commands cobra builds itself; one without Args takes none.
+func usageArgsTree(cmd *cobra.Command) {
+	validate := cmd.Args
+	if validate == nil {
+		validate = cobra.NoArgs
+	}
+	cmd.Args = usageArgs(validate)
+	// cobra only checks the arguments of a runnable command: a bare noun
+	// would print its help for any argument.
+	if !cmd.Runnable() {
+		cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+	}
+	for _, c := range cmd.Commands() {
+		usageArgsTree(c)
 	}
 }
 

@@ -135,18 +135,28 @@ func TestAuthLoginSavesVerifiedToken(t *testing.T) {
 	}
 }
 
-func TestAuthLoginPromptsForTheURLOnStderr(t *testing.T) {
+// A piped login reads the URL without a prompt, so a failure leaves stderr
+// to main's one JSON error line.
+func TestAuthLoginReadsAPipedURLWithoutAPrompt(t *testing.T) {
 	srv := fakeDigisac(t)
 
 	stdout, stderr, err := run(t, nil, srv.URL+"/api/v1\n"+testutil.FakeToken+"\n", "auth", "login")
 	if err != nil {
 		t.Fatalf("auth login: %v", err)
 	}
-	if !strings.HasPrefix(stderr, "Digisac URL") {
-		t.Errorf("stderr = %q, want the URL prompt", stderr)
+	if stderr != "" {
+		t.Errorf("stderr = %q, want no prompt for piped input", stderr)
 	}
 	if !json.Valid([]byte(stdout)) {
 		t.Errorf("stdout = %q, want JSON", stdout)
+	}
+
+	_, stderr, err = run(t, nil, srv.URL+"/api/v1\ntok_wrong\n", "auth", "login")
+	if err == nil {
+		t.Fatal("auth login with a rejected token succeeded, want error")
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want nothing before the error line", stderr)
 	}
 }
 

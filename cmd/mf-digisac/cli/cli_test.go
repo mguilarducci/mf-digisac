@@ -14,14 +14,7 @@ import (
 // DIGISAC_DEBUG and MF_PLUGIN_NAME, then applies env on top. Callers must not use t.Parallel.
 func run(t *testing.T, env map[string]string, stdin string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("DIGISAC_URL", "")
-	t.Setenv("DIGISAC_TOKEN", "")
-	t.Setenv("MF_PLUGIN_NAME", "")
-	t.Setenv("DIGISAC_DEBUG", "")
-	for k, v := range env {
-		t.Setenv(k, v)
-	}
+	isolate(t, env)
 
 	var out, errOut bytes.Buffer
 	cmd := NewRootCmd()
@@ -31,6 +24,22 @@ func run(t *testing.T, env map[string]string, stdin string, args ...string) (std
 	cmd.SetErr(&errOut)
 	err = cmd.Execute()
 	return out.String(), errOut.String(), err
+}
+
+// isolate points XDG_CONFIG_HOME at a temp dir and empties DIGISAC_URL,
+// DIGISAC_TOKEN, MF_PLUGIN_NAME and DIGISAC_DEBUG, then applies env on top, so
+// a command never reads the saved login or the shell's environment. Callers
+// must not use t.Parallel.
+func isolate(t *testing.T, env map[string]string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("DIGISAC_URL", "")
+	t.Setenv("DIGISAC_TOKEN", "")
+	t.Setenv("MF_PLUGIN_NAME", "")
+	t.Setenv("DIGISAC_DEBUG", "")
+	for k, v := range env {
+		t.Setenv(k, v)
+	}
 }
 
 const mePath = "/api/v1/me"

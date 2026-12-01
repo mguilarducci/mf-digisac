@@ -34,8 +34,9 @@ func NewRootCmd() *cobra.Command {
 		Short:         "A read-only CLI for the Digisac API.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Args:          usageArgs(cobra.NoArgs),
-		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		// No Args: cobra then rejects an unknown command while it resolves
+		// the command line, before --help can print the root's help.
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	// When run as an mf plugin (`mf digisac ...`), show that in help/usage.
 	if name := commandName(); name != executable {
@@ -45,6 +46,12 @@ func NewRootCmd() *cobra.Command {
 	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
 	cmd.SetFlagErrorFunc(flagError)
 	cmd.AddCommand(newVersionCmd(), newAuthCmd())
+	// Add cobra's completion command now rather than at Execute, so its
+	// argument errors are usage errors like every other command's.
+	cmd.InitDefaultCompletionCmd()
+	if completion, _, err := cmd.Find([]string{"completion"}); err == nil && completion != cmd {
+		usageArgsTree(completion)
+	}
 	// --help prints each example as written: make it run the name the user
 	// runs.
 	runExamplesAs(cmd, cmd.DisplayName())

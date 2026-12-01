@@ -221,6 +221,7 @@ func TestAnAbsentHintPrintsNull(t *testing.T) {
 }
 
 func TestRuntimeFailureOfACommandAddedLateIsNotAUsageError(t *testing.T) {
+	isolate(t, nil)
 	root := NewRootCmd()
 	root.AddCommand(&cobra.Command{
 		Use:  "late",
@@ -233,6 +234,23 @@ func TestRuntimeFailureOfACommandAddedLateIsNotAUsageError(t *testing.T) {
 	err := root.Execute()
 	if e := AsError(err); e.Code != CodeError || e.ExitCode() != 1 {
 		t.Errorf("code = %q, exit = %d, want error, 1", e.Code, e.ExitCode())
+	}
+}
+
+func TestAnUnknownCommandWithHelpIsAUsageError(t *testing.T) {
+	got, exit := failure(t, nil, "vershun", "--help")
+	if got.Error.Code != "usage_error" || exit != 2 {
+		t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+	}
+	if !strings.Contains(got.Error.Message, `unknown command "vershun"`) {
+		t.Errorf("message = %q, want it to name the unknown command", got.Error.Message)
+	}
+}
+
+func TestCompletionArgumentErrorsAreUsageErrors(t *testing.T) {
+	got, exit := failure(t, nil, "completion", "bash", "extra")
+	if got.Error.Code != "usage_error" || exit != 2 {
+		t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
 	}
 }
 

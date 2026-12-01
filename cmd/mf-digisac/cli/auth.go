@@ -65,8 +65,14 @@ type loginResult struct {
 func runAuthLogin(ctx context.Context, stdin io.Reader, stdout, stderr, debug io.Writer, url string) error {
 	in := bufio.NewReader(stdin)
 
+	f, isFile := stdin.(*os.File)
+	terminal := isFile && term.IsTerminal(int(f.Fd()))
 	if url == "" {
-		fmt.Fprint(stderr, "Digisac URL (e.g. https://acme.digisac.io/api/v1): ")
+		// Only a terminal gets a prompt: piped input would leave it on the
+		// line where main writes a failure's JSON.
+		if terminal {
+			fmt.Fprint(stderr, "Digisac URL (e.g. https://acme.digisac.io/api/v1): ")
+		}
 		line, err := in.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
 			return fmt.Errorf("read URL: %w", err)
@@ -74,7 +80,7 @@ func runAuthLogin(ctx context.Context, stdin io.Reader, stdout, stderr, debug io
 		url = strings.TrimSpace(line)
 	}
 	var token string
-	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+	if terminal {
 		fmt.Fprint(stderr, "API token: ")
 		b, err := term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(stderr)
