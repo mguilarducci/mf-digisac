@@ -63,7 +63,7 @@ func TestTimelineListPrintsEachKindInTimeOrderInTheEnvelope(t *testing.T) {
 	srv := timelineServer(t, map[string]string{"1": timelinePage})
 	got := listTimeline(t, srv, append([]string{"--contact", "c1"}, timelineWindow...)...)
 	next := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
-		`"filters":{"contact":"c1","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
+		`"filters":{"contact":"c1","list":"timeline","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
 	compact := `{"items":` + timelineItems + `,"next_page_token":"` + next + `",` +
 		`"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z"}`
 	var want bytes.Buffer

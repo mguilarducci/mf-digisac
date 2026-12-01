@@ -30,7 +30,7 @@ const mixedPage = `{"data":[
 func timeline(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.TimelineItem], []url.Values, error) {
 	t.Helper()
 	svc, srv := newService(t, testutil.Routes{messagesPath: pages})
-	q, err := p.Resolve(time.Now())
+	q, err := p.ResolveTimeline(time.Now())
 	if err != nil {
 		return paging.Page[activity.TimelineItem]{}, nil, err
 	}
@@ -139,7 +139,7 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("2", "k1"), "2": commentsPage("2", "k2")}})
 	p := scoped(window, "", "t1")
 	p.Limit = 1
-	q, err := p.Resolve(time.Now())
+	q, err := p.ResolveTimeline(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 		t.Fatalf("page 1 = %+v, %v; want a next token", first, err)
 	}
 	p.PageToken = first.Next
-	if q, err = p.Resolve(time.Now()); err != nil {
+	if q, err = p.ResolveTimeline(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	second, err := svc.Timeline(context.Background(), q)

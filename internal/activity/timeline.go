@@ -39,7 +39,7 @@ type TimelineItem struct {
 }
 
 func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[TimelineItem], error) {
-	page, err := listPage(ctx, s, q, digisac.RecordAll, timelineItemFromWire)
+	page, err := listPage(ctx, s, q, listTimeline, digisac.RecordAll, timelineItemFromWire)
 	if err != nil {
 		return paging.Page[TimelineItem]{}, fmt.Errorf("list timeline: %w", err)
 	}

@@ -50,8 +50,9 @@ type MessageListParams struct {
 	Author AuthorFilter
 }
 
-// Resolve is ListParams.Resolve, with the author kept in the page token. An
-// Author outside ValidAuthorFilters is ErrInvalidAuthor.
+// Resolve is ListParams.ResolveComments for ListMessages, with the author
+// kept in the page token. An Author outside ValidAuthorFilters is
+// ErrInvalidAuthor.
 func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
 	if p.Author != "" && !p.Author.IsValid() {
 		return ListQuery{}, fmt.Errorf("resolve messages list: %w: %q", ErrInvalidAuthor, p.Author)
@@ -60,7 +61,7 @@ func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
 	if p.Author != "" {
 		filters["author"] = string(p.Author)
 	}
-	q, err := p.resolve(now, filters)
+	q, err := p.resolve(now, listMessages, filters)
 	if err != nil {
 		return ListQuery{}, err
 	}
@@ -69,7 +70,7 @@ func (p MessageListParams) Resolve(now time.Time) (ListQuery, error) {
 }
 
 func (s *service) ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error) {
-	page, err := listPage(ctx, s, q, digisac.RecordMessages, messageFromWire)
+	page, err := listPage(ctx, s, q, listMessages, digisac.RecordMessages, messageFromWire)
 	if err != nil {
 		return paging.Page[Message]{}, fmt.Errorf("list messages: %w", err)
 	}

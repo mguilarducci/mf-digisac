@@ -58,7 +58,7 @@ next_page_token; null means the last page.`,
 			}
 			// Resolved before the credentials are read, so a usage error
 			// never depends on them.
-			q, err := p.Resolve(time.Now())
+			q, err := p.ResolveTimeline(time.Now())
 			if err != nil {
 				return fmt.Errorf("list timeline: %w", err)
 			}
