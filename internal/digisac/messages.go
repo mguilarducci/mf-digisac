@@ -75,13 +75,17 @@ type MessageLocation struct {
 }
 
 // IncludedFile is the File of a message, as the file include brings it.
-// Its signed url is left out: the CLI never prints it.
+// URL is signed and expires; it is read only to download the File, with
+// DownloadFile, and never printed. PublicFilename is the name the File is
+// saved under.
 type IncludedFile struct {
-	ID        Opt[string] `json:"id"`
-	Name      Opt[string] `json:"name"`
-	Mimetype  Opt[string] `json:"mimetype"`
-	Extension Opt[string] `json:"extension"`
-	Checksum  Opt[string] `json:"checksum"`
+	ID             Opt[string] `json:"id"`
+	Name           Opt[string] `json:"name"`
+	Mimetype       Opt[string] `json:"mimetype"`
+	Extension      Opt[string] `json:"extension"`
+	Checksum       Opt[string] `json:"checksum"`
+	URL            Opt[string] `json:"url"`
+	PublicFilename Opt[string] `json:"publicFilename"`
 }
 
 // TicketTransferSnapshot is the copy of a ticket's transfer step a ticket

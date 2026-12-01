@@ -82,3 +82,50 @@ func NewFakeDigisac(t *testing.T, routes ...Routes) *FakeServer {
 	t.Cleanup(f.Close)
 	return f
 }
+
+// fileSignature is the only signature the fake storage host accepts.
+const fileSignature = "sig_abcdefgh"
+
+// FileServer is a fake storage host serving one File at its signed URL, as
+// the URL of a Message's file include points to. It records the
+// Authorization header of every request it gets.
+type FileServer struct {
+	*httptest.Server
+
+	mu    sync.Mutex
+	auths []string
+}
+
+// NewFakeFileServer serves content at SignedURL. A request without the
+// URL's signature gets 403. The server closes when the test ends.
+func NewFakeFileServer(t *testing.T, content string) *FileServer {
+	t.Helper()
+	f := &FileServer{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.auths = append(f.auths, r.Header.Get("Authorization"))
+		f.mu.Unlock()
+		if r.Method != http.MethodGet || r.URL.Query().Get("signature") != fileSignature {
+			http.Error(w, "signature does not match", http.StatusForbidden)
+			return
+		}
+		if _, err := w.Write([]byte(content)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+// SignedURL is the URL the fake API returns as a File's url.
+func (f *FileServer) SignedURL() string {
+	return f.URL + "/files/f1.bin?signature=" + fileSignature
+}
+
+// Authorizations returns the Authorization header of each request served so
+// far, in order; "" for a request without one.
+func (f *FileServer) Authorizations() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.auths...)
+}
