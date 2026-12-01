@@ -245,7 +245,7 @@ func (s *service) List(ctx context.Context, q ListQuery) (paging.Page[Contact], 
 		}
 		page.Items = append(page.Items, c)
 	}
-	if hasNext(tok, w) {
+	if last, hasLast := w.LastPage.Get(); tok.HasNext(len(w.Data), last, hasLast) {
 		page.Next = tok.Next().String()
 	}
 	return page, nil
@@ -282,15 +282,6 @@ func typeFlags(t Type) (isMe, isGroup, isBroadcast *bool) {
 		return &no, &no, &no
 	}
 	return nil, nil, nil
-}
-
-// hasNext tells whether a page follows the page tok fetched: by the API's
-// lastPage when it sends one, else by whether the page is full.
-func hasNext(tok paging.Token, w digisac.Page[digisac.Contact]) bool {
-	if last, ok := w.LastPage.Get(); ok {
-		return tok.Page < last
-	}
-	return len(w.Data) == tok.PerPage
 }
 
 // fromWire turns the wire contact into the model. Only the id is required;

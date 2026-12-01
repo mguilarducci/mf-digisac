@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
 	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
@@ -101,7 +102,9 @@ func AsError(err error) *Error {
 		errors.Is(err, paging.ErrInvalidLimit),
 		errors.Is(err, paging.ErrInvalidToken),
 		errors.Is(err, paging.ErrTokenMismatch),
-		errors.Is(err, contact.ErrInvalidType):
+		errors.Is(err, paging.ErrInvalidWindow),
+		errors.Is(err, contact.ErrInvalidType),
+		errors.Is(err, activity.ErrInvalidScope):
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}

@@ -96,3 +96,13 @@ func decode(token string) (Token, error) {
 	}
 	return Token{Page: j.Page, Query: Query{PerPage: j.PerPage, Since: j.Since, Until: j.Until, Filters: j.Filters}}, nil
 }
+
+// HasNext tells whether a page follows the page t fetched, which held n
+// items: by the API's last page number when it sends one (hasLast), else by
+// whether the page was full.
+func (t Token) HasNext(n, lastPage int, hasLast bool) bool {
+	if hasLast {
+		return t.Page < lastPage
+	}
+	return n == t.PerPage
+}

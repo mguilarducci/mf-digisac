@@ -1,0 +1,268 @@
+package activity_test
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mguilarducci/mf-digisac/internal/activity"
+	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/testutil"
+)
+
+const messagesPath = "/api/v1/messages"
+
+// commentsPage is a page of the API's message records holding comments
+// with these ids.
+func commentsPage(lastPage string, ids ...string) string {
+	items := make([]string, len(ids))
+	for i, id := range ids {
+		items[i] = `{"id":"` + id + `","timestamp":"2026-11-20T13:00:00.000Z","type":"comment","isComment":true,"userId":"u1"}`
+	}
+	return `{"data":[` + strings.Join(items, ",") + `],"total":99,"limit":15,"currentPage":1,"lastPage":` + lastPage + `}`
+}
+
+// window is an absolute Time window, so its queries are fixed.
+var window = activity.ListParams{Since: "2026-11-01", Until: "2026-11-02T12:00:00Z"}
+
+func scoped(p activity.ListParams, contact, ticket string) activity.ListParams {
+	p.Contact, p.Ticket = contact, ticket
+	return p
+}
+
+func listComments(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.Comment], []url.Values, error) {
+	t.Helper()
+	svc, srv := newService(t, testutil.Routes{messagesPath: pages})
+	q, err := p.Resolve(time.Now())
+	if err != nil {
+		return paging.Page[activity.Comment]{}, nil, err
+	}
+	page, err := svc.ListComments(context.Background(), q)
+	return page, srv.RequestedQueries(messagesPath), err
+}
+
+func ids(cs []activity.Comment) []string {
+	out := []string{}
+	for _, c := range cs {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
+func TestListCommentsReturnsTheCommentModelsAndTheWindow(t *testing.T) {
+	page, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1", "k2")}, scoped(window, "c1", ""))
+	if err != nil {
+		t.Fatalf("ListComments: %v", err)
+	}
+	want := activity.Comment{Base: activity.Base{
+		ID: "k1", Timestamp: *at("2026-11-20T13:00:00Z"),
+		Author: activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
+	}}
+	if !reflect.DeepEqual(page.Items[0], want) {
+		t.Errorf("first item =\n%s\nwant\n%s", dump(page.Items[0]), dump(want))
+	}
+	if got := ids(page.Items); !reflect.DeepEqual(got, []string{"k1", "k2"}) {
+		t.Errorf("ids = %v", got)
+	}
+	if !reflect.DeepEqual(page.Since, at("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, at("2026-11-02T12:00:00Z")) {
+		t.Errorf("window = %v, %v; want 2026-11-01T00:00:00Z, 2026-11-02T12:00:00Z", page.Since, page.Until)
+	}
+	if page.Next == "" {
+		t.Error("next = \"\", want a token: lastPage is 2")
+	}
+}
+
+// The comment filter is in the API's where, so pages stay full; the window
+// is where[timestamp] and the order is ascending by timestamp.
+func TestListCommentsAsksTheAPIForOneScopesCommentsInTheWindow(t *testing.T) {
+	base := url.Values{
+		"page": {"1"}, "perPage": {"15"},
+		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
+		"include[3]": {"from"}, "include[4]": {"user"},
+		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},
+		"where[$or][0][isComment]": {"true"}, "where[$or][1][type]": {"comment"},
+		"where[timestamp][$gte]": {"2026-11-01T00:00:00Z"}, "where[timestamp][$lt]": {"2026-11-02T12:00:00Z"},
+	}
+	for name, tc := range map[string]struct {
+		contact, ticket, key, value string
+	}{
+		"a contact": {"c1", "", "where[contactId]", "c1"},
+		"a ticket":  {"", "t1", "where[ticketId]", "t1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, queries, err := listComments(t, map[string]string{"1": commentsPage("1")}, scoped(window, tc.contact, tc.ticket))
+			if err != nil {
+				t.Fatalf("ListComments: %v", err)
+			}
+			want := url.Values{tc.key: {tc.value}}
+			for k, v := range base {
+				want[k] = v
+			}
+			if !reflect.DeepEqual(queries, []url.Values{want}) {
+				t.Errorf("queries =\n%v\nwant\n%v", queries, []url.Values{want})
+			}
+		})
+	}
+}
+
+func TestListCommentsOfTheLastPageHasNoNextToken(t *testing.T) {
+	for name, page := range map[string]string{
+		"lastPage reached":         commentsPage("1", "k1"),
+		"no lastPage, a short one": `{"data":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, _, err := listComments(t, map[string]string{"1": page}, scoped(window, "c1", ""))
+			if err != nil {
+				t.Fatalf("ListComments: %v", err)
+			}
+			if got.Next != "" {
+				t.Errorf("next = %q, want \"\"", got.Next)
+			}
+		})
+	}
+}
+
+func TestListCommentsResolvesTheDefaultWindowOnceAndFreezesItInTheToken(t *testing.T) {
+	before := time.Now().UTC()
+	page, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, activity.ListParams{Contact: "c1"})
+	after := time.Now().UTC()
+	if err != nil {
+		t.Fatalf("ListComments: %v", err)
+	}
+	if page.Until.Before(before) || page.Until.After(after) {
+		t.Errorf("until = %v, want now", page.Until)
+	}
+	if got := page.Until.Sub(*page.Since); got != 24*time.Hour {
+		t.Errorf("until - since = %v, want 24h", got)
+	}
+
+	// The same call with the token pages the same window, however late.
+	_, queries, err := listComments(t, map[string]string{"2": commentsPage("2", "k2")},
+		activity.ListParams{Contact: "c1", PageToken: page.Next})
+	if err != nil {
+		t.Fatalf("page 2: %v", err)
+	}
+	if got, want := queries[0].Get("where[timestamp][$gte]"), page.Since.Format(time.RFC3339Nano); got != want {
+		t.Errorf("page 2 since = %s, want the frozen %s", got, want)
+	}
+	if got, want := queries[0].Get("where[timestamp][$lt]"), page.Until.Format(time.RFC3339Nano); got != want {
+		t.Errorf("page 2 until = %s, want the frozen %s", got, want)
+	}
+}
+
+// The window is resolved only on the first page. A later page uses the
+// token's frozen dates, however late it runs: even when the flags, resolved
+// again at that time, would make an empty window.
+func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *testing.T) {
+	firstAt := time.Date(2026, 11, 30, 12, 30, 0, 0, time.UTC)
+	p := activity.ListParams{Contact: "c1", Since: "1h", Until: "2026-11-30T12:00:00Z"}
+	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("2", "k1"), "2": commentsPage("2", "k2")}})
+	q, err := p.Resolve(firstAt)
+	if err != nil {
+		t.Fatalf("Resolve page 1: %v", err)
+	}
+	first, err := svc.ListComments(context.Background(), q)
+	if err != nil {
+		t.Fatalf("page 1: %v", err)
+	}
+
+	p.PageToken = first.Next
+	q, err = p.Resolve(firstAt.Add(2 * time.Hour))
+	if err != nil {
+		t.Fatalf("Resolve page 2, two hours later: %v", err)
+	}
+	second, err := svc.ListComments(context.Background(), q)
+	if err != nil {
+		t.Fatalf("page 2: %v", err)
+	}
+	wantSince, wantUntil := at("2026-11-30T11:30:00Z"), at("2026-11-30T12:00:00Z")
+	if !reflect.DeepEqual(second.Since, wantSince) || !reflect.DeepEqual(second.Until, wantUntil) {
+		t.Errorf("page 2 window = %v, %v; want the frozen %v, %v", second.Since, second.Until, wantSince, wantUntil)
+	}
+	queries := srv.RequestedQueries(messagesPath)
+	if got := queries[1].Get("where[timestamp][$gte]"); got != "2026-11-30T11:30:00Z" {
+		t.Errorf("page 2 since = %s, want the frozen 2026-11-30T11:30:00Z", got)
+	}
+}
+
+func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
+	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, "c1", ""))
+	if err != nil {
+		t.Fatalf("page 1: %v", err)
+	}
+	for name, p := range map[string]activity.ListParams{
+		"another since":   {Contact: "c1", Since: "2026-10-01", Until: window.Until},
+		"another until":   {Contact: "c1", Since: window.Since, Until: "2026-11-03"},
+		"no window flags": {Contact: "c1"},
+		"another contact": scoped(window, "c2", ""),
+		"a ticket":        scoped(window, "", "t1"),
+		"another limit":   {Contact: "c1", Since: window.Since, Until: window.Until, Limit: 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p.PageToken = first.Next
+			if _, err := p.Resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
+				t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
+			}
+		})
+	}
+}
+
+func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
+	for name, p := range map[string]activity.ListParams{
+		"since":             {Contact: "c1", Since: "yesterday"},
+		"until":             {Contact: "c1", Until: "soon"},
+		"since after until": {Contact: "c1", Since: "2026-11-03", Until: "2026-11-01"},
+		// A token never excuses a window flag that cannot be read.
+		"with a token": {Contact: "c1", Since: "yesterday", PageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"page":2,"per_page":15}`))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := p.Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidWindow) {
+				t.Errorf("Resolve = %v, want ErrInvalidWindow", err)
+			}
+		})
+	}
+}
+
+func TestResolveRejectsALimitOrTokenItCannotRead(t *testing.T) {
+	if _, err := (activity.ListParams{Contact: "c1", Limit: -1}).Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
+		t.Errorf("negative limit: %v, want ErrInvalidLimit", err)
+	}
+	if _, err := (activity.ListParams{Contact: "c1", PageToken: "garbage!"}).Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
+		t.Errorf("malformed token: %v, want ErrInvalidToken", err)
+	}
+}
+
+// A list is always scoped to exactly one Contact or Ticket.
+func TestResolveRejectsBothScopesOrNeither(t *testing.T) {
+	for name, p := range map[string]activity.ListParams{
+		"neither": {},
+		"both":    {Contact: "c1", Ticket: "t1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := p.Resolve(time.Now()); !errors.Is(err, activity.ErrInvalidScope) {
+				t.Errorf("Resolve = %v, want ErrInvalidScope", err)
+			}
+		})
+	}
+}
+
+func TestListCommentsOfARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
+	_, _, err := listComments(t, map[string]string{"1": `{"data":[{"timestamp":"2026-11-20T13:00:00Z","isComment":true}],"lastPage":1}`},
+		scoped(window, "c1", ""))
+	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
+		t.Errorf("err = %v, want it to wrap ErrUnexpectedResponse", err)
+	}
+}
+
+func TestListCommentsOfAnUnresolvedQueryFails(t *testing.T) {
+	svc, _ := newService(t, testutil.Routes{})
+	if _, err := svc.ListComments(context.Background(), activity.ListQuery{}); err == nil {
+		t.Error("ListComments(ListQuery{}) = nil error, want one")
+	}
+}

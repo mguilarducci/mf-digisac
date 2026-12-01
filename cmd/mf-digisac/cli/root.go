@@ -36,7 +36,7 @@ func NewRootCmd() *cobra.Command {
 	// template syntax.
 	cmd.SetVersionTemplate(`{{print ` + strconv.Quote(versionJSON()) + `}}`)
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newContactsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
+	cmd.AddCommand(newContactsCmd(), newCommentsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	return cmd
 }
 

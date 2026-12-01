@@ -218,6 +218,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 	wantCommands := []command{
 		{"agent-help", "read-only", false},
 		{"auth", "user-owned", false},
+		{"comments", "read-only", true},
 		{"contacts", "read-only", true},
 		{"version", "read-only", false},
 	}

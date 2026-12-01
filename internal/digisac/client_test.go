@@ -196,29 +196,3 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 		t.Errorf("queries = %v, want one with perPage=10", q)
 	}
 }
-
-func TestListMessagesQueriesOneContactAndToleratesANonStringText(t *testing.T) {
-	srv := testutil.NewFakeDigisac(t, testutil.Routes{
-		"/api/v1/messages": {"1": `{"data":[` +
-			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":true,"isFromBot":false,"type":"chat","text":"Hello"},` +
-			`{"id":"m2","timestamp":"2026-11-20T10:05:00.000Z","type":"image","text":{"odd":1}}` +
-			`],"total":2,"lastPage":1}`},
-	})
-
-	got, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
-		PageParams: digisac.PageParams{Page: 1, PerPage: 2}, ContactID: "c1",
-	})
-	if err != nil {
-		t.Fatalf("ListMessages: %v", err)
-	}
-	want := []digisac.Message{
-		{ID: "m1", Timestamp: "2026-11-20T10:00:00.000Z", IsFromMe: true, Type: "chat", Text: "Hello"},
-		{ID: "m2", Timestamp: "2026-11-20T10:05:00.000Z", Type: "image", Text: ""},
-	}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("messages = %+v, want %+v", got, want)
-	}
-	if q := srv.RequestedQueries("/api/v1/messages"); len(q) != 1 || q[0].Get("where[contactId]") != "c1" {
-		t.Errorf("queries = %v, want one with where[contactId]=c1", q)
-	}
-}

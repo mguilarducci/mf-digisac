@@ -48,53 +48,6 @@ type PageParams struct {
 	PerPage int
 }
 
-// Message is a message as GET /messages returns it.
-type Message struct {
-	ID        string `json:"id"`
-	Timestamp string `json:"timestamp"`
-	IsFromMe  bool   `json:"isFromMe"`
-	IsFromBot bool   `json:"isFromBot"`
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-}
-
-// UnmarshalJSON decodes a message, reading a text that is not a JSON string
-// as empty.
-func (m *Message) UnmarshalJSON(b []byte) error {
-	type alias Message
-	aux := struct {
-		*alias
-
-		Text json.RawMessage `json:"text"`
-	}{alias: (*alias)(m)}
-	if err := json.Unmarshal(b, &aux); err != nil {
-		return fmt.Errorf("decode message: %w", err)
-	}
-	var text string
-	if json.Unmarshal(aux.Text, &text) == nil {
-		m.Text = text
-	}
-	return nil
-}
-
-// ListMessagesParams selects one page of the messages of ContactID.
-type ListMessagesParams struct {
-	PageParams
-
-	ContactID string
-}
-
-// ListMessages returns one page of one contact's messages, newest first
-// (GET /api/v1/messages).
-func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) ([]Message, error) {
-	q := url.Values{}
-	q.Set("where[contactId]", p.ContactID)
-	q.Set("order[0][0]", "timestamp")
-	q.Set("order[0][1]", "DESC")
-	res, err := getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
-	return res.Data, err
-}
-
 // getPage fetches the page of path that p selects.
 func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p PageParams) (Page[T], error) {
 	q.Set("page", strconv.Itoa(p.Page))
