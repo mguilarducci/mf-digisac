@@ -519,16 +519,23 @@ func assertEmptyDir(t *testing.T, dir string) {
 	}
 }
 
-// A File whose content breaks off mid-way is a network error, and no
-// partial file is left behind.
-func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
+// brokenDownloadServer is a fake Digisac whose Message has the File
+// f1.jpg, on a storage host that promises 100 bytes and sends 5.
+func brokenDownloadServer(t *testing.T) *testutil.FakeServer {
+	t.Helper()
 	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "100")
 		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
 	}))
 	t.Cleanup(storage.Close)
-	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
+	return messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
 		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
+}
+
+// A File whose content breaks off mid-way is a network error, and no
+// partial file is left behind.
+func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
+	srv := brokenDownloadServer(t)
 	dir := t.TempDir()
 
 	got, exit := failure(t, envCredentials(srv), "messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31", "--dir", dir)
@@ -542,13 +549,7 @@ func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
 // as it was and leaves nothing else in --dir: the new content replaces it
 // only once it is whole.
 func TestMessagesDownloadWithClobberThatBreaksOffKeepsTheOldFile(t *testing.T) {
-	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Length", "100")
-		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
-	}))
-	t.Cleanup(storage.Close)
-	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
-		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
+	srv := brokenDownloadServer(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f1.jpg")
 	if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
