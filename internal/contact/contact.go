@@ -24,7 +24,7 @@ type Contact struct {
 	Name                 *string
 	InternalName         *string
 	AlternativeName      *string
-	Type                 Type
+	Type                 *Type
 	Phone                *string
 	Email                *string
 	Handle               *string
@@ -332,19 +332,38 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 	return c, nil
 }
 
-// contactType tells the Type from the flags; self wins over group, and
-// group over broadcast.
-func contactType(w digisac.Contact) Type {
+// contactType is the Contact's type by the rule of the --type filters'
+// where (typeFlags), NULLs included, so the type it prints is the one filter
+// that keeps the Contact: self when isMe is true; else, with isMe false, a
+// group when isGroup is true; else, with isGroup false, a broadcast when
+// isBroadcast is true and an individual when it is false. A flag that is
+// NULL where the rule reads it matches no filter, so the type is nil.
+func contactType(w digisac.Contact) *Type {
+	var t Type
 	switch {
 	case w.IsMe.Value():
-		return TypeSelf
+		t = TypeSelf
+	case !isFalse(w.IsMe):
+		return nil
 	case w.IsGroup.Value():
-		return TypeGroup
+		t = TypeGroup
+	case !isFalse(w.IsGroup):
+		return nil
 	case w.IsBroadcast.Value():
-		return TypeBroadcast
+		t = TypeBroadcast
+	case isFalse(w.IsBroadcast):
+		t = TypeIndividual
 	default:
-		return TypeIndividual
+		return nil
 	}
+	return &t
+}
+
+// isFalse reports whether f is set to false: a SQL column = false keeps no
+// NULL.
+func isFalse(f digisac.Opt[bool]) bool {
+	v, ok := f.Get()
+	return ok && !v
 }
 
 func serviceRef(w digisac.Contact) *Ref {

@@ -118,7 +118,7 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 		Name:                 ptr("Maria"),
 		InternalName:         ptr("Maria (billing)"),
 		AlternativeName:      ptr("Mary"),
-		Type:                 contact.TypeIndividual,
+		Type:                 ptr(contact.TypeIndividual),
 		Phone:                ptr("5511900000000"),
 		Email:                ptr("maria@example.com"),
 		Handle:               ptr("5511900000000@c.us"),
@@ -211,7 +211,6 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 	}
 	want := contact.Contact{
 		ID:           "c1",
-		Type:         contact.TypeIndividual,
 		Service:      &contact.Ref{ID: "s1"},
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{},
@@ -223,18 +222,19 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 
 func TestGetTellsTheContactTypeFromItsFlags(t *testing.T) {
 	for flags, want := range map[string]contact.Type{
-		`"isGroup":true`:                    contact.TypeGroup,
-		`"isBroadcast":true`:                contact.TypeBroadcast,
-		`"isMe":true`:                       contact.TypeSelf,
-		`"isMe":true,"isGroup":true`:        contact.TypeSelf,
-		`"isGroup":true,"isBroadcast":true`: contact.TypeGroup,
+		`"isMe":false,"isGroup":true`:                      contact.TypeGroup,
+		`"isMe":false,"isGroup":false,"isBroadcast":true`:  contact.TypeBroadcast,
+		`"isMe":false,"isGroup":false,"isBroadcast":false`: contact.TypeIndividual,
+		`"isMe":true`:                contact.TypeSelf,
+		`"isMe":true,"isGroup":true`: contact.TypeSelf,
+		`"isMe":false,"isGroup":true,"isBroadcast":true`: contact.TypeGroup,
 	} {
 		got, err := getContact(t, `{"id":"c1",`+flags+`}`)
 		if err != nil {
 			t.Fatalf("Get(%s): %v", flags, err)
 		}
-		if got.Type != want {
-			t.Errorf("Get(%s).Type = %q, want %q", flags, got.Type, want)
+		if got.Type == nil || *got.Type != want {
+			t.Errorf("Get(%s).Type = %v, want %q", flags, got.Type, want)
 		}
 	}
 }
@@ -321,7 +321,6 @@ func TestGetPrintsAValueOfTheWrongJSONTypeAsNullAndTheRestAsUsual(t *testing.T) 
 	want := contact.Contact{
 		ID:           "c1",
 		InternalName: ptr("Mary"),
-		Type:         contact.TypeIndividual,
 		Email:        ptr("m@example.com"),
 		Service:      &contact.Ref{ID: "s1"},
 		Info:         &contact.Info{City: ptr("Sao Paulo")},

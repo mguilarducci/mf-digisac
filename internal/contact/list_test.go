@@ -20,7 +20,7 @@ const contactsPath = "/api/v1/contacts"
 func contactsPage(lastPage string, ids ...string) string {
 	items := make([]string, len(ids))
 	for i, id := range ids {
-		items[i] = `{"id":"` + id + `","name":"` + id + `","serviceId":"s1","service":{"id":"s1","name":"Support"}}`
+		items[i] = `{"id":"` + id + `","name":"` + id + `","isMe":false,"isGroup":false,"isBroadcast":false,"serviceId":"s1","service":{"id":"s1","name":"Support"}}`
 	}
 	return `{"data":[` + strings.Join(items, ",") + `],"total":99,"limit":15,"currentPage":1,"lastPage":` + lastPage + `}`
 }
@@ -55,7 +55,7 @@ func TestListReturnsTheContactModelsOfThe1stPage(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	want := contact.Contact{
-		ID: "c1", Name: ptr("c1"), Type: contact.TypeIndividual,
+		ID: "c1", Name: ptr("c1"), Type: ptr(contact.TypeIndividual),
 		Service: &contact.Ref{ID: "s1", Name: ptr("Support")}, Tags: []contact.Tag{}, CustomFields: []contact.CustomField{},
 	}
 	if !reflect.DeepEqual(page.Items[0], want) {
