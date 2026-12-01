@@ -403,3 +403,19 @@ func TestDownloadFileRefusedIsAPlainAPIErrorWithoutTheBody(t *testing.T) {
 		})
 	}
 }
+
+// An empty id would name the collection, another route: the client refuses
+// it before any request, whatever its caller checked.
+func TestAOneRecordRouteRefusesAnEmptyID(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{})
+	c := newClient(t, srv.URL, nil)
+	if _, _, err := c.GetMessage(context.Background(), ""); err == nil {
+		t.Error("GetMessage(\"\") err = nil, want an error")
+	}
+	if _, _, err := c.GetContact(context.Background(), ""); err == nil {
+		t.Error("GetContact(\"\") err = nil, want an error")
+	}
+	if paths := srv.RequestedPaths(); len(paths) != 0 {
+		t.Errorf("requested %q, want none", paths)
+	}
+}

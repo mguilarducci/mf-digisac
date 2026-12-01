@@ -261,6 +261,18 @@ func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 	}
 }
 
+// oneID takes the one <id> argument of a command that reads one record. An
+// empty id is no id: on the record's route it would name its collection.
+func oneID(cmd *cobra.Command, args []string) error {
+	if err := cobra.ExactArgs(1)(cmd, args); err != nil {
+		return err
+	}
+	if args[0] == "" {
+		return errors.New("the <id> argument is empty")
+	}
+	return nil
+}
+
 // usageArgsTree makes the argument errors of cmd and its subcommands usage
 // errors, for commands cobra builds itself; one without Args takes none.
 func usageArgsTree(cmd *cobra.Command) {

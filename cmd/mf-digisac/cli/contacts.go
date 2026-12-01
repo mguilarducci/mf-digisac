@@ -87,7 +87,7 @@ adds every field, including tags and custom fields, and --fields picks some.`,
 
   # Only some fields
   mf-digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --fields id,name,tags`,
-		Args: usageArgs(cobra.ExactArgs(1)),
+		Args: usageArgs(oneID),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, contact.GetFields())
 			if err != nil {

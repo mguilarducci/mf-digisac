@@ -81,7 +81,7 @@ not_found. The Concise view is the default; --detailed adds every field, and
 
   # Every field
   mf-digisac comments get 7f8c2b1e-0000-4000-8000-000000000004 --detailed`,
-		Args: usageArgs(cobra.ExactArgs(1)),
+		Args: usageArgs(oneID),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, activity.CommentFields())
 			if err != nil {

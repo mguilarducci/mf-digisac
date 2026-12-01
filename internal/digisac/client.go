@@ -97,13 +97,16 @@ func CheckID(id string) error {
 }
 
 // getRecord reads the one record id of collection (such as
-// "/api/v1/contacts") with the query q. Any id is sent, path-escaped, so it
-// stays one segment of the collection's route. The API answers a missing id
+// "/api/v1/contacts") with the query q. Any id but the empty one is sent, as
+// one segment of the collection's route (see segment). The API answers a missing id
 // with 200 and an empty or null body: that is found false, and the caller
 // decides what it means.
 func getRecord[T any](ctx context.Context, c *Client, collection, id string, q url.Values) (T, bool, error) {
 	var zero T
-	path := collection + "/" + url.PathEscape(id) + "?" + q.Encode()
+	if id == "" {
+		return zero, false, fmt.Errorf("GET %s/: empty id", collection)
+	}
+	path := collection + "/" + segment(id) + "?" + q.Encode()
 	raw, err := c.fetch(ctx, path)
 	if err != nil {
 		return zero, false, err
@@ -117,6 +120,17 @@ func getRecord[T any](ctx context.Context, c *Client, collection, id string, q u
 		return zero, false, err
 	}
 	return *out, true, nil
+}
+
+// segment is id escaped as one segment of a path, so none of its characters
+// can reach another route: "/", "?", "#" and the rest are percent-encoded,
+// and a "." or ".." id, which a server or proxy would resolve as a dot
+// segment, is encoded dot by dot.
+func segment(id string) string {
+	if id == "." || id == ".." {
+		return strings.Repeat("%2E", len(id))
+	}
+	return url.PathEscape(id)
 }
 
 // get fetches path and decodes the body into out.
