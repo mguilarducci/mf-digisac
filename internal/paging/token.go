@@ -1,0 +1,87 @@
+package paging
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"time"
+)
+
+// The usage errors of a --page-token.
+var (
+	// ErrInvalidToken is a --page-token the CLI did not make.
+	ErrInvalidToken = errors.New("invalid --page-token")
+	// ErrTokenMismatch is a --page-token passed with a --limit or a filter
+	// other than the ones of the call that made it.
+	ErrTokenMismatch = errors.New("--page-token belongs to another query")
+)
+
+// Query is what a list call asks for, besides its position: the page size
+// (from Limit), the Time window (nil for a list without one) and the
+// filters, in the canonical form of the domain package that lists.
+type Query struct {
+	PerPage int               `json:"per_page"`
+	Since   *time.Time        `json:"since"`
+	Until   *time.Time        `json:"until"`
+	Filters map[string]string `json:"filters"`
+}
+
+// Token is the Page token: one page of a Query. Its text form, String, is
+// the base64url of {page, per_page, since, until, filters}.
+type Token struct {
+	Page int `json:"page"`
+	Query
+}
+
+// Resume is the page a call fetches: the 1st page of q when token is
+// empty, else the page token names. A token the CLI did not make is
+// ErrInvalidToken, and one made for another --limit or other filters is
+// ErrTokenMismatch. The Time window is the token's, resolved by the call
+// that made it.
+func Resume(token string, q Query) (Token, error) {
+	if token == "" {
+		return Token{Page: 1, Query: q}, nil
+	}
+	t, err := decode(token)
+	if err != nil {
+		return Token{}, err
+	}
+	if t.PerPage != q.PerPage {
+		return Token{}, fmt.Errorf("%w: it was made with --limit %d, not %d; repeat that call's flags", ErrTokenMismatch, t.PerPage, q.PerPage)
+	}
+	if !maps.Equal(t.Filters, q.Filters) {
+		return Token{}, fmt.Errorf("%w: it was made with other filters; repeat that call's flags", ErrTokenMismatch)
+	}
+	return t, nil
+}
+
+// Next is the token of the page after t.
+func (t Token) Next() Token {
+	return Token{Page: t.Page + 1, Query: t.Query}
+}
+
+// String is the token as --page-token takes it.
+func (t Token) String() string {
+	if t.Filters == nil {
+		t.Filters = map[string]string{}
+	}
+	b, _ := json.Marshal(t) //nolint:errcheck,errchkjson // ints, times and strings only: Marshal cannot fail
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decode(token string) (Token, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
+	}
+	var t Token
+	if err := json.Unmarshal(raw, &t); err != nil {
+		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
+	}
+	if t.Page < 1 || t.PerPage < 1 || t.PerPage > MaxLimit {
+		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
+	}
+	return t, nil
+}
