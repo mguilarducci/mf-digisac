@@ -47,6 +47,8 @@ var commandClasses = map[string]classification{
 	"contacts":          {audienceReadOnly, true},
 	"contacts list":     {audienceReadOnly, true},
 	"contacts get":      {audienceReadOnly, true},
+	"timeline":          {audienceReadOnly, true},
+	"timeline list":     {audienceReadOnly, true},
 	"messages":          {audienceReadOnly, true},
 	"messages list":     {audienceReadOnly, true},
 	"messages get":      {audienceReadOnly, true},
@@ -67,6 +69,10 @@ var commandClasses = map[string]classification{
 
 // commandGuidance is the hand-written, agent-only advice.
 var commandGuidance = map[string]string{
+	"timeline": "Read a conversation with `digisac timeline list`: one call per page gives\n" +
+		"its Messages, Comments and Events in time order. Switch on kind; use\n" +
+		"`messages`, `comments` or `events` only to skip the kinds you don't need, and\n" +
+		"`get` for every field of one item.",
 	"messages": "A reaction is a Message of type reaction: attach it to the Message in its\n" +
 		"reaction_parent_message. has_reaction tells when `digisac messages get <id>`\n" +
 		"is worth a call to see who reacted. In a group, contact is the group and\n" +

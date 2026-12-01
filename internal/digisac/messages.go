@@ -180,6 +180,8 @@ type RecordKind string
 
 // The record kinds a list can select.
 const (
+	// RecordAll keeps every record: no type filter.
+	RecordAll RecordKind = ""
 	// RecordComments keeps the comments: isComment true, or type comment,
 	// and no type of EventTypes.
 	RecordComments RecordKind = "comment"
@@ -236,6 +238,8 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	q.Set("where[timestamp][$gte]", p.Since.UTC().Format(time.RFC3339Nano))
 	q.Set("where[timestamp][$lt]", p.Until.UTC().Format(time.RFC3339Nano))
 	switch p.Kind {
+	case RecordAll:
+		// No type filter.
 	case RecordComments:
 		q.Set("where[$or][0][isComment]", "true")
 		q.Set("where[$or][1][type]", TypeComment)

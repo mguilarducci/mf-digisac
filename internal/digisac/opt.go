@@ -13,6 +13,9 @@ type Opt[T any] struct {
 	v   T
 	set bool
 	bad bool
+	// raw is the JSON text of a value of the wrong type, kept so an enum
+	// can print it as unknown{<raw>}.
+	raw string
 }
 
 // UnmarshalJSON sets o when b decodes as a T, and leaves it unset otherwise.
@@ -25,7 +28,7 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 	if ok := json.Unmarshal(b, &v) == nil; ok {
 		*o = Opt[T]{v: v, set: true}
 	} else {
-		*o = Opt[T]{bad: true} // drops what decoded before the mismatch
+		*o = Opt[T]{bad: true, raw: string(bytes.TrimSpace(b))} // drops what decoded before the mismatch
 	}
 	return nil
 }
@@ -33,6 +36,10 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 // Malformed reports whether the key held a value of the wrong JSON type.
 // An absent key and a null are unset but not malformed.
 func (o Opt[T]) Malformed() bool { return o.bad }
+
+// MalformedText returns the JSON text of a value of the wrong JSON type, as
+// the API sent it, and whether the key held one.
+func (o Opt[T]) MalformedText() (string, bool) { return o.raw, o.bad }
 
 // Get returns the value and whether it is set.
 func (o Opt[T]) Get() (T, bool) { return o.v, o.set }
