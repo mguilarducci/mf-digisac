@@ -114,6 +114,8 @@ func newAuthStatusCmd() *cobra.Command {
 		Use:   "status",
 		Args:  usageArgs(cobra.NoArgs),
 		Short: "Show which account the current credentials belong to",
+		Example: `  # The URL, the current User and the masked token
+  mf-digisac auth status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd))
 		},
@@ -159,6 +161,8 @@ func newAuthLogoutCmd() *cobra.Command {
 		Use:   "logout",
 		Args:  usageArgs(cobra.NoArgs),
 		Short: "Remove the saved credentials",
+		Example: `  # Delete the saved URL and token
+  mf-digisac auth logout`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthLogout(cmd.OutOrStdout())
 		},
