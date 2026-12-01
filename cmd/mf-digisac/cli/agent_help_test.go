@@ -1,0 +1,313 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+)
+
+func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
+	stdout, stderr, err := run(t, nil, "", "agent-help")
+	if err != nil {
+		t.Fatalf("agent-help: %v", err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	for _, want := range []string{
+		"read-only",
+		"Never call the Digisac API directly",
+		"never read the saved token",
+		"read-only, safe to run:\n    agent-help · version\n",
+		"the user's, suggest and don't run:\n    auth\n",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestEveryCommandIsClassified(t *testing.T) {
+	for _, path := range commandPaths(NewRootCmd(), nil) {
+		key := strings.Join(path, " ")
+		if _, ok := commandClasses[key]; !ok {
+			t.Errorf("%q is missing from commandClasses", key)
+		}
+	}
+}
+
+func TestAgentHelpForOneCommandPrintsItsFlagsAndExamples(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "login")
+	if err != nil {
+		t.Fatalf("agent-help auth login: %v", err)
+	}
+	for _, want := range []string{
+		"digisac auth login: Save the Digisac URL and API token",
+		"Audience: user-owned",
+		"Examples:\n",
+		"digisac auth login --url https://acme.digisac.io/api/v1",
+		"Flags:\n",
+		"--url string",
+		"Inherited flags:\n",
+		"--json",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestAgentHelpForAnUnknownCommandIsAUsageError(t *testing.T) {
+	cases := map[string][]string{
+		"unknown noun":       {"agent-help", "nope"},
+		"unknown verb":       {"agent-help", "auth", "nope"},
+		"cobra help":         {"agent-help", "help"},
+		"verb under a leaf":  {"agent-help", "version", "nope"},
+		"too many arguments": {"agent-help", "auth", "login", "nope"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+		})
+	}
+}
+
+func TestAgentHelpGuidanceIsInheritedAndKeptOutOfHelp(t *testing.T) {
+	const guidance = "Suggest `digisac auth login` to the user"
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "status")
+	if err != nil {
+		t.Fatalf("agent-help auth status: %v", err)
+	}
+	if !strings.Contains(stdout, "Guidance:\n"+guidance) {
+		t.Errorf("agent-help auth status lacks the auth guidance:\n%s", stdout)
+	}
+	help, _, err := run(t, nil, "", "auth", "status", "--help")
+	if err != nil {
+		t.Fatalf("auth status --help: %v", err)
+	}
+	if strings.Contains(help, guidance) {
+		t.Errorf("--help carries agent-only guidance:\n%s", help)
+	}
+}
+
+// runAgentHelpOn runs agent-help with tables on a made-up tree: contacts
+// (read-only, plus an unclassified verb named purge), messages (read-only
+// except download), and an unclassified noun named secret.
+func runAgentHelpOn(t *testing.T, tables agentHelpTables, args ...string) string {
+	t.Helper()
+	leaf := func(name string) *cobra.Command {
+		return &cobra.Command{Use: name, Short: name + " short", RunE: func(*cobra.Command, []string) error { return nil }}
+	}
+	root := &cobra.Command{Use: "digisac", SilenceErrors: true, SilenceUsage: true}
+	root.SetFlagErrorFunc(flagError)
+	contacts := &cobra.Command{Use: "contacts", Short: "Read Contacts"}
+	contacts.AddCommand(leaf("list"), leaf("get"), leaf("purge"))
+	messages := &cobra.Command{Use: "messages", Short: "Read Messages"}
+	messages.AddCommand(leaf("list"), leaf("get"), leaf("download"))
+	root.AddCommand(contacts, messages, leaf("secret"), newAgentHelpCmdWith(tables))
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs(append([]string{"agent-help"}, args...))
+	if err := root.Execute(); err != nil {
+		t.Fatalf("agent-help %v: %v", args, err)
+	}
+	return out.String()
+}
+
+var madeUpClasses = map[string]classification{
+	"agent-help":        {audienceReadOnly, false},
+	"contacts":          {audienceReadOnly, true},
+	"contacts list":     {audienceReadOnly, false},
+	"contacts get":      {audienceReadOnly, false},
+	"messages":          {audienceReadOnly, true},
+	"messages list":     {audienceReadOnly, false},
+	"messages get":      {audienceReadOnly, false},
+	"messages download": {audienceTaskDriven, false},
+}
+
+func TestAgentHelpListsTheListedCommandsWithTheirAudience(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses})
+	want := "\nCommands:\n" +
+		"  contacts  Read Contacts\n" +
+		"            read-only except: purge\n" +
+		"  messages  Read Messages\n" +
+		"            read-only except: download\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+func TestAnUnclassifiedCommandIsUserOwnedAndUnlisted(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses})
+	if want := "the user's, suggest and don't run:\n    secret\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+	if got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "secret"); !strings.Contains(got, "Audience: user-owned\n") {
+		t.Errorf("agent-help secret lacks the user-owned audience:\n%s", got)
+	}
+}
+
+func TestAMixedNounShowsItsAudienceOnOneLine(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "messages")
+	if want := "Audience: read-only except: download\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+func TestAgentHelpListsTheErrorCodesWithTheirExitCodes(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help")
+	if err != nil {
+		t.Fatalf("agent-help: %v", err)
+	}
+	for code, exit := range map[string]string{
+		"usage_error":         "2",
+		"not_authenticated":   "4",
+		"token_rejected":      "1",
+		"not_found":           "1",
+		"api_error":           "1",
+		"network_error":       "1",
+		"unexpected_response": "1",
+		"error":               "1",
+	} {
+		line := regexp.MustCompile(`(?m)^  ` + code + ` +exit ` + exit + `  \S`)
+		if !line.MatchString(stdout) {
+			t.Errorf("stdout lacks a line for %s, exit %s:\n%s", code, exit, stdout)
+		}
+	}
+}
+
+func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
+	stdout, stderr, err := run(t, nil, "", "agent-help", "--json")
+	if err != nil {
+		t.Fatalf("agent-help --json: %v", err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	var got struct {
+		Overview string `json:"overview"`
+		Commands []struct {
+			Name     string `json:"name"`
+			Audience string `json:"audience"`
+			Listed   bool   `json:"listed"`
+		} `json:"commands"`
+		Errors []struct {
+			Code     string `json:"code"`
+			ExitCode int    `json:"exit_code"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("decode stdout %q: %v", stdout, err)
+	}
+	if !strings.Contains(got.Overview, "Never call the Digisac API directly") {
+		t.Errorf("overview = %q", got.Overview)
+	}
+	type command = struct {
+		Name     string `json:"name"`
+		Audience string `json:"audience"`
+		Listed   bool   `json:"listed"`
+	}
+	wantCommands := []command{
+		{"agent-help", "read-only", false},
+		{"auth", "user-owned", false},
+		{"version", "read-only", false},
+	}
+	if !reflect.DeepEqual(got.Commands, wantCommands) {
+		t.Errorf("commands = %+v, want %+v", got.Commands, wantCommands)
+	}
+	type code = struct {
+		Code     string `json:"code"`
+		ExitCode int    `json:"exit_code"`
+	}
+	wantErrors := []code{
+		{"usage_error", 2}, {"not_authenticated", 4}, {"token_rejected", 1}, {"not_found", 1},
+		{"api_error", 1}, {"network_error", 1}, {"unexpected_response", 1}, {"error", 1},
+	}
+	if !reflect.DeepEqual(got.Errors, wantErrors) {
+		t.Errorf("errors = %+v, want %+v", got.Errors, wantErrors)
+	}
+}
+
+func TestAgentHelpJSONForOneCommand(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "login", "--json")
+	if err != nil {
+		t.Fatalf("agent-help auth login --json: %v", err)
+	}
+	var got struct {
+		Command  string `json:"command"`
+		Audience string `json:"audience"`
+		Guidance string `json:"guidance"`
+		Examples string `json:"examples"`
+		Flags    []struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"flags"`
+		InheritedFlags []struct {
+			Name string `json:"name"`
+		} `json:"inherited_flags"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("decode stdout %q: %v", stdout, err)
+	}
+	if got.Command != "digisac auth login" || got.Audience != "user-owned" {
+		t.Errorf("command, audience = %q, %q, want digisac auth login, user-owned", got.Command, got.Audience)
+	}
+	if !strings.Contains(got.Guidance, "Suggest `digisac auth login`") {
+		t.Errorf("guidance = %q, want the inherited auth guidance", got.Guidance)
+	}
+	if !strings.Contains(got.Examples, "digisac auth login --url") {
+		t.Errorf("examples = %q", got.Examples)
+	}
+	if len(got.Flags) != 1 || got.Flags[0].Name != "url" || got.Flags[0].Type != "string" {
+		t.Errorf("flags = %+v, want only url (string)", got.Flags)
+	}
+	if len(got.InheritedFlags) != 1 || got.InheritedFlags[0].Name != "json" {
+		t.Errorf("inherited flags = %+v, want only json", got.InheritedFlags)
+	}
+}
+
+func TestAgentHelpIsTextOffATTY(t *testing.T) {
+	for _, args := range [][]string{{"agent-help"}, {"agent-help", "auth"}, {"agent-help", "version"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, _, err := run(t, nil, "", args...)
+			if err != nil {
+				t.Fatalf("%v: %v", args, err)
+			}
+			if stdout == "" || json.Valid([]byte(stdout)) {
+				t.Errorf("stdout = %q, want text", stdout)
+			}
+		})
+	}
+}
+
+func TestAnUnclassifiedVerbCountsAsUserOwnedInItsNounsAudience(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "contacts")
+	if want := "Audience: read-only except: purge\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+func TestEveryClassifiedOrGuidedPathIsACommand(t *testing.T) {
+	inTree := map[string]bool{}
+	for _, path := range commandPaths(NewRootCmd(), nil) {
+		inTree[strings.Join(path, " ")] = true
+	}
+	for key := range commandClasses {
+		if !inTree[key] {
+			t.Errorf("commandClasses has %q, which is not a command", key)
+		}
+	}
+	for key := range commandGuidance {
+		if !inTree[key] {
+			t.Errorf("commandGuidance has %q, which is not a command", key)
+		}
+	}
+}

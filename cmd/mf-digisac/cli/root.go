@@ -24,10 +24,11 @@ func NewRootCmd() *cobra.Command {
 	if os.Getenv("MF_PLUGIN_NAME") != "" {
 		cmd.Annotations = map[string]string{cobra.CommandDisplayNameAnnotation: "mf digisac"}
 	}
-	// Only JSON is built for now, so --json changes nothing (ADR 0002).
-	cmd.PersistentFlags().Bool("json", false, "Print JSON (the only output for now)")
+	// --json switches agent-help to its structured form. Data commands print
+	// only JSON for now, so there it changes nothing (ADR 0002).
+	cmd.PersistentFlags().Bool("json", false, "Print JSON (agent-help: the structured form; elsewhere JSON is the only output for now)")
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newVersionCmd(), newAuthCmd())
+	cmd.AddCommand(newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	return cmd
 }
 
