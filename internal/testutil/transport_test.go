@@ -7,7 +7,17 @@ import (
 	"testing"
 )
 
+// stubBase replaces the transport LocalOnlyTransport forwards to with one
+// that fails the test if a request reaches it, so a refusal test never dials.
+func stubBase(t *testing.T) {
+	t.Helper()
+	prev := baseTransport
+	t.Cleanup(func() { baseTransport = prev })
+	baseTransport = failTransport{t}
+}
+
 func TestLocalOnlyTransportRefusesOtherHosts(t *testing.T) {
+	stubBase(t)
 	client := &http.Client{Transport: LocalOnlyTransport{}}
 	for _, url := range []string{
 		"https://example.digisac.io/api/v1/me",
@@ -22,7 +32,9 @@ func TestLocalOnlyTransportRefusesOtherHosts(t *testing.T) {
 			resp, err := client.Do(req)
 			if err == nil {
 				_ = resp.Body.Close()
-				t.Fatalf("GET %s succeeded, want it refused", url)
+			}
+			if !errors.Is(err, errRefused) {
+				t.Fatalf("GET %s: err = %v, want the guard's refusal", url, err)
 			}
 		})
 	}
@@ -52,7 +64,7 @@ func TestLocalOnlyTransportAllowsLoopback(t *testing.T) {
 func TestGuardDefaultTransportRefusesOtherHosts(t *testing.T) {
 	prev := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = prev })
-	http.DefaultTransport = failTransport{t}
+	stubBase(t)
 	GuardDefaultTransport()
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.digisac.io/api/v1/me", nil)
@@ -62,7 +74,9 @@ func TestGuardDefaultTransportRefusesOtherHosts(t *testing.T) {
 	resp, err := http.DefaultClient.Do(req)
 	if err == nil {
 		_ = resp.Body.Close()
-		t.Fatal("http.DefaultClient reached a non-loopback host, want it refused")
+	}
+	if !errors.Is(err, errRefused) {
+		t.Fatalf("http.DefaultClient: err = %v, want the guard's refusal", err)
 	}
 }
 
