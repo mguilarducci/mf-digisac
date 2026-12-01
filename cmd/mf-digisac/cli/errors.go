@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -105,7 +106,6 @@ var flagWords = []struct {
 	{paging.ErrInvalidLimit, "invalid --limit", ""},
 	{paging.ErrInvalidToken, "invalid --page-token", ""},
 	{paging.ErrTokenMismatch, "--page-token belongs to another query", "repeat that call's flags"},
-	{paging.ErrInvalidWindow, "invalid --since/--until", ""},
 	{contact.ErrInvalidType, "invalid --type", ""},
 	{activity.ErrInvalidAuthor, "invalid --author", ""},
 	{activity.ErrInvalidScope, "exactly one of --contact or --ticket is required", ""},
@@ -117,7 +117,11 @@ var flagWords = []struct {
 func flagMessage(err error) string {
 	msg := err.Error()
 	if e, ok := errors.AsType[*paging.BoundError](err); ok {
-		return strings.Replace(msg, e.Error(), fmt.Sprintf("invalid --%s: %q is not %s", e.Bound, e.Value, paging.BoundFormats), 1)
+		return strings.Replace(msg, e.Error(), fmt.Sprintf("%s: --%s %q is not %s", paging.ErrInvalidWindow, e.Bound, e.Value, paging.BoundFormats), 1)
+	}
+	if e, ok := errors.AsType[*paging.OrderError](err); ok {
+		return strings.Replace(msg, e.Error(), fmt.Sprintf("%s: --since %s is not before --until %s",
+			paging.ErrInvalidWindow, e.Since.Format(time.RFC3339), e.Until.Format(time.RFC3339)), 1)
 	}
 	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
 		return strings.Replace(msg, e.Error(), fmt.Sprintf("--page-token belongs to another query: it was made with --limit %d, not %d; repeat that call's flags", e.Token, e.Query), 1)

@@ -289,7 +289,7 @@ func (t agentHelpTables) top(root *cobra.Command) agentHelpTop {
 		root:     root.DisplayName(),
 	}
 	for _, c := range codes {
-		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: c.Meaning})
+		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: runAs(c.Meaning, root.DisplayName())})
 	}
 	return top
 }

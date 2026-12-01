@@ -13,7 +13,7 @@ import (
 const DefaultSince = "24h"
 
 // ErrInvalidWindow is a Time window bound that can't be read (a
-// *BoundError), or a since that is not before until.
+// *BoundError), or a since that is not before until (an *OrderError).
 var ErrInvalidWindow = errors.New("invalid time window")
 
 // Bound is one end of a Time window.
@@ -41,6 +41,19 @@ func (e *BoundError) Error() string {
 
 func (e *BoundError) Unwrap() error { return ErrInvalidWindow }
 
+// OrderError is a Time window whose since is not before its until. It is
+// ErrInvalidWindow.
+type OrderError struct {
+	Since time.Time
+	Until time.Time
+}
+
+func (e *OrderError) Error() string {
+	return fmt.Sprintf("%s: since %s is not before until %s", ErrInvalidWindow, e.Since.Format(time.RFC3339), e.Until.Format(time.RFC3339))
+}
+
+func (e *OrderError) Unwrap() error { return ErrInvalidWindow }
+
 // Window resolves the since and until bounds to the absolute Time window they ask
 // for, in UTC, at the instant now. Each takes a duration before now (30m,
 // 24h, 7d), an RFC 3339 time, or a bare date (2026-11-01, midnight UTC). An
@@ -61,8 +74,7 @@ func Window(since, until string, now time.Time) (time.Time, time.Time, error) {
 		}
 	}
 	if !s.Before(u) {
-		return time.Time{}, time.Time{}, fmt.Errorf("%w: since %s is not before until %s",
-			ErrInvalidWindow, s.Format(time.RFC3339), u.Format(time.RFC3339))
+		return time.Time{}, time.Time{}, &OrderError{Since: s, Until: u}
 	}
 	return s, u, nil
 }

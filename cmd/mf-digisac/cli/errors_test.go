@@ -247,9 +247,11 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			[]string{"contacts", "list", "--limit", "20", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with --limit 15, not 20", "repeat that call's flags"}, "does not match this query",
 		},
-		"bad since":         {[]string{"comments", "list", "--contact", "c1", "--since", "yesterday"}, []string{`invalid --since: "yesterday" is not a duration`}, "invalid time window"},
-		"bad until":         {[]string{"comments", "list", "--contact", "c1", "--until", "soon"}, []string{`invalid --until: "soon" is not a duration`}, "invalid time window"},
-		"since after until": {[]string{"comments", "list", "--contact", "c1", "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid --since/--until: since 2026-11-03T00:00:00Z is not before until 2026-11-01T00:00:00Z"}, "invalid time window"},
+		// The window messages are the ones the CLI printed before the domain
+		// stopped naming flags, byte for byte.
+		"bad since":         {[]string{"comments", "list", "--contact", "c1", "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
+		"bad until":         {[]string{"comments", "list", "--contact", "c1", "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
+		"since after until": {[]string{"comments", "list", "--contact", "c1", "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, exit := failure(t, nil, tc.args...)
@@ -262,7 +264,7 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 				}
 			}
 			if strings.Contains(got.Error.Message, tc.domain) {
-				t.Errorf("message = %q, want the flag instead of the domain's %q", got.Error.Message, tc.domain)
+				t.Errorf("message = %q, want no %q", got.Error.Message, tc.domain)
 			}
 		})
 	}

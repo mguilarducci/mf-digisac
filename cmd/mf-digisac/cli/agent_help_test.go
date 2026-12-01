@@ -376,7 +376,7 @@ func TestAgentHelpShowsMessagesDownloadAsTaskDrivenWithItsGuidance(t *testing.T)
 func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 	// runs counts the runs of the command named name in text.
 	runs := func(name, text string) int {
-		re := regexp.MustCompile("(^|[\\s`])" + name + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
+		re := regexp.MustCompile("(^|[\\s`(])" + name + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
 		return len(re.FindAllString(text, -1))
 	}
 	for name, tc := range map[string]struct {
@@ -387,6 +387,25 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 		"mf plugin":  {map[string]string{"MF_PLUGIN_NAME": "digisac"}, "mf digisac"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// The error-code table of the overview tells who runs auth login.
+			overview, _, err := run(t, tc.env, "", "agent-help")
+			if err != nil {
+				t.Fatal(err)
+			}
+			overviewJSON, _, err := run(t, tc.env, "", "agent-help", "--json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for what, text := range map[string]string{"text": overview, "json": overviewJSON} {
+				if !strings.Contains(text, "`"+tc.root+" auth login`") {
+					t.Errorf("overview %s lacks `%s auth login` in its error codes:\n%s", what, tc.root, text)
+				}
+				mf := runs("mf digisac", text)
+				plain := runs("(mf )?digisac", text) - mf
+				if wrong := map[string]int{"digisac": mf, "mf digisac": plain}[tc.root]; wrong != 0 {
+					t.Errorf("overview %s runs the command %d times by a name other than %q:\n%s", what, wrong, tc.root, text)
+				}
+			}
 			for _, args := range [][]string{
 				{"agent-help", "timeline", "list"},
 				{"agent-help", "messages", "get"},
