@@ -51,12 +51,19 @@ func setNonZero(v reflect.Value) {
 		setNonZero(v.Elem())
 	case reflect.String:
 		v.SetString("x")
+	case reflect.Bool:
+		v.SetBool(true)
+	case reflect.Float64:
+		v.SetFloat(1)
 	case reflect.Struct:
 		setNonZero(v.Field(0))
-	case reflect.Invalid, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		setNonZero(v.Index(0))
+	case reflect.Invalid, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
-		reflect.Float32, reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.Array, reflect.Chan,
-		reflect.Func, reflect.Interface, reflect.Map, reflect.Slice, reflect.UnsafePointer:
+		reflect.Float32, reflect.Complex64, reflect.Complex128, reflect.Array, reflect.Chan,
+		reflect.Func, reflect.Interface, reflect.Map, reflect.UnsafePointer:
 		panic("setNonZero: unhandled kind " + v.Kind().String())
 	default:
 		panic("setNonZero: unhandled kind " + v.Kind().String())
@@ -88,5 +95,81 @@ func TestTheCommentsViewsAreTheSpecsLists(t *testing.T) {
 	}
 	if !slices.Equal(all, wantAll) {
 		t.Errorf("detailed fields = %v, want %v", all, wantAll)
+	}
+}
+
+// TestEveryMessageFieldIsInTheGetFieldList fails when a field of the
+// Message model, its Base included, is printed by no entry of the field
+// list of messages get; the list's field list is the same minus reactions.
+func TestEveryMessageFieldIsInTheGetFieldList(t *testing.T) {
+	render := func(m activity.Message) []string {
+		var out []string
+		for _, f := range activity.MessageGetFields() {
+			b, err := json.Marshal(f.Value(m))
+			if err != nil {
+				t.Fatalf("marshal %s: %v", f.Name, err)
+			}
+			out = append(out, string(b))
+		}
+		return out
+	}
+	zero := render(activity.Message{})
+	check := func(name string, set func(*activity.Message) reflect.Value, n int, fieldName func(int) string) {
+		for i := range n {
+			var m activity.Message
+			v := set(&m).Field(i)
+			if v.Type() == reflect.TypeFor[activity.Base]() {
+				continue
+			}
+			setNonZero(v)
+			if slices.Equal(render(m), zero) {
+				t.Errorf("%s.%s is in no entry of activity.MessageGetFields()", name, fieldName(i))
+			}
+		}
+	}
+	base, msg := reflect.TypeFor[activity.Base](), reflect.TypeFor[activity.Message]()
+	check("Base", func(m *activity.Message) reflect.Value { return reflect.ValueOf(&m.Base).Elem() }, base.NumField(),
+		func(i int) string { return base.Field(i).Name })
+	check("Message", func(m *activity.Message) reflect.Value { return reflect.ValueOf(m).Elem() }, msg.NumField(),
+		func(i int) string { return msg.Field(i).Name })
+}
+
+func TestTheMessagesViewsAreTheSpecsLists(t *testing.T) {
+	names := func(fs []activity.Field[activity.Message]) (concise, all []string) {
+		seen := map[string]bool{}
+		for _, f := range fs {
+			if seen[f.Name] {
+				t.Errorf("field %q is listed twice", f.Name)
+			}
+			seen[f.Name] = true
+			all = append(all, f.Name)
+			if f.Concise {
+				concise = append(concise, f.Name)
+			}
+		}
+		return concise, all
+	}
+	wantConcise := []string{
+		"id", "timestamp", "contact", "ticket", "author", "text",
+		"type", "file", "quoted_message", "reaction_parent_message", "ack", "edited", "revoked", "has_reaction",
+		"location", "vcards", "mentions",
+	}
+	wantAll := append(slices.Clone(wantConcise),
+		"created_at", "updated_at", "service", "ticket_user", "ticket_department", "obfuscated", "origin", "deleted_at")
+	concise, all := names(activity.MessageFields())
+	if !slices.Equal(concise, wantConcise) {
+		t.Errorf("list concise fields = %v, want %v", concise, wantConcise)
+	}
+	if !slices.Equal(all, wantAll) {
+		t.Errorf("list detailed fields = %v, want %v", all, wantAll)
+	}
+	wantGetConcise := append(slices.Clone(wantConcise), "reactions")
+	wantGetAll := append(slices.Clone(wantGetConcise), wantAll[len(wantConcise):]...)
+	concise, all = names(activity.MessageGetFields())
+	if !slices.Equal(concise, wantGetConcise) {
+		t.Errorf("get concise fields = %v, want %v", concise, wantGetConcise)
+	}
+	if !slices.Equal(all, wantGetAll) {
+		t.Errorf("get detailed fields = %v, want %v", all, wantGetAll)
 	}
 }
