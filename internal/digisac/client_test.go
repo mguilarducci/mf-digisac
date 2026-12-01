@@ -3,6 +3,7 @@ package digisac_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -216,7 +217,147 @@ func TestListMessagesQueriesOneContactAndToleratesANonStringText(t *testing.T) {
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("messages = %+v, want %+v", got, want)
 	}
-	if q := srv.RequestedQueries("/api/v1/messages"); len(q) != 1 || q[0].Get("where[contactId]") != "c1" {
-		t.Errorf("queries = %v, want one with where[contactId]=c1", q)
+	q := srv.RequestedQueries("/api/v1/messages")
+	if len(q) != 1 {
+		t.Fatalf("queries = %v, want one", q)
+	}
+	for key, want := range map[string]string{
+		"where[contactId]": "c1",
+		"order[0][0]":      "timestamp",
+		"order[0][1]":      "DESC",
+		"page":             "1",
+		"perPage":          "2",
+	} {
+		if got := q[0].Get(key); got != want {
+			t.Errorf("query %s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestARedirectIsAnAPIErrorNotFollowed(t *testing.T) {
+	followed := false
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/me", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	})
+	mux.HandleFunc("/elsewhere", func(w http.ResponseWriter, _ *http.Request) {
+		followed = true
+		if _, err := w.Write([]byte(`{"id":"u1","name":"Ada Lovelace","email":"ada@example.com"}`)); err != nil {
+			t.Error(err)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	var debug bytes.Buffer
+
+	_, err := newClient(t, srv.URL, &debug).Me(context.Background())
+	if !errors.Is(err, digisac.ErrAPI) || !strings.Contains(err.Error(), "302") {
+		t.Errorf("err = %v, want an API error naming 302", err)
+	}
+	if followed {
+		t.Error("the client followed the redirect")
+	}
+	if !strings.Contains(debug.String(), "302 Found") {
+		t.Errorf("trace = %q, want the 302 response", debug.String())
+	}
+}
+
+// truncatedServer answers with status and a body shorter than its
+// Content-Length, so reading the body fails after the status arrived.
+func truncatedServer(t *testing.T, status int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(status)
+		// The client hangs up on the short body, so this write may fail.
+		_, _ = w.Write([]byte(`{"message":`)) //nolint:errcheck // the error is the point of the fixture
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestAnInterruptedErrorBodyKeepsItsStatus(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		want   error
+	}{
+		{http.StatusNotFound, digisac.ErrNotFound},
+		{http.StatusUnauthorized, digisac.ErrUnauthorized},
+		{http.StatusInternalServerError, digisac.ErrAPI},
+	} {
+		t.Run(http.StatusText(c.status), func(t *testing.T) {
+			_, err := newClient(t, truncatedServer(t, c.status).URL, nil).Me(context.Background())
+			if !errors.Is(err, c.want) || !errors.Is(err, digisac.ErrAPI) {
+				t.Errorf("err = %v, want it to wrap %v and ErrAPI", err, c.want)
+			}
+			if errors.Is(err, digisac.ErrNetwork) {
+				t.Errorf("err = %v, want it not to wrap ErrNetwork", err)
+			}
+			if !strings.Contains(err.Error(), "read response") {
+				t.Errorf("err = %v, want the read failure as context", err)
+			}
+		})
+	}
+}
+
+func TestAnInterruptedSuccessBodyIsANetworkError(t *testing.T) {
+	_, err := newClient(t, truncatedServer(t, http.StatusOK).URL, nil).Me(context.Background())
+	if !errors.Is(err, digisac.ErrNetwork) {
+		t.Errorf("err = %v, want ErrNetwork", err)
+	}
+}
+
+func TestTheTraceRedactsATokenTheResponseEchoes(t *testing.T) {
+	srv := statusServer(t, http.StatusUnauthorized, `{"message":"bad token `+testutil.FakeToken+`"}`)
+	var debug bytes.Buffer
+
+	if _, err := newClient(t, srv.URL, &debug).Me(context.Background()); !errors.Is(err, digisac.ErrUnauthorized) {
+		t.Fatalf("err = %v, want ErrUnauthorized", err)
+	}
+	if trace := debug.String(); strings.Contains(trace, testutil.FakeToken) || !strings.Contains(trace, "bad token ***") {
+		t.Errorf("trace = %q, want the echoed token redacted", trace)
+	}
+}
+
+func TestAPIErrorMessagesEscapeControlCharacters(t *testing.T) {
+	srv := statusServer(t, http.StatusBadRequest, `{"message":"bad\nforged line\u001b[31m"}`)
+
+	_, err := newClient(t, srv.URL, nil).Me(context.Background())
+	if err == nil {
+		t.Fatal("err = nil, want an API error")
+	}
+	msg := err.Error()
+	if strings.ContainsAny(msg, "\n\x1b") {
+		t.Errorf("err = %q, want no raw control characters", msg)
+	}
+	if !strings.Contains(msg, `bad\nforged line\x1b[31m`) {
+		t.Errorf("err = %q, want the control characters escaped", msg)
+	}
+}
+
+func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{
+		"/api/v1/contacts": {"1": `{"data":[{"id":"c1","name":"Ada","serviceId":"s1","data":{"number":"1"}}],"total":"3","lastPage":"many"}`},
+	})
+
+	got, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.PageParams{Page: 1, PerPage: 1})
+	if err != nil || len(got) != 1 || got[0].ID != "c1" {
+		t.Errorf("ListContacts = %+v, %v, want c1", got, err)
+	}
+}
+
+func TestDecodingAMessageAgainResetsAnUnusableText(t *testing.T) {
+	var m digisac.Message
+	if err := json.Unmarshal([]byte(`{"id":"m1","text":"Hello"}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, again := range []string{`{"id":"m2"}`, `{"id":"m2","text":{"odd":1}}`} {
+		m2 := m
+		if err := json.Unmarshal([]byte(again), &m2); err != nil {
+			t.Fatal(err)
+		}
+		if m2.Text != "" {
+			t.Errorf("decode %s over a message with text: Text = %q, want empty", again, m2.Text)
+		}
 	}
 }

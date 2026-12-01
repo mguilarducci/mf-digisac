@@ -62,12 +62,12 @@ The Concise view, the Detailed view and `--fields` come from one hand-written li
 - One function, as crush's `checkStatus` in `internal/client/errors.go`, turns a non-2xx response into an error. Only outcomes a command acts on get a sentinel ("Statuses that callers act on are wrapped in the matching sentinel"), with the status and message kept:
   - `ErrNotFound` for 404, as `fmt.Errorf("%w: %w", ErrNotFound, err)`;
   - `ErrUnauthorized` for 401;
-  - `ErrAPI` for every non-2xx status, including 404 and 401 (which wrap it too), 429 and 5xx;
-  - `ErrNetwork` for a request that got no response;
+  - `ErrAPI` for every non-2xx status, including 3xx (the client never follows a redirect), 404 and 401 (which wrap it too), 429 and 5xx, even when its body can't be read;
+  - `ErrNetwork` for a request that got no response, or a 2xx response whose body can't be read;
   - `ErrUnexpectedResponse` for a body that doesn't decode.
 - **Decoding is lenient.** Unknown API keys are ignored. Only the fields an object can't exist without (such as `id` and the time-window column) are checked, in `fromWire`, and their absence is `digisac.ErrUnexpectedResponse` (`unexpected_response`).
 - **Includes are fixed per query** in the client (ADR 0001 amendment).
-- **The raw API object never reaches stdout.** With a debug writer, the client writes each request and response body to it, outside the output contract, with the header as `Authorization: Bearer ***`. This is not `auth`'s token masking for `auth status`, so `digisac` needs no import of `auth`.
+- **The raw API object never reaches stdout.** With a debug writer, the client writes each request and response body to it, outside the output contract, with the header as `Authorization: Bearer ***` and any copy of the token in a response body as `***`. An API error message reaches stderr with its control characters escaped. This is not `auth`'s token masking for `auth status`, so `digisac` needs no import of `auth`.
 
 ## Imports
 

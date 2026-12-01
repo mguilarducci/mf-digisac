@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // The outcomes a caller acts on. Each error the client returns wraps at most
@@ -17,7 +19,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrUnauthorized is a 401 response: the API rejected the token.
 	ErrUnauthorized = errors.New("unauthorized")
-	// ErrNetwork is a request that got no response.
+	// ErrNetwork is a request that got no response, or a 2xx response whose
+	// body could not be read.
 	ErrNetwork = errors.New("network error")
 	// ErrUnexpectedResponse is a response body that does not decode, or
 	// lacks a field the object cannot exist without.
@@ -42,13 +45,30 @@ func checkStatus(resp *http.Response, body []byte) error {
 	}
 }
 
-// apiMessage returns the "message" of a JSON error body, else the body itself.
+// apiMessage returns the "message" of a JSON error body, else the body
+// itself, with control characters escaped so the API can't forge lines or
+// terminal codes in what the CLI prints.
 func apiMessage(body []byte) string {
 	var e struct {
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(body, &e) == nil && e.Message != "" {
-		return e.Message
+		return escapeControls(e.Message)
 	}
-	return strings.TrimSpace(string(body))
+	return escapeControls(strings.TrimSpace(string(body)))
+}
+
+// escapeControls writes each control character of s as its Go escape (\n,
+// \x1b, ...).
+func escapeControls(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			q := strconv.QuoteRune(r)
+			b.WriteString(q[1 : len(q)-1])
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

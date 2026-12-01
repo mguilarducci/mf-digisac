@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // Client calls the Digisac API routes the CLI allows, one method per route.
@@ -25,7 +26,13 @@ type Client struct {
 // API token. A non-nil debug writer receives a trace of each request and
 // response body; nil turns it off.
 func New(baseURL, token string, debug io.Writer) *Client {
-	return &Client{baseURL: baseURL, token: token, debug: debug, http: http.DefaultClient}
+	return &Client{baseURL: baseURL, token: token, debug: debug, http: noRedirects}
+}
+
+// noRedirects is http.DefaultClient without following redirects: a 3xx
+// reaches checkStatus as the non-2xx status it is, and the trace shows it.
+var noRedirects = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
 // User is the authenticated user as GET /me returns it.
@@ -35,11 +42,10 @@ type User struct {
 	Email string `json:"email"`
 }
 
-// page is the paginated envelope returned by list endpoints.
+// page is the paginated envelope returned by list endpoints, decoding only
+// the items.
 type page[T any] struct {
-	Data     []T `json:"data"`
-	Total    int `json:"total"`
-	LastPage int `json:"lastPage"`
+	Data []T `json:"data"`
 }
 
 // PageParams selects one page of PerPage items of a list.
@@ -85,6 +91,7 @@ func (m *Message) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &aux); err != nil {
 		return fmt.Errorf("decode message: %w", err)
 	}
+	m.Text = ""
 	var text string
 	if json.Unmarshal(aux.Text, &text) == nil {
 		m.Text = text
@@ -143,18 +150,30 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 		return fmt.Errorf("%w: %w", ErrNetwork, err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("%w: GET %s: read response: %w", ErrNetwork, path, err)
-	}
-	c.tracef("< %s\n%s\n", resp.Status, raw)
+	raw, readErr := io.ReadAll(resp.Body)
+	c.tracef("< %s\n%s\n", resp.Status, c.redact(raw))
 	if err := checkStatus(resp, raw); err != nil {
+		if readErr != nil {
+			return fmt.Errorf("GET %s: %w (read response: %w)", path, err, readErr)
+		}
 		return fmt.Errorf("GET %s: %w", path, err)
+	}
+	if readErr != nil {
+		return fmt.Errorf("%w: GET %s: read response: %w", ErrNetwork, path, readErr)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return fmt.Errorf("%w: GET %s: %w", ErrUnexpectedResponse, path, err)
 	}
 	return nil
+}
+
+// redact returns body with every copy of the token replaced by ***, so a
+// response that echoes the token never puts it in the trace.
+func (c *Client) redact(body []byte) string {
+	if c.token == "" {
+		return string(body)
+	}
+	return strings.ReplaceAll(string(body), c.token, "***")
 }
 
 // tracef writes to the debug writer, if any. The token never reaches it.
