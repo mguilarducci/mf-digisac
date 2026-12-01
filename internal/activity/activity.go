@@ -170,10 +170,26 @@ func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 	return w, nil
 }
 
-// isComment tells a Comment record: isComment true, or type comment, and
-// not an Event, whose type wins over the mark, so no record is both.
+// isComment tells a Comment record by the rule of the comments list's
+// where, NULLs included, so get and list agree: isComment true or type
+// comment, with a type that is set (SQL's NOT IN keeps no NULL) and not an
+// Event's, whose type wins over the mark, so no record is both.
 func isComment(w digisac.Message) bool {
-	return (w.IsComment.Value() || w.Type.Value() == digisac.TypeComment) && !isEvent(w)
+	return hasType(w) && (w.IsComment.Value() || w.Type.Value() == digisac.TypeComment) && !isEvent(w)
+}
+
+// hasType reports whether the record's type is set: not absent and not
+// null, as a SQL column is not NULL. A value of the wrong JSON type is set.
+func hasType(w digisac.Message) bool {
+	_, ok := w.Type.Get()
+	return ok || w.Type.Malformed()
+}
+
+// isFalse reports whether f is set to false: a SQL column = false keeps no
+// NULL.
+func isFalse(f digisac.Opt[bool]) bool {
+	v, ok := f.Get()
+	return ok && !v
 }
 
 func (s *service) commentFromWire(w digisac.Message) (Comment, error) {

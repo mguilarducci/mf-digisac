@@ -46,14 +46,13 @@ func (s *service) Timeline(ctx context.Context, q ListQuery) (paging.Page[Timeli
 	return page, nil
 }
 
-// timelineItemFromWire classifies the record once, with the same rule as
-// the typed nouns, and converts it with the conversion of its kind. Every
-// record is an Event, a Comment or a Message today: a type the CLI does not
-// know, no type, or a type of the wrong JSON type is a Message. The last
-// branch is defensive, for a record that matches no kind should that rule
-// ever narrow: it keeps the record's base, with the Message's author rule,
-// under unknown{<raw type>} (ADR 0004 amendment), rather than drop it or
-// fail the page.
+// timelineItemFromWire classifies the record once, with the same rules as
+// the typed nouns and their lists' where, and converts it with the
+// conversion of its kind. A record no list keeps, one with a NULL where a
+// where reads (such as an isComment that is null, or no type), is of no
+// kind: it keeps the record's base, with the Message's author rule, under
+// unknown{<raw type>}, or unknown{} with no type (ADR 0004 amendment),
+// rather than drop it or fail the page.
 func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
 	switch {
 	case isEvent(w):

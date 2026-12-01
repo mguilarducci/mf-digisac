@@ -200,7 +200,7 @@ func TestMessagesGetAsksForTheSpecsIncludesPlusReactions(t *testing.T) {
 // An enum value the CLI does not know prints as unknown{<raw>}, and the
 // rest prints as usual.
 func TestMessagesGetPrintsUnknownEnumValues(t *testing.T) {
-	srv := messageServer(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"call_log","origin":"ticket","data":{"ack":7},"text":"hi"}`)
+	srv := messageServer(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"call_log","isComment":false,"origin":"ticket","data":{"ack":7},"text":"hi"}`)
 	stdout, _, err := run(t, envCredentials(srv), "", "messages", "get", "m1", "--fields", "text,type,ack,origin")
 	if err != nil {
 		t.Fatalf("messages get: %v", err)
@@ -256,7 +256,7 @@ func TestMessagesGetWithoutCredentialsExits4(t *testing.T) {
 // messagesPage1 is the 1st of two pages of the API's message records: the
 // message and a reaction to it.
 const messagesPage1 = `{"data":[` + messageBody + `,{"id":"m2","timestamp":"2026-11-20T13:06:00.000Z","type":"reaction",` +
-	`"text":"❤️","reactionParentMessageId":"m1","isFromMe":false,"fromId":"c1"}],"lastPage":2}`
+	`"text":"❤️","reactionParentMessageId":"m1","isComment":false,"isFromMe":false,"isFromBot":false,"fromId":"c1"}],"lastPage":2}`
 
 // messagesWindow is an absolute Time window, so the output is fixed.
 var messagesWindow = []string{"--since", "2026-11-01", "--until", "2026-11-22T00:00:00Z"}
@@ -640,7 +640,7 @@ func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
 		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
 	}))
 	t.Cleanup(storage.Close)
-	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image",`+
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
 		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
 	dir := t.TempDir()
 
@@ -660,7 +660,7 @@ func TestMessagesDownloadWithClobberThatBreaksOffKeepsTheOldFile(t *testing.T) {
 		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
 	}))
 	t.Cleanup(storage.Close)
-	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image",`+
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
 		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f1.jpg")
@@ -692,7 +692,7 @@ func TestMessagesDownloadRefusedByStorageIsAnAPIError(t *testing.T) {
 		http.Error(w, "<SignatureProvided>sig_secret</SignatureProvided>", http.StatusUnauthorized)
 	}))
 	t.Cleanup(storage.Close)
-	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image",`+
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
 		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=sig_secret"))
 
 	got, exit := failure(t, envCredentials(srv), "messages", "download", "m1", "--dir", t.TempDir())

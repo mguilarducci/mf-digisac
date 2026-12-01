@@ -157,19 +157,19 @@ func TestGetCommentsAuthorIsAlwaysAUser(t *testing.T) {
 		want activity.Author
 	}{
 		"with its user": {
-			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"userId":"u1","user":{"id":"u1","name":"Ada"}}`,
+			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment","userId":"u1","user":{"id":"u1","name":"Ada"}}`,
 			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1"), Name: ptr("Ada")},
 		},
 		"its user not included": {
-			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"userId":"u1"}`,
+			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment","userId":"u1"}`,
 			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
 		},
 		"from a bot, still a user": {
-			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"isFromBot":true,"isFromMe":false,"userId":"u1"}`,
+			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment","isFromBot":true,"isFromMe":false,"userId":"u1"}`,
 			activity.Author{Kind: activity.AuthorKindUser, ID: ptr("u1")},
 		},
 		"no user at all": {
-			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true}`,
+			`{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment"}`,
 			activity.Author{Kind: activity.AuthorKindUser},
 		},
 	} {
@@ -186,7 +186,7 @@ func TestGetCommentsAuthorIsAlwaysAUser(t *testing.T) {
 }
 
 func TestGetCommentOfAnEmptyCommentMakesEveryOptionalPartNull(t *testing.T) {
-	got, err := getComment(t, `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true}`)
+	got, err := getComment(t, `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment"}`)
 	if err != nil {
 		t.Fatalf("GetComment: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestGetCommentOfAnEmptyCommentMakesEveryOptionalPartNull(t *testing.T) {
 }
 
 func TestGetCommentPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testing.T) {
-	got, err := getComment(t, `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,`+
+	got, err := getComment(t, `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment",`+
 		`"text":{"odd":1},"contactId":7,"createdAt":"yesterday","ticketId":"t1","ticket":"odd","userId":"u1"}`)
 	if err != nil {
 		t.Fatalf("GetComment: %v", err)
@@ -217,10 +217,10 @@ func TestGetCommentPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testi
 // Only the id and the timestamp, the Time window's column, are required.
 func TestGetCommentWithoutAUsableIDOrTimestampIsAnUnexpectedResponse(t *testing.T) {
 	for name, body := range map[string]string{
-		"no id":                `{"timestamp":"2026-11-20T13:00:00Z","isComment":true}`,
-		"an id of wrong type":  `{"id":7,"timestamp":"2026-11-20T13:00:00Z","isComment":true}`,
-		"no timestamp":         `{"id":"k1","isComment":true}`,
-		"unparsable timestamp": `{"id":"k1","timestamp":"yesterday","isComment":true}`,
+		"no id":                `{"timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment"}`,
+		"an id of wrong type":  `{"id":7,"timestamp":"2026-11-20T13:00:00Z","isComment":true,"type":"comment"}`,
+		"no timestamp":         `{"id":"k1","isComment":true,"type":"comment"}`,
+		"unparsable timestamp": `{"id":"k1","timestamp":"yesterday","isComment":true,"type":"comment"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := getComment(t, body)
@@ -246,7 +246,7 @@ func TestEveryActivityKeepsDeletedAt(t *testing.T) {
 	svc, _ := newService(t, testutil.Routes{
 		"/api/v1/messages/c1": {"": `{"id":"c1","timestamp":"2026-11-20T13:00:00Z","type":"comment","isComment":true,` + deleted + `}`},
 		"/api/v1/messages/e1": {"": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary",` + deleted + `}`},
-		"/api/v1/messages/m1": {"": `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat",` + deleted + `}`},
+		"/api/v1/messages/m1": {"": `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,` + deleted + `}`},
 	})
 	ctx := context.Background()
 	c, err := svc.GetComment(ctx, "c1")

@@ -172,7 +172,7 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 // messages get agrees with the Timeline: a record whose type has the
 // wrong JSON type is a Message, its type unknown{<raw>}.
 func TestGetMessageOfAWrongTypedTypeIsAMessageOfAnUnknownType(t *testing.T) {
-	svc, _ := newService(t, testutil.Routes{"/api/v1/messages/x1": {"": `{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7}`}})
+	svc, _ := newService(t, testutil.Routes{"/api/v1/messages/x1": {"": `{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7,"isComment":false}`}})
 	m, err := svc.GetMessage(context.Background(), "x1")
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)

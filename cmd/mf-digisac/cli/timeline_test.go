@@ -13,13 +13,14 @@ import (
 )
 
 // timelinePage is a page of the API's message records, oldest first: a
-// Message, a Comment, an Event and a Message whose type has the wrong JSON
-// type.
+// Message, a Comment, an Event, a Message whose type has the wrong JSON
+// type, and a record with a null isComment, which no list keeps.
 const timelinePage = `{"data":[
-  {"id":"m1","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isFromMe":false,"text":"hi","accountId":"acc_should_not_print"},
+  {"id":"m1","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false,"isFromMe":false,"isFromBot":false,"text":"hi","accountId":"acc_should_not_print"},
   {"id":"k1","timestamp":"2026-11-20T13:01:00.000Z","type":"comment","isComment":true,"userId":"u1","text":"note"},
   {"id":"e1","timestamp":"2026-11-20T13:02:00.000Z","type":"summary","text":"sum"},
-  {"id":"x1","timestamp":"2026-11-20T13:03:00.000Z","type":7,"text":"?"}
+  {"id":"x1","timestamp":"2026-11-20T13:03:00.000Z","type":7,"isComment":false,"isFromMe":false,"isFromBot":false,"text":"?"},
+  {"id":"n1","timestamp":"2026-11-20T13:04:00.000Z","type":"chat","isComment":null,"isFromMe":false,"isFromBot":false,"text":"??"}
 ],"total":5,"lastPage":2}`
 
 // timelineItems is what timelinePage prints: each item its kind and the
@@ -36,7 +37,9 @@ const timelineItems = `[
 {"kind":"message","message":{"id":"x1","timestamp":"2026-11-20T13:03:00Z","contact":null,"ticket":null,
   "author":{"kind":"contact","id":null,"name":null},"text":"?","type":"unknown{7}","file":null,"quoted_message":null,
   "reaction_parent_message":null,"ack":null,"edited":false,"revoked":false,"has_reaction":false,"location":null,
-  "vcards":[],"mentions":[]}}
+  "vcards":[],"mentions":[]}},
+{"kind":"unknown{chat}","activity":{"id":"n1","timestamp":"2026-11-20T13:04:00Z","contact":null,"ticket":null,
+  "author":{"kind":"contact","id":null,"name":null},"text":"??"}}
 ]`
 
 // timelineWindow is an absolute Time window, so the output is fixed.
@@ -117,7 +120,7 @@ func TestTimelineListAsksTheAPIForOneScopeWithNoTypeFilter(t *testing.T) {
 func TestTimelineListPagesWithThePageToken(t *testing.T) {
 	srv := timelineServer(t, map[string]string{
 		"1": timelinePage,
-		"2": `{"data":[{"id":"m9","timestamp":"2026-11-21T08:00:00.000Z","type":"chat"}],"total":5,"lastPage":2}`,
+		"2": `{"data":[{"id":"m9","timestamp":"2026-11-21T08:00:00.000Z","type":"chat","isComment":false}],"total":5,"lastPage":2}`,
 	})
 	args := append([]string{"--ticket", "t1"}, timelineWindow...)
 	var first struct {

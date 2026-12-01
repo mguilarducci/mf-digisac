@@ -177,11 +177,12 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 	return m, nil
 }
 
-// isMessage tells a Message record: neither a Comment nor an Event (one of
-// digisac.EventTypes, the list messages list excludes in the API's where).
-// A type the CLI does not know is a Message.
+// isMessage tells a Message record by the rule of the messages list's
+// where, NULLs included, so get and list agree: isComment set to false, and
+// a type that is set and is neither comment nor an Event's. A type the CLI
+// does not know is a Message; a record with a NULL in either is none.
 func isMessage(w digisac.Message) bool {
-	return !isComment(w) && !isEvent(w)
+	return isFalse(w.IsComment) && hasType(w) && w.Type.Value() != digisac.TypeComment && !isEvent(w)
 }
 
 // messageFromWire turns the wire record into a Message. Only the id and
@@ -211,20 +212,28 @@ func (s *service) messageFromWire(w digisac.Message) (Message, error) {
 	}, nil
 }
 
-// messageAuthor is who wrote the Message: a bot, else a User when it is
-// from the Account's side, else the Contact (in a group, the member).
+// messageAuthor is who wrote the Message, by the rule of the author
+// filters' where, NULLs included, so each filter keeps exactly the Messages
+// of its kind: a bot when isFromBot is true; else, with isFromBot false, a
+// User when isFromMe is true and the Contact (in a group, the member) when
+// it is false. A record that leaves either NULL matches no filter, so its
+// author is unknown{}, with no id or name.
 func messageAuthor(w digisac.Message) Author {
 	switch {
 	case w.IsFromBot.Value():
 		return Author{Kind: AuthorKindBot}
+	case !isFalse(w.IsFromBot):
+		return Author{Kind: enum.FromWire[AuthorKind]("", nil)}
 	case w.IsFromMe.Value():
 		return Author{Kind: AuthorKindUser, ID: w.UserID.Ptr(), Name: userName(w)}
-	default:
+	case isFalse(w.IsFromMe):
 		var name *string
 		if _, ok := w.FromID.Get(); ok {
 			name = w.From.Value().Name.Ptr()
 		}
 		return Author{Kind: AuthorKindContact, ID: w.FromID.Ptr(), Name: name}
+	default:
+		return Author{Kind: enum.FromWire[AuthorKind]("", nil)}
 	}
 }
 

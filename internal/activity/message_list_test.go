@@ -22,7 +22,7 @@ func messagesPage(lastPage string, records ...string) string {
 }
 
 func messageRecord(id, extra string) string {
-	return `{"id":"` + id + `","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false` + extra + `}`
+	return `{"id":"` + id + `","timestamp":"2026-11-20T13:00:00.000Z","type":"chat","isComment":false,"isFromMe":false,"isFromBot":false` + extra + `}`
 }
 
 func listMessages(t *testing.T, pages map[string]string, p activity.MessageListParams) (paging.Page[activity.Message], []url.Values, error) {

@@ -66,12 +66,13 @@ func getMessage(t *testing.T, body string) (activity.Message, error) {
 	return svc.GetMessage(context.Background(), "m1")
 }
 
-// msg is a minimal wire message record with extra keys spliced in.
+// msg is a minimal wire message record, from the Contact, with extra keys
+// spliced in; a key in extra overrides the same key before it.
 func msg(extra string) string {
 	if extra != "" {
 		extra = "," + extra
 	}
-	return `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false` + extra + `}`
+	return `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"isFromMe":false,"isFromBot":false` + extra + `}`
 }
 
 // In a group, contact is the group and author the member who wrote.
@@ -115,12 +116,14 @@ func TestGetMessageReturnsTheMessageModel(t *testing.T) {
 }
 
 func TestGetMessageOfAMinimalMessageMakesEveryOptionalPartNullTheFlagsFalseAndListsEmpty(t *testing.T) {
-	got, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z"}`)
+	got, err := getMessage(t, msg(""))
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}
+	chat := activity.MessageTypeChat
 	want := activity.Message{
 		Base:        activity.Base{ID: "m1", Timestamp: *at("2026-11-20T13:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindContact}},
+		Type:        &chat,
 		Edited:      ptr(false),
 		Revoked:     ptr(false),
 		HasReaction: ptr(false),
@@ -173,9 +176,9 @@ func TestGetMessageOfACommentOrAnEventIsNotFound(t *testing.T) {
 
 func TestGetMessageWithoutAUsableIDOrTimestampIsAnUnexpectedResponse(t *testing.T) {
 	for name, body := range map[string]string{
-		"no id":                `{"timestamp":"2026-11-20T13:00:00Z","type":"chat"}`,
-		"no timestamp":         `{"id":"m1","type":"chat"}`,
-		"unparsable timestamp": `{"id":"m1","timestamp":"yesterday","type":"chat"}`,
+		"no id":                `{"timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false}`,
+		"no timestamp":         `{"id":"m1","type":"chat","isComment":false}`,
+		"unparsable timestamp": `{"id":"m1","timestamp":"yesterday","type":"chat","isComment":false}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := getMessage(t, body)
@@ -228,7 +231,7 @@ func TestGetMessagesAuthor(t *testing.T) {
 
 func TestGetMessageConvertsEveryType(t *testing.T) {
 	for _, raw := range []string{"chat", "audio", "ptt", "video", "image", "document", "vcard", "location", "email", "sticker", "reaction", "hsm"} {
-		got, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"`+raw+`"}`)
+		got, err := getMessage(t, msg(`"type":"`+raw+`"`))
 		if err != nil {
 			t.Fatalf("GetMessage %s: %v", raw, err)
 		}
@@ -239,7 +242,7 @@ func TestGetMessageConvertsEveryType(t *testing.T) {
 }
 
 func TestGetMessagePrintsAnUnknownTypeAsUnknownAndTheRestAsUsual(t *testing.T) {
-	got, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"call_log","text":"missed call"}`)
+	got, err := getMessage(t, msg(`"type":"call_log","text":"missed call"`))
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}
@@ -281,19 +284,21 @@ func TestGetMessageConvertsTheOrigin(t *testing.T) {
 	}
 }
 
-func TestGetMessagePrintsAbsentEnumsAsNull(t *testing.T) {
-	got, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":null,"origin":null,"data":{"ack":null}}`)
+// A null type makes no Message (isMessage); a null ack or origin prints as
+// null.
+func TestGetMessagePrintsNullEnumsAsNull(t *testing.T) {
+	got, err := getMessage(t, msg(`"origin":null,"data":{"ack":null}`))
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}
-	if got.Type != nil || got.Ack != nil || got.Origin != nil {
-		t.Errorf("type, ack, origin = %v, %v, %v; want all null", got.Type, got.Ack, got.Origin)
+	if got.Ack != nil || got.Origin != nil {
+		t.Errorf("ack, origin = %v, %v; want both null", got.Ack, got.Origin)
 	}
 }
 
 // A reaction is a Message of type reaction with its parent message.
 func TestGetMessageOfAReactionHasItsParentMessage(t *testing.T) {
-	got, err := getMessage(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"reaction","text":"👍","reactionParentMessageId":"m0"}`)
+	got, err := getMessage(t, msg(`"type":"reaction","text":"👍","reactionParentMessageId":"m0"`))
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}
@@ -373,8 +378,9 @@ func TestGetMessageReadsAnAbsentFlagAsFalseAndAMalformedOneAsNull(t *testing.T) 
 // A reaction without a usable id still prints, its id null: no row is
 // hidden. A null entry of the list is no reaction.
 func TestGetMessagePrintsAReactionWithoutAnIDWithANullID(t *testing.T) {
-	got, err := getMessage(t, msg(`"reactions":[null,{"id":"r1","timestamp":"2026-11-20T13:05:00Z","text":"👍"},`+
-		`{"timestamp":"2026-11-20T13:06:00Z","text":"❤️"},{"id":7,"text":"😮"}]`))
+	const fromContact = `"isFromMe":false,"isFromBot":false,`
+	got, err := getMessage(t, msg(`"reactions":[null,{`+fromContact+`"id":"r1","timestamp":"2026-11-20T13:05:00Z","text":"👍"},`+
+		`{`+fromContact+`"timestamp":"2026-11-20T13:06:00Z","text":"❤️"},{`+fromContact+`"id":7,"text":"😮"}]`))
 	if err != nil {
 		t.Fatalf("GetMessage: %v", err)
 	}

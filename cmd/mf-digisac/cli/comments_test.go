@@ -162,7 +162,7 @@ func TestCommentsGetRuntimeErrors(t *testing.T) {
 		exit              int
 	}{
 		"empty 200":      {"", testutil.FakeToken, "not_found", 1},
-		"no timestamp":   {`{"id":"k1","isComment":true}`, testutil.FakeToken, "unexpected_response", 1},
+		"no timestamp":   {`{"id":"k1","isComment":true,"type":"comment"}`, testutil.FakeToken, "unexpected_response", 1},
 		"rejected token": {commentBody, "tok_wrong", "token_rejected", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
