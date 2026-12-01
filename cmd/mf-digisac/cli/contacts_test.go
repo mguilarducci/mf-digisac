@@ -416,8 +416,13 @@ func TestContactsListAppliesTheViewToEachItem(t *testing.T) {
 		t.Errorf("stdout =\n%s\nwant\n%s", got, want)
 	}
 	detailed := listContacts(t, srv, "--detailed", "--page-token", tok)
-	if !strings.Contains(detailed, `"created_at": null`) || !strings.Contains(detailed, `"custom_fields": []`) {
+	if !strings.Contains(detailed, `"created_at": null`) || !strings.Contains(detailed, `"group": null`) {
 		t.Errorf("--detailed lacks the Detailed fields:\n%s", detailed)
+	}
+	// The list never fetches tags or custom fields, so it never prints them:
+	// an empty list would claim the Contact has none.
+	if strings.Contains(detailed, `"tags"`) || strings.Contains(detailed, `"custom_fields"`) {
+		t.Errorf("list --detailed prints fields it never fetched:\n%s", detailed)
 	}
 }
 
@@ -434,7 +439,9 @@ func TestContactsListUsageErrors(t *testing.T) {
 		"a dropped filter":  {[]string{"--page-token", tok}, []string{"--page-token"}},
 		"another limit":     {[]string{"--type", "group", "--limit", "20", "--page-token", tok}, []string{"--limit 15"}},
 		"fields + detailed": {[]string{"--fields", "id", "--detailed"}, nil},
-		"unknown field":     {[]string{"--fields", "nope"}, []string{"custom_fields"}},
+		"unknown field":     {[]string{"--fields", "nope"}, []string{`"nope"`, "id, name, internal_name", "group"}},
+		"a get-only field":  {[]string{"--fields", "id,tags"}, []string{`"tags"`, "group"}},
+		"another get-only":  {[]string{"--fields", "custom_fields"}, []string{`"custom_fields"`, "group"}},
 		"--page":            {[]string{"--page", "2"}, nil},
 		"--per-page":        {[]string{"--per-page", "2"}, nil},
 		"--all":             {[]string{"--all"}, nil},
