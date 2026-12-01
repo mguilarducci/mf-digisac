@@ -44,7 +44,9 @@ func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the plugin version",
-		Args:  usageArgs(cobra.NoArgs),
+		Example: `  # The version, as JSON
+  digisac version`,
+		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if _, err := io.WriteString(cmd.OutOrStdout(), versionJSON()); err != nil {
 				return fmt.Errorf("write version: %w", err)
