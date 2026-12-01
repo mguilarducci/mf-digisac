@@ -11,7 +11,7 @@ import (
 // value never fails the object that holds it. Required keys are checked by
 // the domain, which reads them through Opt too.
 type Opt[T any] struct {
-	v    T
+	v   T
 	set bool
 	bad bool
 }
