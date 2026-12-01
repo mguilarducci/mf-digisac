@@ -80,7 +80,6 @@ func TestCobraUsageErrorsExit2(t *testing.T) {
 		"bad flag value":           {"version", "--json=maybe"},
 		"removed output flag":      {"version", "-o", "json"},
 		"removed long output flag": {"auth", "status", "--output", "json"},
-		"version flag":             {"--version"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {

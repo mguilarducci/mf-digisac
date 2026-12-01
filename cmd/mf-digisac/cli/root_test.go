@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -24,6 +26,73 @@ func TestVersionPrintsJSON(t *testing.T) {
 	}
 	if stderr != "" {
 		t.Errorf("stderr = %q, want empty", stderr)
+	}
+}
+
+func TestVersionFlagPrintsWhatTheVersionCommandPrints(t *testing.T) {
+	want, _, err := run(t, nil, "", "version")
+	if err != nil {
+		t.Fatalf("version: %v", err)
+	}
+	for _, v := range []string{"dev", `1.2.3 {{"x"}} \ "q"`} {
+		t.Run(v, func(t *testing.T) {
+			old := Version
+			Version = v
+			t.Cleanup(func() { Version = old })
+			cmdOut, _, err := run(t, nil, "", "version")
+			if err != nil {
+				t.Fatalf("version: %v", err)
+			}
+			stdout, stderr, err := run(t, nil, "", "--version")
+			if err != nil {
+				t.Fatalf("--version: %v", err)
+			}
+			if stdout != cmdOut {
+				t.Errorf("--version stdout = %q, want %q", stdout, cmdOut)
+			}
+			if stderr != "" {
+				t.Errorf("stderr = %q, want empty", stderr)
+			}
+		})
+	}
+	if want != "{\n  \"version\": \"dev\"\n}\n" {
+		t.Errorf("version = %q", want)
+	}
+}
+
+// TestVersionFlagWritesToTheProcessStdout runs --version as main does, with
+// no SetOut, so cobra's own default writer is the one under test.
+func TestVersionFlagWritesToTheProcessStdout(t *testing.T) {
+	capture := func(f **os.File) (read func() string) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := *f
+		*f = w
+		t.Cleanup(func() { *f = old })
+		return func() string {
+			w.Close()
+			b, err := io.ReadAll(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+	}
+	stdout, stderr := capture(&os.Stdout), capture(&os.Stderr)
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{"--version"})
+	err := cmd.Execute()
+	gotOut, gotErr := stdout(), stderr()
+	if err != nil {
+		t.Fatalf("--version: %v", err)
+	}
+	if want := versionJSON(); gotOut != want {
+		t.Errorf("stdout = %q, want %q", gotOut, want)
+	}
+	if gotErr != "" {
+		t.Errorf("stderr = %q, want empty", gotErr)
 	}
 }
 
