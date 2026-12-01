@@ -53,6 +53,7 @@ func TestWindowRejectsWhatItCannotRead(t *testing.T) {
 			if !errors.Is(err, paging.ErrInvalidWindow) {
 				t.Errorf("Window(%q, %q) = %v, want ErrInvalidWindow", tc.since, tc.until, err)
 			}
+			noFlag(t, err)
 		})
 	}
 }
@@ -72,9 +73,11 @@ func TestCheckWindowFlagsOnlyReadsThem(t *testing.T) {
 		"until": {"", "soon"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := paging.CheckWindowFlags(tc.since, tc.until); !errors.Is(err, paging.ErrInvalidWindow) {
+			err := paging.CheckWindowFlags(tc.since, tc.until)
+			if !errors.Is(err, paging.ErrInvalidWindow) {
 				t.Errorf("CheckWindowFlags(%q, %q) = %v, want ErrInvalidWindow", tc.since, tc.until, err)
 			}
+			noFlag(t, err)
 		})
 	}
 }

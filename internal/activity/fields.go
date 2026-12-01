@@ -12,7 +12,7 @@ type Field[T any] struct {
 }
 
 // CommentFields is the Comment schema in print order: the Activity base. The
-// renderer walks it for the Concise view, the Detailed view and --fields; a
+// renderer walks it for the Concise view, the Detailed view and a pick of fields; a
 // test fails when a model field is missing from it.
 func CommentFields() []Field[Comment] {
 	return baseFields(func(c Comment) Base { return c.Base })

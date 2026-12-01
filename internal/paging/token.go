@@ -9,14 +9,27 @@ import (
 	"time"
 )
 
-// The usage errors of a --page-token.
+// The usage errors of a Page token.
 var (
-	// ErrInvalidToken is a --page-token the CLI did not make.
-	ErrInvalidToken = errors.New("invalid --page-token")
-	// ErrTokenMismatch is a --page-token passed with a --limit or a filter
+	// ErrInvalidToken is a Page token this package did not make.
+	ErrInvalidToken = errors.New("invalid page token")
+	// ErrTokenMismatch is a Page token given with a page size or a filter
 	// other than the ones of the call that made it.
-	ErrTokenMismatch = errors.New("--page-token belongs to another query")
+	ErrTokenMismatch = errors.New("page token does not match this query")
 )
+
+// LimitMismatchError is a page token made with another page size than the
+// query's. It is ErrTokenMismatch.
+type LimitMismatchError struct {
+	Token int
+	Query int
+}
+
+func (e *LimitMismatchError) Error() string {
+	return fmt.Sprintf("%s: it was made with a page size of %d, not %d", ErrTokenMismatch, e.Token, e.Query)
+}
+
+func (e *LimitMismatchError) Unwrap() error { return ErrTokenMismatch }
 
 // Query is what a list call asks for, besides its position: the page size
 // (from Limit), the Time window (nil for a list without one) and the
@@ -46,9 +59,9 @@ type tokenJSON struct {
 }
 
 // Resume is the page a call fetches: the 1st page of q when token is
-// empty, else the page token names. A token the CLI did not make is
-// ErrInvalidToken, and one made for another --limit or other filters is
-// ErrTokenMismatch. The Time window is the token's, resolved by the call
+// empty, else the page token names. A token this package did not make is
+// ErrInvalidToken, and one made for another page size (a
+// *LimitMismatchError) or other filters is ErrTokenMismatch. The Time window is the token's, resolved by the call
 // that made it.
 func Resume(token string, q Query) (Token, error) {
 	if token == "" {
@@ -59,10 +72,10 @@ func Resume(token string, q Query) (Token, error) {
 		return Token{}, err
 	}
 	if t.PerPage != q.PerPage {
-		return Token{}, fmt.Errorf("%w: it was made with --limit %d, not %d; repeat that call's flags", ErrTokenMismatch, t.PerPage, q.PerPage)
+		return Token{}, &LimitMismatchError{Token: t.PerPage, Query: q.PerPage}
 	}
 	if !maps.Equal(t.Filters, q.Filters) {
-		return Token{}, fmt.Errorf("%w: it was made with other filters; repeat that call's flags", ErrTokenMismatch)
+		return Token{}, fmt.Errorf("%w: it was made with other filters", ErrTokenMismatch)
 	}
 	return t, nil
 }
@@ -72,7 +85,7 @@ func (t Token) Next() Token {
 	return Token{Page: t.Page + 1, Query: t.Query}
 }
 
-// String is the token as --page-token takes it.
+// String is the token in its text form, as a list prints and takes it.
 func (t Token) String() string {
 	j := tokenJSON{Page: t.Page, PerPage: t.PerPage, Since: t.Since, Until: t.Until, Filters: t.Filters}
 	if j.Filters == nil {

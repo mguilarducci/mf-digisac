@@ -10,7 +10,7 @@ type Field struct {
 }
 
 // Fields is the Contact schema of contacts list in print order. The renderer
-// walks it for the Concise view, the Detailed view and --fields. It leaves out
+// walks it for the Concise view, the Detailed view and a pick of fields. It leaves out
 // tags and custom fields: the list never fetches them, so printing them empty
 // would claim the Contact has none.
 func Fields() []Field {

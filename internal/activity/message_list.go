@@ -11,7 +11,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
-// AuthorFilter is the --author of messages list: who wrote the Messages to
+// AuthorFilter is the author filter of the Messages list: who wrote the Messages to
 // list. It is not AuthorKind, which adds digisac: no Message is written by
 // Digisac itself.
 type AuthorFilter string

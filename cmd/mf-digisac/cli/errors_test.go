@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
+	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -221,6 +224,65 @@ func TestTooManyArgumentsIsAUsageErrorOnEveryCommand(t *testing.T) {
 			got, exit := failure(t, nil, append(path, "x1", "x2", "x3", "x4", "x5")...)
 			if got.Error.Code != "usage_error" || exit != 2 {
 				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+		})
+	}
+}
+
+// The domain words its usage errors without CLI flags; the cli names the
+// flag the user typed, and keeps the domain's detail.
+func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args   []string
+		want   []string
+		domain string
+	}{
+		"negative limit":  {[]string{"contacts", "list", "--limit", "-1"}, []string{"invalid --limit: -1 is negative"}, "invalid limit"},
+		"malformed token": {[]string{"contacts", "list", "--page-token", "garbage!"}, []string{"invalid --page-token: not a token this CLI made"}, "invalid page token"},
+		"another filter": {
+			[]string{"contacts", "list", "--type", "self", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)},
+			[]string{"--page-token belongs to another query", "repeat that call's flags"}, "does not match this query",
+		},
+		"another limit": {
+			[]string{"contacts", "list", "--limit", "20", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
+			[]string{"--page-token belongs to another query: it was made with --limit 15, not 20", "repeat that call's flags"}, "does not match this query",
+		},
+		"bad since":         {[]string{"comments", "list", "--contact", "c1", "--since", "yesterday"}, []string{`invalid --since: "yesterday" is not a duration`}, "invalid time window"},
+		"bad until":         {[]string{"comments", "list", "--contact", "c1", "--until", "soon"}, []string{`invalid --until: "soon" is not a duration`}, "invalid time window"},
+		"since after until": {[]string{"comments", "list", "--contact", "c1", "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid --since/--until: since 2026-11-03T00:00:00Z is not before until 2026-11-01T00:00:00Z"}, "invalid time window"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, tc.args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got.Error.Message, w) {
+					t.Errorf("message = %q, want it to contain %q", got.Error.Message, w)
+				}
+			}
+			if strings.Contains(got.Error.Message, tc.domain) {
+				t.Errorf("message = %q, want the flag instead of the domain's %q", got.Error.Message, tc.domain)
+			}
+		})
+	}
+}
+
+// The domain's own checks of --type, --author and the scope sit behind the
+// cli's; should one ever surface, it is a usage error that names its flag.
+func TestDomainSentinelsBehindTheCLIsChecksNameTheirFlags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"type":   {contact.ErrInvalidType, "invalid --type"},
+		"author": {activity.ErrInvalidAuthor, "invalid --author"},
+		"scope":  {activity.ErrInvalidScope, "exactly one of --contact or --ticket is required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := AsError(fmt.Errorf("list: %w: %q", tc.err, "x"))
+			if e.Code != CodeUsage || e.ExitCode() != 2 || !strings.Contains(e.Message, tc.want) {
+				t.Errorf("AsError = %+v, want usage_error, exit 2, a message with %q", e, tc.want)
 			}
 		})
 	}

@@ -1,5 +1,5 @@
 // Package paging holds the pagination contract every list shares (ADR 0003):
-// the page size of --limit, the Page token and the Page a list returns. It
+// the page size, the Page token and the Page a list returns. It
 // imports no package of ours: each domain package fills a token's filters in
 // its own canonical form.
 package paging
@@ -10,22 +10,22 @@ import (
 	"time"
 )
 
-// The page sizes of --limit.
+// The page sizes a list may ask for.
 const (
-	// DefaultLimit is the page size when --limit is absent or 0, the Digisac
+	// DefaultLimit is the page size when none is asked for (0), the Digisac
 	// server's documented default.
 	DefaultLimit = 15
-	// MaxLimit is the largest page size; a larger --limit is coerced to it.
+	// MaxLimit is the largest page size; a larger one is coerced to it.
 	MaxLimit = 50
 )
 
 // The usage errors of paging.
 var (
-	// ErrInvalidLimit is a negative --limit.
-	ErrInvalidLimit = errors.New("invalid --limit")
+	// ErrInvalidLimit is a negative page size.
+	ErrInvalidLimit = errors.New("invalid limit")
 )
 
-// Limit is the page size --limit n asks for: 0 is DefaultLimit, more than
+// Limit is the page size a request for n gives: 0 is DefaultLimit, more than
 // MaxLimit is MaxLimit, and a negative n is ErrInvalidLimit.
 func Limit(n int) (int, error) {
 	switch {

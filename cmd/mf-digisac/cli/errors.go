@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -93,6 +95,45 @@ type errorJSON struct {
 	Hint    *string `json:"hint"`
 }
 
+// flagWords are the cli's words for the domain's usage sentinels, which
+// name no flag: the flag the user typed, and the advice to add.
+var flagWords = []struct {
+	sentinel error
+	flag     string
+	advice   string
+}{
+	{paging.ErrInvalidLimit, "invalid --limit", ""},
+	{paging.ErrInvalidToken, "invalid --page-token", ""},
+	{paging.ErrTokenMismatch, "--page-token belongs to another query", "repeat that call's flags"},
+	{paging.ErrInvalidWindow, "invalid --since/--until", ""},
+	{contact.ErrInvalidType, "invalid --type", ""},
+	{activity.ErrInvalidAuthor, "invalid --author", ""},
+	{activity.ErrInvalidScope, "exactly one of --contact or --ticket is required", ""},
+}
+
+// flagMessage is the message of a domain usage error, with the domain's
+// words for what went wrong replaced by the flag the user typed. The
+// domain's detail is kept.
+func flagMessage(err error) string {
+	msg := err.Error()
+	if e, ok := errors.AsType[*paging.BoundError](err); ok {
+		return strings.Replace(msg, e.Error(), fmt.Sprintf("invalid --%s: %q is not %s", e.Bound, e.Value, paging.BoundFormats), 1)
+	}
+	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
+		return strings.Replace(msg, e.Error(), fmt.Sprintf("--page-token belongs to another query: it was made with --limit %d, not %d; repeat that call's flags", e.Token, e.Query), 1)
+	}
+	for _, w := range flagWords {
+		if errors.Is(err, w.sentinel) {
+			msg = strings.Replace(msg, w.sentinel.Error(), w.flag, 1)
+			if w.advice != "" {
+				msg += "; " + w.advice
+			}
+			return msg
+		}
+	}
+	return msg
+}
+
 // AsError turns what the root command returned into the Error main
 // reports. It is the one place that maps errors to codes: a usageError (a
 // command line cobra rejected), then the sentinels of internal/, with
@@ -110,7 +151,7 @@ func AsError(err error) *Error {
 		errors.Is(err, contact.ErrInvalidType),
 		errors.Is(err, activity.ErrInvalidScope),
 		errors.Is(err, activity.ErrInvalidAuthor):
-		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
+		return &Error{Code: CodeUsage, Message: flagMessage(err), Hint: usageHint}
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
 	case errors.Is(err, digisac.ErrUnauthorized):

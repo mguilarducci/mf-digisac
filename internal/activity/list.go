@@ -23,7 +23,7 @@ type ListParams struct {
 	// Exactly one of Contact and Ticket scopes the list.
 	Contact string
 	Ticket  string
-	// Since and Until are --since and --until as given, read by
+	// Since and Until are the Time window bounds as given, read by
 	// paging.Window; "" is its default.
 	Since string
 	Until string
@@ -36,7 +36,7 @@ type ListQuery struct {
 	// list is the noun the query lists: one of the list* constants. The
 	// page token carries it, so one noun never resumes another's pages.
 	list string
-	// author is the --author of messages list, "" for every author and
+	// author is the author filter of the Messages list, "" for every author and
 	// for the other lists.
 	author AuthorFilter
 	tok    paging.Token
