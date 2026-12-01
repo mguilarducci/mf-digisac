@@ -45,7 +45,8 @@ same call with --page-token set to next_page_token; null means the last page.`,
   mf-digisac contacts list --type individual --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if typ != "" {
+			// An explicit --type "" is a mistake, not "every type".
+			if cmd.Flags().Changed("type") {
 				p.Type = contact.Type(typ)
 				if !p.Type.IsValid() {
 					return &usageError{err: fmt.Errorf("invalid --type %q; valid types: %s", typ, joinValues(contact.ValidTypes()))}

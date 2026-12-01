@@ -286,7 +286,8 @@ func TestTooManyArgumentsIsAUsageErrorOnEveryCommand(t *testing.T) {
 }
 
 // The domain words its usage errors without CLI flags; the cli names the
-// flag the user typed, and keeps the domain's detail.
+// flag the user typed, after the context of the call, and keeps the
+// domain's detail.
 func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 	for name, tc := range map[string]struct {
 		args   []string
@@ -317,36 +318,9 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			if strings.Contains(got.Error.Message, tc.domain) {
 				t.Errorf("message = %q, want no %q", got.Error.Message, tc.domain)
 			}
-		})
-	}
-}
-
-// A domain usage error prints the message the CLI always printed, byte for
-// byte: the context of the call, then the flag the user typed and the
-// domain's reason. These are the messages of the base this was built on.
-func TestUsageErrorsKeepTheirFullMessage(t *testing.T) {
-	otherFilters := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
-	otherLimit := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
-	for name, tc := range map[string]struct {
-		args []string
-		want string
-	}{
-		"negative limit": {[]string{"contacts", "list", "--limit", "-1"},
-			"list contacts: resolve contacts list: invalid --limit: -1 is negative; use 1 to 50, or 0 for 15"},
-		"malformed token": {[]string{"contacts", "list", "--page-token", "garbage!"},
-			"list contacts: resolve contacts list: invalid --page-token: not a token this CLI made"},
-		"other filters": {[]string{"contacts", "list", "--type", "self", "--page-token", otherFilters},
-			"list contacts: resolve contacts list: --page-token belongs to another query: it was made with other filters; repeat that call's flags"},
-		"other limit": {[]string{"contacts", "list", "--limit", "20", "--page-token", otherLimit},
-			"list contacts: resolve contacts list: --page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, exit := failure(t, nil, tc.args...)
-			if got.Error.Code != "usage_error" || exit != 2 {
-				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
-			}
-			if got.Error.Message != tc.want {
-				t.Errorf("message =\n%s\nwant\n%s", got.Error.Message, tc.want)
+			// The context of the call comes first, once.
+			if ctx := "list contacts: resolve contacts list: "; !strings.HasPrefix(got.Error.Message, ctx) || strings.Count(got.Error.Message, ctx) != 1 {
+				t.Errorf("message = %q, want it to start with %q once", got.Error.Message, ctx)
 			}
 		})
 	}

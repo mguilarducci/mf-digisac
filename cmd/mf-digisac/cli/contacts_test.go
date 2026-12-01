@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -343,10 +344,14 @@ func TestContactsListPageTokenRoundTrip(t *testing.T) {
 	}
 	queries := srv.RequestedQueries(contactsPath)
 	if got := testutil.PageNumbers(queries); !reflect.DeepEqual(got, []string{"1", "2"}) {
-		t.Errorf("pages = %v, want [1 2], one API call per CLI page", got)
+		t.Fatalf("pages = %v, want [1 2], one API call per CLI page", got)
 	}
-	if queries[1].Get("perPage") != "1" || queries[1].Get("where[serviceId]") != "s1" {
-		t.Errorf("page 2 query = %v, want page 1's filters and limit", queries[1])
+	// The resumed request repeats every filter and the limit: only page moves.
+	opening, resumed := maps.Clone(queries[0]), maps.Clone(queries[1])
+	delete(opening, "page")
+	delete(resumed, "page")
+	if !reflect.DeepEqual(resumed, opening) {
+		t.Errorf("page 2 query = %v, want page 1's %v", resumed, opening)
 	}
 }
 
@@ -407,6 +412,7 @@ func TestContactsListUsageErrors(t *testing.T) {
 		want []string
 	}{
 		"unknown type":      {[]string{"--type", "person"}, []string{`"person"`, "individual, group, broadcast, self"}},
+		"empty type":        {[]string{"--type", ""}, []string{`""`, "individual, group, broadcast, self"}},
 		"negative limit":    {[]string{"--limit", "-1"}, []string{"--limit"}},
 		"malformed token":   {[]string{"--page-token", "garbage!"}, []string{"--page-token"}},
 		"another filter":    {[]string{"--type", "self", "--page-token", tok}, []string{"--page-token"}},

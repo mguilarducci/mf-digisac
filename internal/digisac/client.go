@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -108,8 +110,13 @@ func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p
 	q.Set("page", strconv.Itoa(p.Page))
 	q.Set("perPage", strconv.Itoa(p.PerPage))
 	var res Page[T]
-	if err := c.get(ctx, path+"?"+q.Encode(), &res); err != nil {
+	full := path + "?" + q.Encode()
+	if err := c.get(ctx, full, &res); err != nil {
 		return Page[T]{}, err
+	}
+	// An empty page is "data": []; a page without the array is not one.
+	if res.Data == nil {
+		return Page[T]{}, fmt.Errorf("%w: GET %s: no data array", ErrUnexpectedResponse, shown(full))
 	}
 	return res, nil
 }
@@ -135,7 +142,7 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 // decode reads raw, the body of path, into out.
 func decode(path string, raw []byte, out any) error {
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("%w: GET %s: %w", ErrUnexpectedResponse, path, err)
+		return fmt.Errorf("%w: GET %s: %w", ErrUnexpectedResponse, shown(path), err)
 	}
 	return nil
 }
@@ -145,29 +152,56 @@ func decode(path string, raw []byte, out any) error {
 func (c *Client) fetch(ctx context.Context, path string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
-		return nil, fmt.Errorf("GET %s: build request: %w", path, err)
+		return nil, fmt.Errorf("GET %s: build request: %w", shown(path), err)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	c.tracef("> %s %s\n> Authorization: Bearer ***\n", req.Method, req.URL)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		// The *url.Error from Do already names the method and URL.
-		return nil, fmt.Errorf("%w: %w", ErrNetwork, err)
+		// Not the *url.Error itself: its URL holds the query's values.
+		return nil, fmt.Errorf("%w: GET %s: %w", ErrNetwork, shown(path), unwrapURLError(err))
 	}
 	defer resp.Body.Close()
 	raw, readErr := io.ReadAll(resp.Body)
 	c.tracef("< %s\n%s\n", resp.Status, c.redact(raw))
 	if err := checkStatus(resp, raw); err != nil {
 		if readErr != nil {
-			return nil, fmt.Errorf("GET %s: %w (read response: %w)", path, err, readErr)
+			return nil, fmt.Errorf("GET %s: %w (read response: %w)", shown(path), err, readErr)
 		}
-		return nil, fmt.Errorf("GET %s: %w", path, err)
+		return nil, fmt.Errorf("GET %s: %w", shown(path), err)
 	}
 	if readErr != nil {
-		return nil, fmt.Errorf("%w: GET %s: read response: %w", ErrNetwork, path, readErr)
+		return nil, fmt.Errorf("%w: GET %s: read response: %w", ErrNetwork, shown(path), readErr)
 	}
 	return raw, nil
+}
+
+// shown is path as errors name it: its query keeps its keys, and every value
+// is ***. A value can be what the user searched for, such as a phone number
+// or an e-mail, and errors reach stderr without DIGISAC_DEBUG.
+func shown(path string) string {
+	p, query, ok := strings.Cut(path, "?")
+	if !ok {
+		return path
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return p + "?***"
+	}
+	keys := slices.Sorted(maps.Keys(values))
+	for i, k := range keys {
+		keys[i] = k + "=***"
+	}
+	return p + "?" + strings.Join(keys, "&")
+}
+
+// unwrapURLError is the cause of a *url.Error, without the URL it names.
+func unwrapURLError(err error) error {
+	if ue, ok := err.(*url.Error); ok { //nolint:errorlint // Do returns a *url.Error itself, never wrapped
+		return ue.Err
+	}
+	return err
 }
 
 // redact returns body with every copy of the token replaced by ***, so a

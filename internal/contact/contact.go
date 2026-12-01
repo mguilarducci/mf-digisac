@@ -171,6 +171,13 @@ func (p ListParams) Resolve() (ListQuery, error) {
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", err)
 	}
+	// The list has no Time window: a token with bounds would make the page
+	// report a window the request never sent.
+	if tok.Since != nil || tok.Until != nil {
+		return ListQuery{}, fmt.Errorf("resolve contacts list: %w", &paging.InputError{
+			Input: paging.InputPageToken, Err: paging.ErrTokenMismatch, Reason: "it was made with a time window, and this list has none",
+		})
+	}
 	return ListQuery{params: p, tok: tok}, nil
 }
 

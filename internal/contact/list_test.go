@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
@@ -268,5 +269,21 @@ func TestListRejectsAPageTokenOfAnActivityList(t *testing.T) {
 	_, err := contact.ListParams{PageToken: activity.String()}.Resolve()
 	if !errors.Is(err, paging.ErrTokenMismatch) {
 		t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
+	}
+}
+
+// contacts list has no Time window: a token that carries bounds, even with
+// this list's filters, would make the envelope report a window it never
+// sent.
+func TestListRejectsAPageTokenWithATimeWindow(t *testing.T) {
+	since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	for name, q := range map[string]paging.Query{
+		"since": {PerPage: 15, Since: &since, Filters: map[string]string{}},
+		"until": {PerPage: 15, Until: &since, Filters: map[string]string{}},
+	} {
+		_, err := contact.ListParams{PageToken: paging.Token{Page: 2, Query: q}.String()}.Resolve()
+		if !errors.Is(err, paging.ErrTokenMismatch) {
+			t.Errorf("%s: Resolve = %v, want ErrTokenMismatch", name, err)
+		}
 	}
 }

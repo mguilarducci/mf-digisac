@@ -363,3 +363,37 @@ func TestDecodingAMessageAgainResetsAnUnusableText(t *testing.T) {
 		}
 	}
 }
+
+// --search can hold a phone number or an e-mail: errors, which reach stderr
+// without DIGISAC_DEBUG, show the query's keys but never its values.
+func TestListErrorsLeaveTheQueryValuesOut(t *testing.T) {
+	const secret = "maria@example.com"
+	params := digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}, Search: secret, ServiceID: "s-secret"}
+	failing := statusServer(t, http.StatusInternalServerError, `{"message":"boom"}`)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	undecodable := statusServer(t, http.StatusOK, `{"data":`)
+	for name, url := range map[string]string{"api error": failing.URL, "no response": closed.URL, "bad body": undecodable.URL} {
+		_, err := newClient(t, url, nil).ListContacts(context.Background(), params)
+		if err == nil {
+			t.Fatalf("%s: err = nil, want an error", name)
+		}
+		if msg := err.Error(); strings.Contains(msg, "maria") || strings.Contains(msg, "s-secret") || !strings.Contains(msg, "where[serviceId]=***") {
+			t.Errorf("%s: err = %q, want the query's keys with its values as ***", name, msg)
+		}
+	}
+}
+
+func TestAListResponseWithoutADataArrayIsUnexpected(t *testing.T) {
+	for _, body := range []string{`{}`, `{"data":null}`, `{"lastPage":1}`} {
+		srv := statusServer(t, http.StatusOK, body)
+		_, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}})
+		if !errors.Is(err, digisac.ErrUnexpectedResponse) {
+			t.Errorf("%s: err = %v, want ErrUnexpectedResponse", body, err)
+		}
+	}
+	srv := statusServer(t, http.StatusOK, `{"data":[]}`)
+	if _, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}}); err != nil {
+		t.Errorf(`{"data":[]}: err = %v, want an empty page`, err)
+	}
+}
