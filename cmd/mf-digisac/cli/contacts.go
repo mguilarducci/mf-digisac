@@ -59,8 +59,6 @@ same call with --page-token set to next_page_token; null means the last page.`,
 	}
 	cmd.Flags().StringVar(&p.Service, "service", "", "Only the Contacts of this Service `id`")
 	cmd.Flags().StringVar(&p.Search, "search", "", "Only the Contacts whose names, phone, e-mail or handle hold this `text`, ignoring case")
-	// --type is nil until given: an explicit --type "" is no Type, not
-	// "every type".
 	cmd.Flags().Var(optionalFlag[contact.Type]{&p.Type}, "type", "Only the Contacts of this type: "+joinValues(contact.ValidTypes()))
 	addPageFlags(cmd, &p.Limit, &p.PageToken)
 	addViewFlags(cmd)
