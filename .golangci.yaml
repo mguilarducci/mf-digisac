@@ -273,6 +273,18 @@ linters:
       extra-ignore-sigs:
         # Already names the plugin; callers add context where it helps.
         - registry.ValidateName(
+      # The domain packages and app give their errors their context once,
+      # closest to the operation, so a caller returns them as they are
+      # instead of adding the same prefix again. digisac, auth and config
+      # make no such promise: their errors are still wrapped.
+      ignore-package-globs:
+        - github.com/mguilarducci/mf-digisac/internal/app
+        - github.com/mguilarducci/mf-digisac/internal/contact
+        - github.com/mguilarducci/mf-digisac/internal/activity
+        - github.com/mguilarducci/mf-digisac/internal/user
+        - github.com/mguilarducci/mf-digisac/internal/paging
+      ignore-interface-regexps:
+        - ^github\.com/mguilarducci/mf-digisac/internal/(contact|activity|user)\.
   exclusions:
     presets:
       - comments

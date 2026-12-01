@@ -45,6 +45,9 @@ func NewRootCmd() *cobra.Command {
 	}
 	cmd.PersistentFlags().StringP("output", "o", "table", "Output format: table or json")
 	cmd.AddCommand(newVersionCmd(), newAuthCmd())
+	// --help prints each example as written: make it run the name the user
+	// runs.
+	runExamplesAs(cmd, cmd.DisplayName())
 	return cmd
 }
 
