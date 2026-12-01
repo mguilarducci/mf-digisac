@@ -308,8 +308,8 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 			[]string{"contacts", "list", "--limit", "20", "--page-token", token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)},
 			[]string{"--page-token belongs to another query: it was made with --limit 15, not 20", "repeat that call's flags"}, "does not match this query",
 		},
-		// The window messages are the ones the CLI printed before the domain
-		// stopped naming flags, byte for byte.
+		// The domain words a window error without flags; the cli names the
+		// flag the user typed.
 		"bad since":         {[]string{"comments", "list", "--contact", listContact, "--since", "yesterday"}, []string{`invalid time window: --since "yesterday" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --since"},
 		"bad until":         {[]string{"comments", "list", "--contact", listContact, "--until", "soon"}, []string{`invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`}, "invalid --until"},
 		"since after until": {[]string{"comments", "list", "--contact", listContact, "--since", "2026-11-03", "--until", "2026-11-01"}, []string{"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"}, "invalid --since"},

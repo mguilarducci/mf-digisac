@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
@@ -27,7 +28,7 @@ func TestListMessagesSendsTheWhereItIsGiven(t *testing.T) {
 	}
 	got := url.Values{}
 	for k, v := range srv.RequestedQueries("/api/v1/messages")[0] {
-		if k != "where[contactId]" && k != "where[timestamp][$gte]" && k != "where[timestamp][$lt]" && len(k) > 6 && k[:6] == "where[" {
+		if k != "where[contactId]" && k != "where[timestamp][$gte]" && k != "where[timestamp][$lt]" && strings.HasPrefix(k, "where[") {
 			got[k] = v
 		}
 	}
