@@ -162,22 +162,6 @@ func TestTimelinePagesWithTheToken(t *testing.T) {
 	}
 }
 
-// messages get agrees with the Timeline: a record whose type has the
-// wrong JSON type is a Message, its type unknown{<raw>}.
-// A type of the wrong JSON type prints null, like every other enum:
-// unknown{<raw>} is only for a well-typed value the CLI does not know. The
-// record is still a Message.
-func TestGetMessageOfAWrongTypedTypeIsAMessageOfANullType(t *testing.T) {
-	svc, _ := newService(t, testutil.Routes{"/api/v1/messages/7f8c2b1e-0000-4000-8000-000000007831": {"": `{"id":"x1","timestamp":"2026-11-20T13:00:00Z","type":7,"isComment":false}`}})
-	m, err := svc.GetMessage(context.Background(), "7f8c2b1e-0000-4000-8000-000000007831")
-	if err != nil {
-		t.Fatalf("GetMessage: %v", err)
-	}
-	if m.Type != nil {
-		t.Errorf("type = %q, want null", *m.Type)
-	}
-}
-
 // The API leaves a false flag out, so a record without isComment is a
 // Message on the Timeline; only an explicit null makes its kind unknown.
 func TestTimelineReadsAnAbsentIsCommentAsFalse(t *testing.T) {

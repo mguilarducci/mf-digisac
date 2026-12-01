@@ -297,6 +297,19 @@ func TestGetMessagePrintsNullEnumsAsNull(t *testing.T) {
 	}
 }
 
+// A type of the wrong JSON type prints null, like every other enum:
+// unknown{<raw>} is only for a well-typed value the CLI does not know. The
+// record is still a Message.
+func TestGetMessageOfAWrongTypedTypeIsAMessageOfANullType(t *testing.T) {
+	got, err := getMessage(t, msg(`"type":7`))
+	if err != nil {
+		t.Fatalf("GetMessage: %v", err)
+	}
+	if got.Type != nil {
+		t.Errorf("type = %q, want null", *got.Type)
+	}
+}
+
 // A reaction is a Message of type reaction with its parent message.
 func TestGetMessageOfAReactionHasItsParentMessage(t *testing.T) {
 	got, err := getMessage(t, msg(`"type":"reaction","text":"👍","reactionParentMessageId":"m0"`))
