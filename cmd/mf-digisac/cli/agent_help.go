@@ -164,6 +164,21 @@ func (t agentHelpTables) guidanceFor(cmd *cobra.Command) string {
 // "may I run it unprompted?", and the answer is no for all of them either
 // way. The drill-down into each verb gives its own audience.
 func (t agentHelpTables) audienceNote(cmd *cobra.Command) string {
+	verbs := t.verbsNote(cmd)
+	// An unclassified noun is user-owned whatever its verbs are: its note
+	// keeps that audience and summarizes the verbs apart.
+	if _, classified := t.classes[commandPath(cmd)]; !classified && verbs != "" {
+		return string(audienceUserOwned) + "; verbs: " + verbs
+	}
+	if verbs != "" {
+		return verbs
+	}
+	return string(t.classify(cmd).audience)
+}
+
+// verbsNote is "read-only except: <verbs>" for a noun with both read-only
+// verbs and verbs that are not, else "".
+func (t agentHelpTables) verbsNote(cmd *cobra.Command) string {
 	var readOnly, writes []string
 	for _, sub := range advertised(cmd) {
 		if t.classify(sub).audience == audienceReadOnly {
@@ -175,7 +190,7 @@ func (t agentHelpTables) audienceNote(cmd *cobra.Command) string {
 	if len(readOnly) > 0 && len(writes) > 0 {
 		return string(audienceReadOnly) + " except: " + strings.Join(writes, ", ")
 	}
-	return string(t.classify(cmd).audience)
+	return ""
 }
 
 // advertised lists the children of cmd that agent-help shows: every one but
@@ -193,9 +208,10 @@ func advertised(cmd *cobra.Command) []*cobra.Command {
 
 // agentHelpTop is the bare agent-help page.
 type agentHelpTop struct {
-	Overview string             `json:"overview"`
-	Commands []agentHelpEntry   `json:"commands"`
-	Errors   []agentHelpErrCode `json:"errors"`
+	Overview    string             `json:"overview"`
+	Commands    []agentHelpEntry   `json:"commands"`
+	ErrorOutput agentHelpErrOutput `json:"error_output"`
+	Errors      []agentHelpErrCode `json:"errors"`
 	// root is the root's display name, for the drill-in lines of the text.
 	root string
 }
@@ -207,6 +223,21 @@ type agentHelpEntry struct {
 	Audience     string `json:"audience"`
 	AudienceNote string `json:"audience_note"`
 	Listed       bool   `json:"listed"`
+}
+
+// agentHelpErrOutput is how a failure is reported: where, in what shape,
+// and which field to branch on.
+type agentHelpErrOutput struct {
+	Stream   string `json:"stream"`
+	Envelope string `json:"envelope"`
+	BranchOn string `json:"branch_on"`
+}
+
+// errorOutput is the error contract main keeps (ADR 0002).
+var errorOutput = agentHelpErrOutput{
+	Stream:   "stderr",
+	Envelope: `{"error":{"code","message","hint"}}`,
+	BranchOn: "code",
 }
 
 type agentHelpErrCode struct {
@@ -236,8 +267,11 @@ type agentHelpFlag struct {
 	Name      string `json:"name"`
 	Shorthand string `json:"shorthand"`
 	Type      string `json:"type"`
-	Default   string `json:"default"`
-	Usage     string `json:"usage"`
+	// Arg is the argument's placeholder as --help shows it: the usage's
+	// `backticked` word, else the type; empty for a bool.
+	Arg     string `json:"arg"`
+	Default string `json:"default"`
+	Usage   string `json:"usage"`
 }
 
 func (t agentHelpTables) entries(cmd *cobra.Command) []agentHelpEntry {
@@ -257,10 +291,11 @@ func (t agentHelpTables) entries(cmd *cobra.Command) []agentHelpEntry {
 
 func (t agentHelpTables) top(root *cobra.Command) agentHelpTop {
 	top := agentHelpTop{
-		Overview: fmt.Sprintf(agentHelpOverview, root.DisplayName()),
-		Commands: t.entries(root),
-		Errors:   []agentHelpErrCode{},
-		root:     root.DisplayName(),
+		Overview:    fmt.Sprintf(agentHelpOverview, root.DisplayName()),
+		Commands:    t.entries(root),
+		ErrorOutput: errorOutput,
+		Errors:      []agentHelpErrCode{},
+		root:        root.DisplayName(),
 	}
 	for _, c := range codes {
 		top.Errors = append(top.Errors, agentHelpErrCode{Code: c.Code, ExitCode: c.Exit, Meaning: runAs(c.Meaning, root.DisplayName())})
@@ -269,6 +304,9 @@ func (t agentHelpTables) top(root *cobra.Command) agentHelpTop {
 }
 
 func (t agentHelpTables) command(cmd *cobra.Command) agentHelpCommand {
+	// cobra adds -h/--help to a command only when it executes it: add it
+	// here, so every command lists it as agent-help agent-help does.
+	cmd.InitDefaultHelpFlag()
 	return agentHelpCommand{
 		Command:        cmd.CommandPath(),
 		Path:           commandPath(cmd),
@@ -301,12 +339,14 @@ func flagList(fs *pflag.FlagSet) []agentHelpFlag {
 		if f.Hidden {
 			return
 		}
+		arg, usage := pflag.UnquoteUsage(f)
 		out = append(out, agentHelpFlag{
 			Name:      f.Name,
 			Shorthand: f.Shorthand,
 			Type:      f.Value.Type(),
+			Arg:       arg,
 			Default:   f.DefValue,
-			Usage:     f.Usage,
+			Usage:     usage,
 		})
 	})
 	return out
@@ -352,8 +392,8 @@ func (p agentHelpTop) text() string {
 			}
 		}
 	}
-	b.WriteString("\nErrors: one JSON line on stderr, {\"error\":{\"code\",\"message\",\"hint\"}}.\n")
-	b.WriteString("Branch on code, never on message:\n")
+	fmt.Fprintf(&b, "\nErrors: one JSON line on %s, %s.\n", p.ErrorOutput.Stream, p.ErrorOutput.Envelope)
+	fmt.Fprintf(&b, "Branch on %s, never on message:\n", p.ErrorOutput.BranchOn)
 	width = 0
 	for _, e := range p.Errors {
 		width = max(width, len(e.Code))
@@ -406,8 +446,8 @@ func flagsText(flags []agentHelpFlag) string {
 		if f.Shorthand != "" {
 			name = "-" + f.Shorthand + ", --" + f.Name
 		}
-		if f.Type != "bool" {
-			name += " " + f.Type
+		if f.Arg != "" {
+			name += " " + f.Arg
 		}
 		names[i] = name
 		width = max(width, len(name))

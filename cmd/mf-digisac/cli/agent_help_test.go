@@ -111,20 +111,28 @@ func TestAgentHelpGuidanceIsInheritedAndKeptOutOfHelp(t *testing.T) {
 }
 
 // runAgentHelpOn runs agent-help with tables on a made-up tree: contacts
-// (read-only, plus an unclassified verb named purge), messages (read-only
-// except download), and an unclassified noun named secret.
+// (read-only, plus an unclassified verb named purge; list takes --service
+// `id`), messages (read-only except download), an unclassified noun named
+// files with a read-only verb and an unclassified one, and an unclassified
+// noun named secret.
 func runAgentHelpOn(t *testing.T, tables agentHelpTables, args ...string) string {
 	t.Helper()
+	isolate(t, nil)
 	leaf := func(name string) *cobra.Command {
 		return &cobra.Command{Use: name, Short: name + " short", RunE: func(*cobra.Command, []string) error { return nil }}
 	}
 	root := &cobra.Command{Use: "digisac", SilenceErrors: true, SilenceUsage: true}
 	root.SetFlagErrorFunc(flagError)
+	root.PersistentFlags().Bool("json", false, "Print JSON")
 	contacts := &cobra.Command{Use: "contacts", Short: "Read Contacts"}
-	contacts.AddCommand(leaf("list"), leaf("get"), leaf("purge"))
+	list := leaf("list")
+	list.Flags().String("service", "", "Keep the contacts of the service `id`")
+	contacts.AddCommand(list, leaf("get"), leaf("purge"))
+	files := &cobra.Command{Use: "files", Short: "Read Files"}
+	files.AddCommand(leaf("list"), leaf("purge"))
 	messages := &cobra.Command{Use: "messages", Short: "Read Messages"}
 	messages.AddCommand(leaf("list"), leaf("get"), leaf("download"))
-	root.AddCommand(contacts, messages, leaf("secret"), newAgentHelpCmdWith(tables))
+	root.AddCommand(contacts, messages, files, leaf("secret"), newAgentHelpCmdWith(tables))
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetArgs(append([]string{"agent-help"}, args...))
@@ -143,6 +151,7 @@ var madeUpClasses = map[string]classification{
 	"messages list":     {audienceReadOnly, false},
 	"messages get":      {audienceReadOnly, false},
 	"messages download": {audienceTaskDriven, false},
+	"files list":        {audienceReadOnly, false},
 }
 
 func TestAgentHelpListsTheListedCommandsWithTheirAudience(t *testing.T) {
@@ -159,7 +168,7 @@ func TestAgentHelpListsTheListedCommandsWithTheirAudience(t *testing.T) {
 
 func TestAnUnclassifiedCommandIsUserOwnedAndUnlisted(t *testing.T) {
 	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses})
-	if want := "the user's, suggest and don't run:\n    secret\n"; !strings.Contains(got, want) {
+	if want := "the user's, suggest and don't run:\n    files · secret\n"; !strings.Contains(got, want) {
 		t.Errorf("stdout lacks %q:\n%s", want, got)
 	}
 	if got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "secret"); !strings.Contains(got, "Audience: user-owned\n") {
@@ -171,6 +180,87 @@ func TestAMixedNounShowsItsAudienceOnOneLine(t *testing.T) {
 	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "messages")
 	if want := "Audience: read-only except: download\n"; !strings.Contains(got, want) {
 		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+// An unclassified noun is user-owned whatever its verbs are; the note
+// summarizes them apart, so a read-only verb doesn't make the noun look safe.
+func TestAnUnclassifiedMixedNounKeepsItsUserOwnedAudience(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "files")
+	if want := "Audience: user-owned; verbs: read-only except: purge\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+}
+
+func TestAgentHelpFlagsUseTheirArgumentPlaceholder(t *testing.T) {
+	got := runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "contacts", "list")
+	if want := "--service id   Keep the contacts of the service id\n"; !strings.Contains(got, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, got)
+	}
+	if strings.Contains(got, "`") {
+		t.Errorf("stdout keeps pflag's backticks:\n%s", got)
+	}
+	var page struct {
+		Flags []struct {
+			Name  string `json:"name"`
+			Arg   string `json:"arg"`
+			Usage string `json:"usage"`
+		} `json:"flags"`
+	}
+	if err := json.Unmarshal([]byte(runAgentHelpOn(t, agentHelpTables{classes: madeUpClasses}, "contacts", "list", "--json")), &page); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range page.Flags {
+		if f.Name == "service" && (f.Arg != "id" || f.Usage != "Keep the contacts of the service id") {
+			t.Errorf("service flag = %+v, want arg id and the usage without backticks", f)
+		}
+	}
+}
+
+func TestAgentHelpForOneCommandListsItsHelpFlag(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "auth", "login", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page struct {
+		Flags []struct {
+			Name string `json:"name"`
+		} `json:"flags"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &page); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range page.Flags {
+		names = append(names, f.Name)
+	}
+	if !slices.Contains(names, "help") {
+		t.Errorf("flags = %v, want help among them as in agent-help agent-help", names)
+	}
+}
+
+func TestAgentHelpJSONCarriesTheErrorContract(t *testing.T) {
+	stdout, _, err := run(t, nil, "", "agent-help", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		ErrorOutput struct {
+			Stream   string `json:"stream"`
+			Envelope string `json:"envelope"`
+			BranchOn string `json:"branch_on"`
+		} `json:"error_output"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := struct {
+		Stream   string `json:"stream"`
+		Envelope string `json:"envelope"`
+		BranchOn string `json:"branch_on"`
+	}{"stderr", `{"error":{"code","message","hint"}}`, "code"}
+	if got.ErrorOutput != want {
+		t.Errorf("error_output = %+v, want %+v", got.ErrorOutput, want)
 	}
 }
 
@@ -278,8 +368,8 @@ func TestAgentHelpJSONForOneCommand(t *testing.T) {
 	if !strings.Contains(got.Examples, "mf-digisac auth login --url") {
 		t.Errorf("examples = %q", got.Examples)
 	}
-	if len(got.Flags) != 1 || got.Flags[0].Name != "url" || got.Flags[0].Type != "string" {
-		t.Errorf("flags = %+v, want only url (string)", got.Flags)
+	if len(got.Flags) != 2 || got.Flags[0].Name != "help" || got.Flags[1].Name != "url" || got.Flags[1].Type != "string" {
+		t.Errorf("flags = %+v, want help and url (string)", got.Flags)
 	}
 	if len(got.InheritedFlags) != 1 || got.InheritedFlags[0].Name != "json" {
 		t.Errorf("inherited flags = %+v, want only json", got.InheritedFlags)

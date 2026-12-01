@@ -43,7 +43,7 @@ var codes = []codeInfo{
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
 	{CodeAPIError, 1, "any other non-2xx answer from the API"},
-	{CodeNetworkError, 1, "a request that got no answer"},
+	{CodeNetworkError, 1, "a request that got no answer, or an answer whose body could not be read"},
 	{CodeUnexpectedResponse, 1, "an answer whose shape the CLI cannot read"},
 	{CodeError, 1, "a runtime failure no other code names"},
 }

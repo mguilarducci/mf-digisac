@@ -21,8 +21,10 @@ From a checkout: `mise run install`.
 
 ## Use
 
-Every command prints JSON on stdout; a failure prints one JSON error line on
-stderr and exits non-zero (`2` usage, `4` no credentials, `1` otherwise).
+Every command prints JSON on stdout, except `agent-help`, which prints text
+unless you pass `--json`, so scripts call `agent-help --json`. A failure
+prints one JSON error line on stderr and exits non-zero (`2` usage, `4` no
+credentials, `1` otherwise).
 The examples run the standalone `mf-digisac`; through mf, run `mf digisac`
 instead.
 
