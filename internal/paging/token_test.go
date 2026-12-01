@@ -80,6 +80,7 @@ func TestResumeRejectsATokenOfAnotherQuery(t *testing.T) {
 	token := first(t, query()).Next().String()
 	for name, change := range map[string]func(*paging.Query){
 		"another limit":     func(q *paging.Query) { q.PerPage = new(50) },
+		"a dropped limit":   func(q *paging.Query) { q.PerPage = nil },
 		"another filter":    func(q *paging.Query) { q.Filters["type"] = "self" },
 		"an added filter":   func(q *paging.Query) { q.Filters["service"] = "s1" },
 		"a removed filter":  func(q *paging.Query) { delete(q.Filters, "search") },
@@ -93,6 +94,20 @@ func TestResumeRejectsATokenOfAnotherQuery(t *testing.T) {
 		}
 		noFlag(t, err)
 	}
+}
+
+// nil is no page size: a token made without one resumes only without one.
+func TestATokenWithoutAPageSizeResumesOnlyWithoutOne(t *testing.T) {
+	token := first(t, paging.Query{}).Next().String()
+	if _, err := paging.Resume(token, paging.Query{}); err != nil {
+		t.Errorf("no page size: error = %v, want nil", err)
+	}
+	_, err := paging.Resume(token, paging.Query{PerPage: new(15)})
+	var mismatch *paging.LimitMismatchError
+	if !errors.As(err, &mismatch) || mismatch.Token != nil || mismatch.Query == nil || *mismatch.Query != 15 {
+		t.Errorf("an added limit: error = %#v, want a LimitMismatchError from none to 15", err)
+	}
+	noFlag(t, err)
 }
 
 func TestNoFiltersMatchesAnEmptyFilterSet(t *testing.T) {
