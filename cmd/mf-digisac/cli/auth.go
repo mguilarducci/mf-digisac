@@ -116,15 +116,6 @@ func newAuthStatusCmd() *cobra.Command {
 	}
 }
 
-// authStatusFields is user's Status field list, as the renderer reads it.
-func authStatusFields() []field[user.Status] {
-	var out []field[user.Status]
-	for _, f := range user.StatusFields() {
-		out = append(out, field[user.Status]{name: f.Name, concise: f.Concise, value: f.Value})
-	}
-	return out
-}
-
 func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	creds, err := auth.Current()
 	if err != nil {

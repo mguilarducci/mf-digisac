@@ -12,7 +12,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/mguilarducci/mf-digisac/internal/activity"
+	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/user"
 )
 
 func printJSON(w io.Writer, v any) error {
@@ -31,6 +34,55 @@ type field[T any] struct {
 	name    string
 	concise bool
 	value   func(T) any
+}
+
+// activityFields turns an Activity field list into the renderer's.
+func activityFields[T any](fs []activity.Field[T]) []field[T] {
+	out := make([]field[T], 0, len(fs))
+	for _, f := range fs {
+		out = append(out, field[T]{name: f.Name, concise: f.Concise, value: f.Value})
+	}
+	return out
+}
+
+// commentFields is the domain's field list, as the renderer reads it.
+func commentFields() []field[activity.Comment] {
+	return activityFields(activity.CommentFields())
+}
+
+// eventFields is the domain's field list, as the renderer reads it.
+func eventFields() []field[activity.Event] {
+	return activityFields(activity.EventFields())
+}
+
+// messageFields is the domain's field list of messages list, as the
+// renderer reads it.
+func messageFields() []field[activity.Message] {
+	return activityFields(activity.MessageFields())
+}
+
+// messageGetFields is the domain's field list of messages get, as the
+// renderer reads it.
+func messageGetFields() []field[activity.Message] {
+	return activityFields(activity.MessageGetFields())
+}
+
+// contactFields is a domain field list, as the renderer reads it.
+func contactFields(fields []contact.Field) []field[contact.Contact] {
+	var out []field[contact.Contact]
+	for _, f := range fields {
+		out = append(out, field[contact.Contact]{name: f.Name, concise: f.Concise, value: f.Value})
+	}
+	return out
+}
+
+// authStatusFields is user's Status field list, as the renderer reads it.
+func authStatusFields() []field[user.Status] {
+	var out []field[user.Status]
+	for _, f := range user.StatusFields() {
+		out = append(out, field[user.Status]{name: f.Name, concise: f.Concise, value: f.Value})
+	}
+	return out
 }
 
 // addViewFlags adds --detailed and --fields to a command that prints a

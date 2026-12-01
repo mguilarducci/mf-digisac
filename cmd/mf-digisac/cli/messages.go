@@ -218,15 +218,3 @@ func writeFile(dir, name string, content io.Reader, clobber bool) error {
 	}
 	return nil
 }
-
-// messageFields is the domain's field list of messages list, as the
-// renderer reads it.
-func messageFields() []field[activity.Message] {
-	return activityFields(activity.MessageFields())
-}
-
-// messageGetFields is the domain's field list of messages get, as the
-// renderer reads it.
-func messageGetFields() []field[activity.Message] {
-	return activityFields(activity.MessageGetFields())
-}

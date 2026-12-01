@@ -121,12 +121,3 @@ func runContactsGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 	}
 	return printObject(stdout, c, fields)
 }
-
-// contactFields is a domain field list, as the renderer reads it.
-func contactFields(fields []contact.Field) []field[contact.Contact] {
-	var out []field[contact.Contact]
-	for _, f := range fields {
-		out = append(out, field[contact.Contact]{name: f.Name, concise: f.Concise, value: f.Value})
-	}
-	return out
-}

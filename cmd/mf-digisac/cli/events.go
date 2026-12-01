@@ -119,8 +119,3 @@ func runEventsGet(ctx context.Context, stdout, debug io.Writer, id string, field
 	}
 	return printObject(stdout, e, fields)
 }
-
-// eventFields is the domain's field list, as the renderer reads it.
-func eventFields() []field[activity.Event] {
-	return activityFields(activity.EventFields())
-}

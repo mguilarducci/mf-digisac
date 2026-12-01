@@ -119,20 +119,6 @@ func runCommentsGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 	return printObject(stdout, c, fields)
 }
 
-// commentFields is the domain's field list, as the renderer reads it.
-func commentFields() []field[activity.Comment] {
-	return activityFields(activity.CommentFields())
-}
-
-// activityFields turns an Activity field list into the renderer's.
-func activityFields[T any](fs []activity.Field[T]) []field[T] {
-	out := make([]field[T], 0, len(fs))
-	for _, f := range fs {
-		out = append(out, field[T]{name: f.Name, concise: f.Concise, value: f.Value})
-	}
-	return out
-}
-
 // addScopeFlags adds --contact and --ticket, of which an Activity list takes
 // exactly one (checkScope).
 func addScopeFlags(cmd *cobra.Command, contact, ticket *string) {
