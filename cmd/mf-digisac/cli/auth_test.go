@@ -42,7 +42,10 @@ func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v: %v", args, err)
 			}
-			for _, leak := range []string{"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print", testutil.FakeToken} {
+			for _, leak := range []string{
+				"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print",
+				"password", "pw_should_not_print", "accessToken", "secret_should_not_print", testutil.FakeToken,
+			} {
 				if strings.Contains(stdout+stderr, leak) {
 					t.Errorf("output contains %q:\nstdout=%s\nstderr=%s", leak, stdout, stderr)
 				}
