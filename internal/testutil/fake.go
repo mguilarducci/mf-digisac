@@ -1,0 +1,84 @@
+package testutil
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync"
+	"testing"
+)
+
+// FakeToken is the only token the fake Digisac API accepts.
+const FakeToken = "tok_abcdefghijklmnop"
+
+// Routes maps each path of the fake API to its responses, keyed by the page
+// query parameter; a request without one is answered from the "" key.
+type Routes map[string]map[string]string
+
+// FakeServer is a fake Digisac API serving Routes. It records the query of
+// every request it answers, per path.
+type FakeServer struct {
+	*httptest.Server
+
+	routes Routes
+
+	mu      sync.Mutex
+	queries map[string][]url.Values
+}
+
+// RequestedQueries returns the queries (where, order, include, page,
+// perPage…) of the requests to path served so far, in order.
+func (f *FakeServer) RequestedQueries(path string) []url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]url.Values(nil), f.queries[path]...)
+}
+
+// PageNumbers returns the page parameter of each query, in order.
+func PageNumbers(queries []url.Values) []string {
+	pages := make([]string, len(queries))
+	for i, q := range queries {
+		pages[i] = q.Get("page")
+	}
+	return pages
+}
+
+// NewFakeDigisac serves the union of routes, each path in a later Routes
+// replacing the same path in an earlier one. Requests without
+// "Authorization: Bearer <FakeToken>" get 401; an unknown path or page gets
+// 404. The server closes when the test ends.
+func NewFakeDigisac(t *testing.T, routes ...Routes) *FakeServer {
+	t.Helper()
+	f := &FakeServer{routes: Routes{}, queries: map[string][]url.Values{}}
+	for _, r := range routes {
+		for path, pages := range r {
+			f.routes[path] = pages
+		}
+	}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+FakeToken {
+			http.Error(w, `{"message":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		pages, ok := f.routes[r.URL.Path]
+		if !ok || r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query()
+		f.mu.Lock()
+		f.queries[r.URL.Path] = append(f.queries[r.URL.Path], q)
+		f.mu.Unlock()
+		body, ok := pages[q.Get("page")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(f.Close)
+	return f
+}

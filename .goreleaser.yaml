@@ -21,7 +21,7 @@ builds:
     mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
       - -s -w
-      - -X github.com/mguilarducci/mf-digisac/internal/cli.Version={{.Version}}
+      - -X github.com/mguilarducci/mf-digisac/cmd/mf-digisac/cli.Version={{.Version}}
 
 archives:
   - id: mf-digisac
