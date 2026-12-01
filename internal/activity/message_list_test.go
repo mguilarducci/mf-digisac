@@ -202,3 +202,23 @@ func TestAuthorFilterIsNotAuthorKind(t *testing.T) {
 		t.Error("digisac is a valid AuthorFilter; it is only an AuthorKind")
 	}
 }
+
+// An author filter that is no AuthorFilter is refused before any request,
+// with an *AuthorError holding the value given. An empty one is every
+// author.
+func TestMessageListRefusesAnAuthorThatIsNoAuthorFilter(t *testing.T) {
+	for _, author := range []activity.AuthorFilter{"digisac", "Bot", " user"} {
+		p := activity.MessageListParams{ListParams: scoped(window, contactID, ""), Author: author}
+		_, err := p.Resolve(time.Now())
+		e, ok := errors.AsType[*activity.AuthorError](err)
+		if !ok || !errors.Is(err, activity.ErrInvalidAuthor) {
+			t.Fatalf("%q: Resolve = %v, want an *AuthorError that is ErrInvalidAuthor", author, err)
+		}
+		if e.Value != author {
+			t.Errorf("Value = %q, want %q", e.Value, author)
+		}
+	}
+	if _, err := (activity.MessageListParams{ListParams: scoped(window, contactID, "")}).Resolve(time.Now()); err != nil {
+		t.Errorf("no author: Resolve = %v, want nil", err)
+	}
+}

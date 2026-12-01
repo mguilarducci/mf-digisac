@@ -119,6 +119,7 @@ var usageSentinels = []usageSentinel{
 	{paging.ErrInvalidWindow, wordWindow},
 	{activity.ErrInvalidScope, wordScope},
 	{contact.ErrInvalidType, wordType},
+	{activity.ErrInvalidAuthor, wordAuthor},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
@@ -238,6 +239,16 @@ func wordType(err error) (string, error) {
 		return "", nil
 	}
 	return fmt.Sprintf("invalid --type %q; valid types: %s", e.Value, joinValues(contact.ValidTypes())), e
+}
+
+// wordAuthor words an --author that is no AuthorFilter
+// (*activity.AuthorError), with the valid ones.
+func wordAuthor(err error) (string, error) {
+	e, ok := errors.AsType[*activity.AuthorError](err)
+	if !ok {
+		return "", nil
+	}
+	return fmt.Sprintf("invalid --author %q; valid authors: %s", e.Value, joinValues(activity.ValidAuthorFilters())), e
 }
 
 // AsError turns what the root command returned into the Error main

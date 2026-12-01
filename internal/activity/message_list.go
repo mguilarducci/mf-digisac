@@ -2,6 +2,7 @@ package activity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -29,6 +30,20 @@ func ValidAuthorFilters() []AuthorFilter {
 // IsValid reports whether f is a known AuthorFilter.
 func (f AuthorFilter) IsValid() bool { return slices.Contains(ValidAuthorFilters(), f) }
 
+// ErrInvalidAuthor is an author filter that is no AuthorFilter, as an
+// *AuthorError.
+var ErrInvalidAuthor = errors.New("invalid author filter")
+
+// AuthorError is an author filter that is no AuthorFilter: Value is the one
+// given. It is ErrInvalidAuthor.
+type AuthorError struct {
+	Value AuthorFilter
+}
+
+func (e *AuthorError) Error() string { return fmt.Sprintf("%s %q", ErrInvalidAuthor, e.Value) }
+
+func (e *AuthorError) Unwrap() error { return ErrInvalidAuthor }
+
 // MessageListParams is what messages list asks for: a list of Activities,
 // optionally of one author only ("" is every author).
 type MessageListParams struct {
@@ -47,9 +62,12 @@ type MessageQuery struct {
 }
 
 // Resolve is ListParams.ResolveComments for ListMessages, with the author
-// kept in the page token. The caller checks Author against
-// ValidAuthorFilters, as the cli checks --author.
+// kept in the page token. An Author that is no AuthorFilter is
+// ErrInvalidAuthor.
 func (p MessageListParams) Resolve(now time.Time) (MessageQuery, error) {
+	if p.Author != "" && !p.Author.IsValid() {
+		return MessageQuery{}, fmt.Errorf("resolve list: %w", &AuthorError{Value: p.Author})
+	}
 	filters := p.filters()
 	if p.Author != "" {
 		filters["author"] = string(p.Author)
