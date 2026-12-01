@@ -23,6 +23,7 @@ func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
 		"read-only",
 		"Never call the Digisac API directly",
 		"never read the saved token",
+		"Read a conversation with `digisac timeline list`",
 		"read-only, safe to run:\n    agent-help · version\n",
 		"the user's, suggest and don't run:\n    auth\n",
 	} {
