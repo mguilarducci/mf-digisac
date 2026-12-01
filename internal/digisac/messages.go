@@ -162,6 +162,10 @@ const (
 	TypeBotAction = "bot_action"
 )
 
+// TypeComment is the record type of a comment. A comment may also come as
+// another type with isComment true.
+const TypeComment = "comment"
+
 // EventTypes is the one list of the record types that are events, which
 // both list filters and the domain's classification read.
 func EventTypes() []string { return []string{TypeTicket, TypeSummary, TypeBotAction} }
@@ -230,7 +234,7 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	switch p.Kind {
 	case RecordComments:
 		q.Set("where[$or][0][isComment]", "true")
-		q.Set("where[$or][1][type]", "comment")
+		q.Set("where[$or][1][type]", TypeComment)
 		for i, t := range EventTypes() {
 			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
 		}
@@ -240,7 +244,7 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 		}
 	case RecordMessages:
 		q.Set("where[isComment]", "false")
-		for i, t := range append([]string{"comment"}, EventTypes()...) {
+		for i, t := range append([]string{TypeComment}, EventTypes()...) {
 			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
 		}
 		setAuthor(q, p.Author)

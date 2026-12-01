@@ -157,7 +157,7 @@ func (s *service) get(ctx context.Context, id string) (digisac.Message, error) {
 // isComment tells a Comment record: isComment true, or type comment, and
 // not an Event, whose type wins over the mark, so no record is both.
 func isComment(w digisac.Message) bool {
-	return (w.IsComment.Value() || w.Type.Value() == "comment") && !isEvent(w)
+	return (w.IsComment.Value() || w.Type.Value() == digisac.TypeComment) && !isEvent(w)
 }
 
 func commentFromWire(w digisac.Message) (Comment, error) {
