@@ -158,7 +158,7 @@ type ListParams struct {
 
 // ErrInvalidType is a Type filter that is not one of ValidTypes, a usage
 // error like paging's.
-var ErrInvalidType = errors.New("invalid --type")
+var ErrInvalidType = errors.New("invalid contact type")
 
 // ListQuery is a contacts list call checked and resolved to the page it
 // fetches. Only ListParams.Resolve makes one.

@@ -40,7 +40,7 @@ var recordAuthors = map[AuthorFilter]digisac.RecordAuthor{
 
 // ErrInvalidAuthor is an Author filter that is not one of
 // ValidAuthorFilters, a usage error like paging's.
-var ErrInvalidAuthor = errors.New("invalid --author")
+var ErrInvalidAuthor = errors.New("invalid author filter")
 
 // MessageListParams is what messages list asks for: a list of Activities,
 // optionally of one author only ("" is every author).

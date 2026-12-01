@@ -12,7 +12,7 @@ import (
 
 // ErrInvalidScope is a list scoped by both a Contact and a Ticket, or by
 // neither, a usage error like paging's.
-var ErrInvalidScope = errors.New("exactly one of --contact or --ticket is required")
+var ErrInvalidScope = errors.New("a list of Activities needs exactly one scope: a Contact or a Ticket")
 
 // ListParams is what a list of Activities asks for.
 type ListParams struct {

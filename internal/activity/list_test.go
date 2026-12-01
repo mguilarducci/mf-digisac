@@ -246,8 +246,13 @@ func TestResolveRejectsBothScopesOrNeither(t *testing.T) {
 		"both":    {Contact: "c1", Ticket: "t1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := p.ResolveComments(time.Now()); !errors.Is(err, activity.ErrInvalidScope) {
+			_, err := p.ResolveComments(time.Now())
+			if !errors.Is(err, activity.ErrInvalidScope) {
 				t.Errorf("Resolve = %v, want ErrInvalidScope", err)
+			}
+			// The domain never sees the CLI, so its message names no flag.
+			if err != nil && strings.Contains(err.Error(), "--") {
+				t.Errorf("Resolve = %q, want a domain message that names no flag", err)
 			}
 		})
 	}
