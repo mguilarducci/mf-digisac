@@ -126,19 +126,20 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 		CurrentTicket:        &contact.TicketRef{ID: "t1", Protocol: ptr("2026020100001")},
 		LastMessageAt:        at("2026-02-01T12:00:00Z"),
 		LastContactMessageAt: at("2026-02-01T14:59:00Z"),
-		Unread:               3,
+		Unread:               ptr(3),
 		Archived:             true,
-		Visible:              true,
+		Visible:              ptr(true),
 		ArchivedAt:           at("2026-01-25T00:00:00Z"),
 		CreatedAt:            at("2025-12-01T00:00:00Z"),
 		UpdatedAt:            at("2026-02-01T12:00:00Z"),
 		LastMessage:          &contact.MessageRef{ID: "m1"},
-		Status:               contact.StatusOnline,
+		Status:               ptr(contact.StatusOnline),
 		Origin:               &origin,
-		Saved:                true,
-		HadChat:              true,
-		Silenced:             true,
-		BotRunning:           true,
+		Saved:                ptr(true),
+		HadChat:              ptr(true),
+		Silenced:             ptr(true),
+		Unsubscribed:         ptr(false),
+		BotRunning:           ptr(true),
 		Note:                 ptr("VIP"),
 		AcceptedTermAt:       at("2026-01-01T00:00:00Z"),
 		HSMExpiresAt:         at("2026-02-02T12:00:00Z"),
@@ -166,8 +167,8 @@ func TestGetReturnsTheContactModel(t *testing.T) {
 		},
 		Tags: []contact.Tag{{ID: "g1", Name: ptr("VIP")}},
 		CustomFields: []contact.CustomField{
-			{Name: "Contract", Type: contact.CustomFieldTypeDateRange, Value: json.RawMessage(`{"start": "2026-01-01", "end": "2026-12-31"}`)},
-			{Name: "Plan", Type: contact.CustomFieldTypeList, Value: json.RawMessage(`"gold"`)},
+			{Name: "Contract", Type: ptr(contact.CustomFieldTypeDateRange), Value: json.RawMessage(`{"start": "2026-01-01", "end": "2026-12-31"}`)},
+			{Name: "Plan", Type: ptr(contact.CustomFieldTypeList), Value: json.RawMessage(`"gold"`)},
 		},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -204,7 +205,7 @@ func TestGetAsksForTheServiceTicketTagsAndCustomFields(t *testing.T) {
 }
 
 func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
-	got, err := getContact(t, `{"id":"c1","serviceId":"s1","status":"offline"}`)
+	got, err := getContact(t, `{"id":"c1","serviceId":"s1"}`)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -212,7 +213,6 @@ func TestGetOfAnEmptyContactMakesEveryOptionalPartNull(t *testing.T) {
 		ID:           "c1",
 		Type:         contact.TypeIndividual,
 		Service:      &contact.Ref{ID: "s1"},
-		Status:       contact.StatusOffline,
 		Tags:         []contact.Tag{},
 		CustomFields: []contact.CustomField{},
 	}
@@ -245,8 +245,8 @@ func TestGetPrintsAnUnknownEnumValueInline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if got.Status != "unknown{busy}" {
-		t.Errorf("Status = %q, want unknown{busy}", got.Status)
+	if got.Status == nil || *got.Status != "unknown{busy}" {
+		t.Errorf("Status = %v, want unknown{busy}", got.Status)
 	}
 	if got.Origin == nil || *got.Origin != "unknown{chatgpt}" {
 		t.Errorf("Origin = %v, want unknown{chatgpt}", got.Origin)
@@ -254,7 +254,7 @@ func TestGetPrintsAnUnknownEnumValueInline(t *testing.T) {
 	if got.Block == nil || got.Block.Level == nil || *got.Block.Level != "unknown{7}" {
 		t.Errorf("Block = %s, want level unknown{7}", dump(got.Block))
 	}
-	if len(got.CustomFields) != 1 || got.CustomFields[0].Type != "unknown{color}" {
+	if len(got.CustomFields) != 1 || got.CustomFields[0].Type == nil || *got.CustomFields[0].Type != "unknown{color}" {
 		t.Errorf("CustomFields = %s, want type unknown{color}", dump(got.CustomFields))
 	}
 }
@@ -275,8 +275,66 @@ func TestGetOfAContactWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
 	}
 }
 
-func TestGetOfAMalformedTimestampIsAnUnexpectedResponse(t *testing.T) {
-	_, err := getContact(t, `{"id":"c1","createdAt":"yesterday"}`)
+func TestGetPrintsAnAbsentOrNullEnumAsNull(t *testing.T) {
+	for _, body := range []string{
+		`{"id":"c1","customFields":{"X":{"name":"X","value":"red"}}}`,
+		`{"id":"c1","status":null,"origin":null,"dataBlock":{"level":null},"customFields":{"X":{"name":"X","type":null,"value":"red"}}}`,
+	} {
+		got, err := getContact(t, body)
+		if err != nil {
+			t.Fatalf("Get(%s): %v", body, err)
+		}
+		if got.Status != nil || got.Origin != nil || got.Block != nil && got.Block.Level != nil {
+			t.Errorf("Get(%s) status, origin, block = %v, %v, %s; want null", body, got.Status, got.Origin, dump(got.Block))
+		}
+		if len(got.CustomFields) != 1 || got.CustomFields[0].Type != nil {
+			t.Errorf("Get(%s) custom fields = %s, want a null type", body, dump(got.CustomFields))
+		}
+	}
+}
+
+func TestGetPrintsAMalformedTimestampAsNullAndTheRestAsUsual(t *testing.T) {
+	got, err := getContact(t, `{"id":"c1","name":"Maria","createdAt":"yesterday","updatedAt":"2026-02-01T12:00:00Z",`+
+		`"archivedAt":"soon","acceptedTermAt":"x","hsmExpirationTime":"x",`+
+		`"dataBlock":{"date":"x","description":"spam"},"data":{"groupSyncedAt":"x","groupSettings":{"description":"g"}}}`)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.CreatedAt != nil || got.ArchivedAt != nil || got.AcceptedTermAt != nil || got.HSMExpiresAt != nil ||
+		got.Block.At != nil || got.Group.SyncedAt != nil {
+		t.Errorf("Get = %s, want every malformed timestamp null", dump(got))
+	}
+	if got.Name == nil || *got.Name != "Maria" || !reflect.DeepEqual(got.UpdatedAt, at("2026-02-01T12:00:00Z")) ||
+		got.Block.Description == nil || got.Group.Description == nil {
+		t.Errorf("Get = %s, want the rest of the contact as usual", dump(got))
+	}
+}
+
+func TestGetPrintsAValueOfTheWrongJSONTypeAsNullAndTheRestAsUsual(t *testing.T) {
+	got, err := getContact(t, `{"id":"c1","name":["Maria"],"internalName":"Mary","unread":"3","visible":"yes",`+
+		`"status":5,"origin":{},"currentTicketId":7,"serviceId":"s1",`+
+		`"data":{"number":5511,"email":"m@example.com","info":{"phoneNumbers":["+55"],"city":"Sao Paulo"}},`+
+		`"dataBlock":"blocked","tags":"VIP","customFields":{"X":{"name":"X","type":["list"],"value":"red"}}}`)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	want := contact.Contact{
+		ID:           "c1",
+		InternalName: ptr("Mary"),
+		Type:         contact.TypeIndividual,
+		Email:        ptr("m@example.com"),
+		Service:      &contact.Ref{ID: "s1"},
+		Info:         &contact.Info{City: ptr("Sao Paulo")},
+		Tags:         []contact.Tag{},
+		CustomFields: []contact.CustomField{{Name: "X", Value: json.RawMessage(`"red"`)}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get =\n%s\nwant\n%s", dump(got), dump(want))
+	}
+}
+
+func TestGetOfAnIDOfTheWrongJSONTypeIsAnUnexpectedResponse(t *testing.T) {
+	_, err := getContact(t, `{"id":7,"name":"Maria"}`)
 	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
 		t.Errorf("err = %v, want it to wrap ErrUnexpectedResponse", err)
 	}

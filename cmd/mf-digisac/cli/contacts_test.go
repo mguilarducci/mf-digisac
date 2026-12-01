@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -250,5 +252,30 @@ func TestContactsGetWithoutCredentialsExits4(t *testing.T) {
 	got, exit := failure(t, nil, "contacts", "get", "c1")
 	if got.Error.Code != "not_authenticated" || exit != 4 {
 		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
+	}
+}
+
+func TestContactsGetOfAnAPIErrorStatusIsAPIError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	env := map[string]string{"DIGISAC_URL": srv.URL, "DIGISAC_TOKEN": testutil.FakeToken}
+
+	got, exit := failure(t, env, "contacts", "get", "c1")
+	if got.Error.Code != "api_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want api_error, 1", got.Error.Code, exit)
+	}
+}
+
+func TestContactsGetWithNoAnswerIsANetworkError(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	env := map[string]string{"DIGISAC_URL": url, "DIGISAC_TOKEN": testutil.FakeToken}
+
+	got, exit := failure(t, env, "contacts", "get", "c1")
+	if got.Error.Code != "network_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want network_error, 1", got.Error.Code, exit)
 	}
 }

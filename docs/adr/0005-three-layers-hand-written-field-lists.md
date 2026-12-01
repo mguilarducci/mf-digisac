@@ -52,7 +52,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 
 ## The field list
 
-The Concise view, the Detailed view and `--fields` come from one hand-written list per resource, in the domain package beside the model: each entry is the JSON name, whether it is in the Concise view, and a typed getter. The renderer in `cli` walks that list in order, so `--fields` validation, the list of valid fields and key order all come from the same place. A test fails when a field of the model struct is missing from the list. Don't replace it with struct tags and reflection, or with gh's `ExportData` `switch` that falls back to reflection: the list keeps every field checked by the compiler and the key order fixed, at the cost of writing each field twice.
+The Concise view, the Detailed view and `--fields` come from one hand-written list per resource, in the domain package beside the model: each entry is the JSON name, whether it is in the Concise view, and a typed getter. The renderer in `cli` walks that list in order, so `--fields` validation, the list of valid fields and key order all come from the same place. The field list governs only the top level (the views, `--fields` and key order); a nested value object, such as `service {id, name}` or `block {…}`, is serialized with `json` tags on its model type. A test fails when a field of the model struct is missing from the list. Don't replace it with struct tags and reflection, or with gh's `ExportData` `switch` that falls back to reflection: the list keeps every field checked by the compiler and the key order fixed, at the cost of writing each field twice.
 
 ## The wire: `internal/digisac`
 
