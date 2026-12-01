@@ -19,7 +19,7 @@ jobs:
   # always run. The `test` gate still reports, which a paths-ignore filter
   # would not.
   changes:
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -47,7 +47,10 @@ jobs:
   go-test:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
-    uses: mguilarducci/mf-cli/.github/workflows/go-test.yml@5611d164f90c900cac9028fb53650ca92f8cafea # v0.2.0-22-g5611d16
+    uses: mguilarducci/mf-cli/.github/workflows/go-test.yml@dc9f1587327c3c4d706be6136eb27dde52675eb2 # mguilarducci/mf-cli#88
+    # macOS unit tests run on Blacksmith; every other job stays on GitHub.
+    with:
+      macos-runner: blacksmith-6vcpu-macos-latest
 
   # Single required status check for branch protection: the called jobs report
   # as `go-lint / lint`, `go-test / unit (...)` and `go-test / build (...)`, so
@@ -57,7 +60,7 @@ jobs:
   test:
     needs: [changes, go-lint, go-test]
     if: ${{ always() }}
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Check dependencies
