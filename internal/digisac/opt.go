@@ -78,11 +78,11 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 		t.Opt = Opt[time.Time]{bad: s.bad, raw: s.raw}
 		return nil
 	}
-	v, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil {
-		t.Opt = Opt[time.Time]{bad: true, raw: string(bytes.TrimSpace(b))}
+	if v, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		t.Opt = Opt[time.Time]{v: v.UTC(), set: true}
 		return nil
 	}
-	t.Opt = Opt[time.Time]{v: v.UTC(), set: true}
+	// Not RFC 3339: unset, like a value of the wrong JSON type.
+	t.Opt = Opt[time.Time]{bad: true, raw: string(bytes.TrimSpace(b))}
 	return nil
 }

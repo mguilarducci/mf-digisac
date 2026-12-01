@@ -253,7 +253,10 @@ func TestEveryListAndGetAgreeOnRecordsWithNulls(t *testing.T) {
 			case eErr == nil:
 				want = activity.KindEvent
 			default:
-				raw, _ := sent["type"].(string)
+				raw, isString := sent["type"].(string)
+				if !isString {
+					raw = "" // no type: unknown{}
+				}
 				want = activity.Kind("unknown{" + raw + "}")
 				if it.Activity == nil || it.Activity.ID != "r1" {
 					t.Errorf("unknown-kind item = %+v, want its base under Activity", it)
