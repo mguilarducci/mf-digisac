@@ -89,8 +89,8 @@ var commandGuidance = map[string]string{
 const agentHelpOverview = `%[1]s is a read-only CLI over the Digisac API. It is the source of truth
 for its own usage: read its commands and flags here, never guess them.
 Never call the Digisac API directly and never read the saved token.
-Read a conversation with `+"`%[1]s timeline list`"+`: its Messages, Comments and
-Events in time order (see `+"`%[1]s agent-help timeline`"+`).
+Read a conversation with ` + "`%[1]s timeline list`" + `: its Messages, Comments and
+Events in time order (see ` + "`%[1]s agent-help timeline`" + `).
 `
 
 func newAgentHelpCmd() *cobra.Command {
