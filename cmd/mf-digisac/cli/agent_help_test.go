@@ -220,6 +220,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 		{"auth", "user-owned", false},
 		{"comments", "read-only", true},
 		{"contacts", "read-only", true},
+		{"messages", "read-only", true},
 		{"version", "read-only", false},
 	}
 	if !reflect.DeepEqual(got.Commands, wantCommands) {

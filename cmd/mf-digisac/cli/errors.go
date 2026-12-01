@@ -104,7 +104,8 @@ func AsError(err error) *Error {
 		errors.Is(err, paging.ErrTokenMismatch),
 		errors.Is(err, paging.ErrInvalidWindow),
 		errors.Is(err, contact.ErrInvalidType),
-		errors.Is(err, activity.ErrInvalidScope):
+		errors.Is(err, activity.ErrInvalidScope),
+		errors.Is(err, activity.ErrInvalidAuthor):
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
