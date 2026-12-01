@@ -3,11 +3,14 @@ package activity_test
 import (
 	"context"
 	"errors"
+	"net/url"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
@@ -300,5 +303,92 @@ func TestGetEventPrintsAMalformedOptionalValueAsNullAndTheRestAsUsual(t *testing
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("event =\n%s\nwant\n%s", dump(got), dump(want))
+	}
+}
+
+func listEvents(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.Event], []url.Values, error) {
+	t.Helper()
+	svc, srv := newService(t, testutil.Routes{messagesPath: pages})
+	q, err := p.Resolve(time.Now())
+	if err != nil {
+		return paging.Page[activity.Event]{}, nil, err
+	}
+	page, err := svc.ListEvents(context.Background(), q)
+	return page, srv.RequestedQueries(messagesPath), err
+}
+
+func TestListEventsReturnsTheEventModelsAndTheWindow(t *testing.T) {
+	body := `{"data":[` + fullTransfer + `,{"id":"e2","timestamp":"2026-11-20T14:00:00Z","type":"summary","text":"Refund"}],"lastPage":2}`
+	page, _, err := listEvents(t, map[string]string{"1": body}, scoped(window, "c1", ""))
+	if err != nil {
+		t.Fatalf("ListEvents: %v", err)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("items = %s, want 2", dump(page.Items))
+	}
+	if got := page.Items[0]; got.Type != activity.EventTypeTicketTransfer || got.Assignment == nil || !reflect.DeepEqual(got.Text, ptr("Billing question")) {
+		t.Errorf("first item = %s, want the transfer", dump(got))
+	}
+	want := activity.Event{
+		Base: activity.Base{ID: "e2", Timestamp: *at("2026-11-20T14:00:00Z"), Author: activity.Author{Kind: activity.AuthorKindDigisac}, Text: ptr("Refund")},
+		Type: activity.EventTypeSummary,
+	}
+	if !reflect.DeepEqual(page.Items[1], want) {
+		t.Errorf("second item =\n%s\nwant\n%s", dump(page.Items[1]), dump(want))
+	}
+	if !reflect.DeepEqual(page.Since, at("2026-11-01T00:00:00Z")) || !reflect.DeepEqual(page.Until, at("2026-11-02T12:00:00Z")) {
+		t.Errorf("window = %v, %v", page.Since, page.Until)
+	}
+	if page.Next == "" {
+		t.Error("next = \"\", want a token: lastPage is 2")
+	}
+}
+
+// The Event filter is in the API's where, so pages stay full.
+func TestListEventsAsksTheAPIForOneScopesEventsInTheWindow(t *testing.T) {
+	base := url.Values{
+		"page": {"1"}, "perPage": {"15"},
+		"include[0]": {"file"}, "include[1]": {"contact"}, "include[2]": {"ticket"},
+		"include[3]": {"from"}, "include[4]": {"user"},
+		"order[0][0]": {"timestamp"}, "order[0][1]": {"ASC"},
+		"where[type][$in][0]": {"ticket"}, "where[type][$in][1]": {"summary"}, "where[type][$in][2]": {"bot_action"},
+		"where[timestamp][$gte]": {"2026-11-01T00:00:00Z"}, "where[timestamp][$lt]": {"2026-11-02T12:00:00Z"},
+	}
+	for name, tc := range map[string]struct {
+		contact, ticket, key, value string
+	}{
+		"a contact": {"c1", "", "where[contactId]", "c1"},
+		"a ticket":  {"", "t1", "where[ticketId]", "t1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, queries, err := listEvents(t, map[string]string{"1": `{"data":[],"lastPage":1}`}, scoped(window, tc.contact, tc.ticket))
+			if err != nil {
+				t.Fatalf("ListEvents: %v", err)
+			}
+			want := url.Values{tc.key: {tc.value}}
+			for k, v := range base {
+				want[k] = v
+			}
+			if !reflect.DeepEqual(queries, []url.Values{want}) {
+				t.Errorf("queries =\n%v\nwant\n%v", queries, []url.Values{want})
+			}
+		})
+	}
+}
+
+func TestListEventsWithARecordWithoutAnIDIsAnUnexpectedResponse(t *testing.T) {
+	_, _, err := listEvents(t, map[string]string{"1": `{"data":[{"timestamp":"2026-11-20T13:00:00Z","type":"summary"}]}`}, scoped(window, "c1", ""))
+	if !errors.Is(err, digisac.ErrUnexpectedResponse) {
+		t.Errorf("err = %v, want it to wrap ErrUnexpectedResponse", err)
+	}
+}
+
+func TestListEventsOfTheLastPageHasNoNextToken(t *testing.T) {
+	page, _, err := listEvents(t, map[string]string{"1": `{"data":[],"lastPage":1}`}, scoped(window, "c1", ""))
+	if err != nil {
+		t.Fatalf("ListEvents: %v", err)
+	}
+	if page.Next != "" || page.Items == nil {
+		t.Errorf("page = %s, want no next token and items []", dump(page))
 	}
 }

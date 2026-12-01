@@ -102,6 +102,10 @@ type Service interface {
 	// lacks a usable id or timestamp; and the client's other sentinels as
 	// they are. Any other key that is absent or malformed prints as null.
 	GetEvent(ctx context.Context, id string) (Event, error)
+	// ListEvents returns the page q resolved to of the Events of its Contact
+	// or Ticket in its Time window, oldest first. A record that lacks a
+	// usable id or timestamp is digisac.ErrUnexpectedResponse.
+	ListEvents(ctx context.Context, q ListQuery) (paging.Page[Event], error)
 }
 
 type service struct {

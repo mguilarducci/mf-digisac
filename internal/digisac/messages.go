@@ -113,6 +113,8 @@ type RecordKind string
 const (
 	// RecordComments keeps the comments: isComment true, or type comment.
 	RecordComments RecordKind = "comment"
+	// RecordEvents keeps the events: type ticket, summary or bot_action.
+	RecordEvents RecordKind = "event"
 )
 
 // ListMessagesParams selects one page of the message records of one contact
@@ -143,9 +145,14 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	}
 	q.Set("where[timestamp][$gte]", p.Since.UTC().Format(time.RFC3339Nano))
 	q.Set("where[timestamp][$lt]", p.Until.UTC().Format(time.RFC3339Nano))
-	if p.Kind == RecordComments {
+	switch p.Kind {
+	case RecordComments:
 		q.Set("where[$or][0][isComment]", "true")
 		q.Set("where[$or][1][type]", "comment")
+	case RecordEvents:
+		for i, t := range []string{"ticket", "summary", "bot_action"} {
+			q.Set("where[type][$in]["+strconv.Itoa(i)+"]", t)
+		}
 	}
 	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
 }
