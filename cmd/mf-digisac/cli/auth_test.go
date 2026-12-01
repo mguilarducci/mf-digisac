@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
+	"github.com/mguilarducci/mf-digisac/internal/user"
 )
 
 func TestAuthStatusJSON(t *testing.T) {
@@ -33,6 +35,22 @@ func TestAuthStatusJSON(t *testing.T) {
 	}
 }
 
+func TestAuthStatusPrintsItsFieldsInTheFieldListsOrder(t *testing.T) {
+	srv := fakeDigisac(t)
+
+	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status")
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	var want []string
+	for _, f := range user.StatusFields() {
+		want = append(want, f.Name)
+	}
+	if got := topLevelKeys(t, stdout); !slices.Equal(got, want) {
+		t.Errorf("top-level keys = %v, want %v", got, want)
+	}
+}
+
 func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
 	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "--json"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -42,7 +60,10 @@ func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v: %v", args, err)
 			}
-			for _, leak := range []string{"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print", testutil.FakeToken} {
+			for _, leak := range []string{
+				"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print",
+				"password", "pw_should_not_print", "accessToken", "secret_should_not_print", testutil.FakeToken,
+			} {
 				if strings.Contains(stdout+stderr, leak) {
 					t.Errorf("output contains %q:\nstdout=%s\nstderr=%s", leak, stdout, stderr)
 				}
@@ -239,4 +260,31 @@ func TestAuthStatusErrorsNameTheTokenCheck(t *testing.T) {
 	if want := "check token: unexpected response: current user has no id"; got.Error.Message != want {
 		t.Errorf("message = %q, want %q", got.Error.Message, want)
 	}
+}
+
+// topLevelKeys is the keys of the JSON object doc, in order, with repeats,
+// skipping every nested value.
+func topLevelKeys(t *testing.T, doc string) []string {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(doc))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		t.Fatalf("stdout %q is not a JSON object", doc)
+	}
+	var keys []string
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			t.Fatalf("read key of %q: %v", doc, err)
+		}
+		key, ok := tok.(string)
+		if !ok {
+			t.Fatalf("key token %v of %q is not a string", tok, doc)
+		}
+		keys = append(keys, key)
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			t.Fatalf("read value of %q: %v", doc, err)
+		}
+	}
+	return keys
 }

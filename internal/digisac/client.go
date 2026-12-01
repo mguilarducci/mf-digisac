@@ -4,6 +4,7 @@
 package digisac
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,54 +59,6 @@ type PageParams struct {
 	PerPage int
 }
 
-// Message is a message as GET /messages returns it.
-type Message struct {
-	ID        string `json:"id"`
-	Timestamp string `json:"timestamp"`
-	IsFromMe  bool   `json:"isFromMe"`
-	IsFromBot bool   `json:"isFromBot"`
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-}
-
-// UnmarshalJSON decodes a message, reading a text that is not a JSON string
-// as empty.
-func (m *Message) UnmarshalJSON(b []byte) error {
-	type alias Message
-	aux := struct {
-		*alias
-
-		Text json.RawMessage `json:"text"`
-	}{alias: (*alias)(m)}
-	if err := json.Unmarshal(b, &aux); err != nil {
-		return fmt.Errorf("decode message: %w", err)
-	}
-	m.Text = ""
-	var text string
-	if json.Unmarshal(aux.Text, &text) == nil {
-		m.Text = text
-	}
-	return nil
-}
-
-// ListMessagesParams selects one page of the messages of ContactID.
-type ListMessagesParams struct {
-	PageParams
-
-	ContactID string
-}
-
-// ListMessages returns one page of one contact's messages, newest first
-// (GET /api/v1/messages).
-func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) ([]Message, error) {
-	q := url.Values{}
-	q.Set("where[contactId]", p.ContactID)
-	q.Set("order[0][0]", "timestamp")
-	q.Set("order[0][1]", "DESC")
-	res, err := getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
-	return res.Data, err
-}
-
 // getPage fetches the page of path that p selects.
 func getPage[T any](ctx context.Context, c *Client, path string, q url.Values, p PageParams) (Page[T], error) {
 	q.Set("page", strconv.Itoa(p.Page))
@@ -128,6 +82,44 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 		return User{}, err
 	}
 	return out, nil
+}
+
+// uuid is the form of every Digisac id.
+var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// CheckID is ErrInvalidID for an id that is not a UUID, the form of every
+// Digisac id, so a caller can refuse it before any request.
+func CheckID(id string) error {
+	if !uuid.MatchString(id) {
+		return fmt.Errorf("%q: %w", id, ErrInvalidID)
+	}
+	return nil
+}
+
+// getRecord reads the one record id of collection (such as
+// "/api/v1/contacts") with the query q. An id that is not a UUID is
+// ErrInvalidID, before any request. The API answers a missing id with 200
+// and an empty or null body: that is found false, and the caller decides
+// what it means.
+func getRecord[T any](ctx context.Context, c *Client, collection, id string, q url.Values) (T, bool, error) {
+	var zero T
+	if !uuid.MatchString(id) {
+		return zero, false, fmt.Errorf("GET %s/%q: %w", collection, id, ErrInvalidID)
+	}
+	path := collection + "/" + id + "?" + q.Encode()
+	raw, err := c.fetch(ctx, path)
+	if err != nil {
+		return zero, false, err
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return zero, false, nil
+	}
+	// A JSON null leaves out nil, as an empty body.
+	var out *T
+	if err := decode(path, raw, &out); err != nil || out == nil {
+		return zero, false, err
+	}
+	return *out, true, nil
 }
 
 // get fetches path and decodes the body into out.

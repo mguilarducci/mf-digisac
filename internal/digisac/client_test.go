@@ -3,7 +3,6 @@ package digisac_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -198,44 +197,6 @@ func TestListContactsFetchesOnePage(t *testing.T) {
 	}
 }
 
-func TestListMessagesQueriesOneContactAndToleratesANonStringText(t *testing.T) {
-	srv := testutil.NewFakeDigisac(t, testutil.Routes{
-		"/api/v1/messages": {"1": `{"data":[` +
-			`{"id":"m1","timestamp":"2026-11-20T10:00:00.000Z","isFromMe":true,"isFromBot":false,"type":"chat","text":"Hello"},` +
-			`{"id":"m2","timestamp":"2026-11-20T10:05:00.000Z","type":"image","text":{"odd":1}}` +
-			`],"total":2,"lastPage":1}`},
-	})
-
-	got, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
-		PageParams: digisac.PageParams{Page: 1, PerPage: 2}, ContactID: "c1",
-	})
-	if err != nil {
-		t.Fatalf("ListMessages: %v", err)
-	}
-	want := []digisac.Message{
-		{ID: "m1", Timestamp: "2026-11-20T10:00:00.000Z", IsFromMe: true, Type: "chat", Text: "Hello"},
-		{ID: "m2", Timestamp: "2026-11-20T10:05:00.000Z", Type: "image", Text: ""},
-	}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("messages = %+v, want %+v", got, want)
-	}
-	q := srv.RequestedQueries("/api/v1/messages")
-	if len(q) != 1 {
-		t.Fatalf("queries = %v, want one", q)
-	}
-	for key, want := range map[string]string{
-		"where[contactId]": "c1",
-		"order[0][0]":      "timestamp",
-		"order[0][1]":      "DESC",
-		"page":             "1",
-		"perPage":          "2",
-	} {
-		if got := q[0].Get(key); got != want {
-			t.Errorf("query %s = %q, want %q", key, got, want)
-		}
-	}
-}
-
 func TestARedirectIsAnAPIErrorNotFollowed(t *testing.T) {
 	followed := false
 	mux := http.NewServeMux()
@@ -348,22 +309,6 @@ func TestAListIgnoresTheTypeOfItsTotals(t *testing.T) {
 	}
 }
 
-func TestDecodingAMessageAgainResetsAnUnusableText(t *testing.T) {
-	var m digisac.Message
-	if err := json.Unmarshal([]byte(`{"id":"m1","text":"Hello"}`), &m); err != nil {
-		t.Fatal(err)
-	}
-	for _, again := range []string{`{"id":"m2"}`, `{"id":"m2","text":{"odd":1}}`} {
-		m2 := m
-		if err := json.Unmarshal([]byte(again), &m2); err != nil {
-			t.Fatal(err)
-		}
-		if m2.Text != "" {
-			t.Errorf("decode %s over a message with text: Text = %q, want empty", again, m2.Text)
-		}
-	}
-}
-
 // --search can hold a phone number or an e-mail: errors, which reach stderr
 // without DIGISAC_DEBUG, show the query's keys but never its values.
 func TestListErrorsLeaveTheQueryValuesOut(t *testing.T) {
@@ -395,5 +340,86 @@ func TestAListResponseWithoutADataArrayIsUnexpected(t *testing.T) {
 	srv := statusServer(t, http.StatusOK, `{"data":[]}`)
 	if _, err := newClient(t, srv.URL, nil).ListContacts(context.Background(), digisac.ListContactsParams{PageParams: digisac.PageParams{Page: 1, PerPage: 15}}); err != nil {
 		t.Errorf(`{"data":[]}: err = %v, want an empty page`, err)
+	}
+}
+
+func TestAOneRecordRouteRefusesAnIDThatIsNotAUUID(t *testing.T) {
+	srv := testutil.NewFakeDigisac(t, testutil.Routes{})
+	c := newClient(t, srv.URL, nil)
+	for _, id := range []string{"", "exists", "../me", "7f8c2b1e-0000-4000-8000-00000000000g"} {
+		if _, _, err := c.GetMessage(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) {
+			t.Errorf("GetMessage(%q) err = %v, want ErrInvalidID", id, err)
+		}
+		if _, _, err := c.GetContact(context.Background(), id); !errors.Is(err, digisac.ErrInvalidID) {
+			t.Errorf("GetContact(%q) err = %v, want ErrInvalidID", id, err)
+		}
+	}
+	for _, path := range []string{"/api/v1/messages/", "/api/v1/messages", "/api/v1/contacts/exists", "/api/v1/messages/exists"} {
+		if n := len(srv.RequestedQueries(path)); n != 0 {
+			t.Errorf("%s got %d requests, want none", path, n)
+		}
+	}
+}
+
+// The signed URL's query is its signature: the trace leaves it out, and it
+// never sends the token nor traces the File's bytes.
+func TestDownloadFileTracesTheRequestWithoutTheSignature(t *testing.T) {
+	files := testutil.NewFakeFileServer(t, "JPEG bytes")
+	var debug bytes.Buffer
+
+	body, err := newClient(t, "http://127.0.0.1:1", &debug).DownloadFile(context.Background(), files.SignedURL())
+	if err != nil {
+		t.Fatalf("DownloadFile: %v", err)
+	}
+	defer body.Close()
+	if got, _ := io.ReadAll(body); string(got) != "JPEG bytes" { //nolint:errcheck // the content check covers a failed read
+		t.Errorf("content = %q, want %q", got, "JPEG bytes")
+	}
+	trace := debug.String()
+	if want := "> GET " + files.URL + "/files/f1.bin?***\n< 200 OK\n"; trace != want {
+		t.Errorf("trace = %q, want %q", trace, want)
+	}
+	if auths := files.Authorizations(); len(auths) != 1 || auths[0] != "" {
+		t.Errorf("Authorization headers = %q, want one request without one", auths)
+	}
+}
+
+func TestDownloadFileWithNoResponseIsANetworkErrorWithoutTheSignature(t *testing.T) {
+	files := testutil.NewFakeFileServer(t, "x")
+	signed := files.SignedURL()
+	files.Close()
+
+	_, err := newClient(t, "http://127.0.0.1:1", nil).DownloadFile(context.Background(), signed)
+	if !errors.Is(err, digisac.ErrNetwork) {
+		t.Fatalf("err = %v, want ErrNetwork", err)
+	}
+	if strings.Contains(err.Error(), "signature=") {
+		t.Errorf("err = %q, shows the signature", err)
+	}
+}
+
+// A non-2xx from the storage host is a plain API error: it never says the
+// Digisac token was rejected or a resource is missing, since the token was
+// never sent. Its body is dropped, as object stores echo the signature in
+// it; the status stays.
+func TestDownloadFileRefusedIsAPlainAPIErrorWithoutTheBody(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			srv := statusServer(t, status, `<Error><SignatureProvided>sig_secret</SignatureProvided></Error>`)
+
+			_, err := newClient(t, "http://127.0.0.1:1", nil).DownloadFile(context.Background(), srv.URL+"/f1.bin?signature=sig_secret")
+			if !errors.Is(err, digisac.ErrAPI) {
+				t.Fatalf("err = %v, want ErrAPI", err)
+			}
+			if errors.Is(err, digisac.ErrUnauthorized) || errors.Is(err, digisac.ErrNotFound) {
+				t.Errorf("err = %v, want neither ErrUnauthorized nor ErrNotFound", err)
+			}
+			if !strings.Contains(err.Error(), http.StatusText(status)) {
+				t.Errorf("err = %q, want the status", err)
+			}
+			if strings.Contains(err.Error(), "sig_secret") || strings.Contains(err.Error(), "SignatureProvided") {
+				t.Errorf("err = %q, echoes the storage body", err)
+			}
+		})
 	}
 }
