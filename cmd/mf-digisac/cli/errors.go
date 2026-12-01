@@ -46,7 +46,7 @@ type codeInfo struct {
 // agent-help prints it in this order.
 var codes = []codeInfo{
 	{CodeUsage, 2, "a command line the CLI does not accept"},
-	{CodeNotAuthenticated, 4, "no credentials: the user runs `digisac auth login`"},
+	{CodeNotAuthenticated, 4, "no credentials: the user runs `mf-digisac auth login`"},
 	{CodeTokenRejected, 1, "the API rejected the token (401)"},
 	{CodeNotFound, 1, "the API has no such resource"},
 	{CodeNoFile, 1, "the Message has no File to download"},
@@ -160,16 +160,16 @@ func flagMessage(err error, u usageSentinel) string {
 // (usageSentinels), then its other sentinels, with errors.Is.
 func AsError(err error) *Error {
 	if _, ok := errors.AsType[*usageError](err); ok {
-		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
+		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint()}
 	}
 	if u, ok := asUsage(err); ok {
-		return &Error{Code: CodeUsage, Message: flagMessage(err, u), Hint: usageHint}
+		return &Error{Code: CodeUsage, Message: flagMessage(err, u), Hint: usageHint()}
 	}
 	switch {
 	case errors.Is(err, auth.ErrNotAuthenticated):
-		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
+		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint()}
 	case errors.Is(err, digisac.ErrUnauthorized):
-		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint}
+		return &Error{Code: CodeTokenRejected, Message: err.Error(), Hint: loginHint()}
 	case errors.Is(err, activity.ErrNoFile):
 		return &Error{Code: CodeNoFile, Message: err.Error()}
 	case errors.Is(err, errFileExists):
@@ -214,7 +214,14 @@ func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 }
 
 const (
-	loginHint   = "Run `digisac auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
-	usageHint   = "Run `digisac --help` for usage."
 	clobberHint = "Pass --clobber to overwrite it, or --dir to save it elsewhere."
 )
+
+// loginHint tells how to give the CLI credentials, naming the command as the
+// user runs it.
+func loginHint() string {
+	return "Run `" + commandName() + " auth login`, or set DIGISAC_URL and DIGISAC_TOKEN."
+}
+
+// usageHint points to the help, naming the command as the user runs it.
+func usageHint() string { return "Run `" + commandName() + " --help` for usage." }

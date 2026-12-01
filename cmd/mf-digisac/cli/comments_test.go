@@ -446,7 +446,7 @@ func TestAgentHelpForCommentsIsReadOnlyWithExamples(t *testing.T) {
 		if err != nil {
 			t.Fatalf("agent-help comments %s: %v", verb, err)
 		}
-		for _, want := range []string{"Audience: read-only", "Examples:\n", "digisac comments " + verb} {
+		for _, want := range []string{"Audience: read-only", "Examples:\n", "mf-digisac comments " + verb} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("agent-help comments %s lacks %q:\n%s", verb, want, stdout)
 			}

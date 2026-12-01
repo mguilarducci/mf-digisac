@@ -457,7 +457,7 @@ func TestAgentHelpForMessagesIsReadOnlyWithExamplesAndGuidance(t *testing.T) {
 		if err != nil {
 			t.Fatalf("agent-help messages %s: %v", verb, err)
 		}
-		for _, want := range []string{"Audience: read-only", "Guidance:\n", "Examples:\n", "digisac messages " + verb} {
+		for _, want := range []string{"Audience: read-only", "Guidance:\n", "Examples:\n", "mf-digisac messages " + verb} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("agent-help messages %s lacks %q:\n%s", verb, want, stdout)
 			}

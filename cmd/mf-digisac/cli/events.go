@@ -39,13 +39,13 @@ is {items, next_page_token, since, until}; since and until are the window
 used. To read the next page, repeat the same call with --page-token set to
 next_page_token; null means the last page.`,
 		Example: `  # How a Ticket moved through Users and Departments
-  digisac events list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
+  mf-digisac events list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
 
   # A Contact's Events of the last 7 days
-  digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d
+  mf-digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d
 
   # The next page: the same call plus the token the last one printed
-  digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d --page-token <next_page_token>`,
+  mf-digisac events list --contact 7f8c2b1e-0000-4000-8000-000000000001 --since 7d --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
@@ -91,10 +91,10 @@ func newEventsGetCmd() *cobra.Command {
 not_found. The Concise view is the default; --detailed adds every field, and
 --fields picks some.`,
 		Example: `  # The Concise view
-  digisac events get 7f8c2b1e-0000-4000-8000-000000000005
+  mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005
 
   # Every field
-  digisac events get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
+  mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, eventFields())

@@ -38,13 +38,13 @@ func newCommentsListCmd() *cobra.Command {
 To read the next page, repeat the same call with --page-token set to
 next_page_token; null means the last page.`,
 		Example: `  # A Contact's Comments of the last 24 hours
-  digisac comments list --contact 7f8c2b1e-0000-4000-8000-000000000001
+  mf-digisac comments list --contact 7f8c2b1e-0000-4000-8000-000000000001
 
   # A Ticket's Comments since a date
-  digisac comments list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
+  mf-digisac comments list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
 
   # The next page: the same call plus the token the last one printed
-  digisac comments list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
+  mf-digisac comments list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
@@ -90,10 +90,10 @@ func newCommentsGetCmd() *cobra.Command {
 not_found. The Concise view is the default; --detailed adds every field, and
 --fields picks some.`,
 		Example: `  # The Concise view
-  digisac comments get 7f8c2b1e-0000-4000-8000-000000000004
+  mf-digisac comments get 7f8c2b1e-0000-4000-8000-000000000004
 
   # Every field
-  digisac comments get 7f8c2b1e-0000-4000-8000-000000000004 --detailed`,
+  mf-digisac comments get 7f8c2b1e-0000-4000-8000-000000000004 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, commentFields())

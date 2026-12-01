@@ -42,13 +42,13 @@ reaction. The output is {items, next_page_token, since, until}; since and
 until are the window used. To read the next page, repeat the same call with
 --page-token set to next_page_token; null means the last page.`,
 		Example: `  # A Contact's Messages of the last 24 hours
-  digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001
+  mf-digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001
 
   # Only what the Contact sent in one Ticket, since a date
-  digisac messages list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --author contact --since 2026-11-01
+  mf-digisac messages list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --author contact --since 2026-11-01
 
   # The next page: the same call plus the token the last one printed
-  digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
+  mf-digisac messages list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
@@ -102,10 +102,10 @@ func newMessagesGetCmd() *cobra.Command {
 Comment or an Event is not_found. The Concise view is the default; --detailed
 adds every field, and --fields picks some.`,
 		Example: `  # The Concise view, with the reactions
-  digisac messages get 7f8c2b1e-0000-4000-8000-000000000005
+  mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005
 
   # Every field
-  digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
+  mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, messageGetFields())
@@ -143,10 +143,10 @@ mimetype}. An existing file is never overwritten unless --clobber is set
 (file_exists otherwise). A Message without a File is no_file; an id of a
 Comment or an Event is not_found.`,
 		Example: `  # Save a Message's File into the current directory
-  digisac messages download 7f8c2b1e-0000-4000-8000-000000000005
+  mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005
 
   # Into another directory, replacing a file of the same name
-  digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
+  mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Checked before the credentials are read, so a usage error

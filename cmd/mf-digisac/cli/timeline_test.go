@@ -196,7 +196,7 @@ func TestAgentHelpForTimelineIsReadOnlyWithExamplesAndGuidance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agent-help timeline list: %v", err)
 	}
-	for _, want := range []string{"Audience: read-only", "Examples:\n", "digisac timeline list", "Guidance:\nRead a conversation with `digisac timeline list`"} {
+	for _, want := range []string{"Audience: read-only", "Examples:\n", "mf-digisac timeline list", "Guidance:\nRead a conversation with `mf-digisac timeline list`"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("agent-help timeline list lacks %q:\n%s", want, stdout)
 		}

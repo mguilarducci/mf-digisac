@@ -35,13 +35,13 @@ output is {items, next_page_token, since, until}; since and until are always
 null, because the list has no time window. To read the next page, repeat the
 same call with --page-token set to next_page_token; null means the last page.`,
 		Example: `  # The first page of the people (no groups or broadcast lists)
-  digisac contacts list --type individual
+  mf-digisac contacts list --type individual
 
   # Find a Contact by name, phone, e-mail or handle, in one Service
-  digisac contacts list --search maria --service 7f8c2b1e-0000-4000-8000-000000000002
+  mf-digisac contacts list --search maria --service 7f8c2b1e-0000-4000-8000-000000000002
 
   # The next page: the same call plus the token the last one printed
-  digisac contacts list --type individual --page-token <next_page_token>`,
+  mf-digisac contacts list --type individual --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if typ != "" {
@@ -90,13 +90,13 @@ func newContactsGetCmd() *cobra.Command {
 		Long: `Print the Contact with this id. The Concise view is the default; --detailed
 adds every field, including tags and custom fields, and --fields picks some.`,
 		Example: `  # The Concise view
-  digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001
+  mf-digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001
 
   # Every field, with tags and custom fields
-  digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --detailed
+  mf-digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --detailed
 
   # Only some fields
-  digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --fields id,name,tags`,
+  mf-digisac contacts get 7f8c2b1e-0000-4000-8000-000000000001 --fields id,name,tags`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fields, err := selectFields(cmd, contactFields(contact.GetFields()))

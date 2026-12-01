@@ -44,13 +44,13 @@ in full with messages get, comments get or events get. The output is
 To read the next page, repeat the same call with --page-token set to
 next_page_token; null means the last page.`,
 		Example: `  # A Contact's conversation of the last 24 hours
-  digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001
+  mf-digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001
 
   # One Ticket's conversation since a date
-  digisac timeline list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
+  mf-digisac timeline list --ticket 7f8c2b1e-0000-4000-8000-000000000003 --since 2026-11-01
 
   # The next page: the same call plus the token the last one printed
-  digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
+  mf-digisac timeline list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
