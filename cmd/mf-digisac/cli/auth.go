@@ -123,7 +123,7 @@ func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	}
 	me, err := app.New(creds, debug).Users.Me(ctx)
 	if err != nil {
-		return fmt.Errorf("check token: %w", err)
+		return err
 	}
 	status := user.Status{URL: creds.URL, User: me, Token: creds.MaskedToken()}
 	return printObject(stdout, status, fieldsOf(user.StatusFields()))

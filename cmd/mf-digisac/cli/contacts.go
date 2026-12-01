@@ -58,7 +58,7 @@ same call with --page-token set to next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.Resolve()
 			if err != nil {
-				return fmt.Errorf("list contacts: %w", err)
+				return err
 			}
 			return runContactsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
 		},
@@ -78,7 +78,7 @@ func runContactsList(ctx context.Context, stdout, debug io.Writer, q contact.Lis
 	}
 	page, err := app.New(creds, debug).Contacts.List(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list contacts: %w", err)
+		return err
 	}
 	return printPage(stdout, page, fields)
 }
@@ -117,7 +117,7 @@ func runContactsGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 	}
 	c, err := app.New(creds, debug).Contacts.Get(ctx, id)
 	if err != nil {
-		return fmt.Errorf("read contact: %w", err)
+		return err
 	}
 	return printObject(stdout, c, fields)
 }

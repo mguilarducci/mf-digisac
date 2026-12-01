@@ -59,7 +59,7 @@ next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.ResolveEvents(time.Now())
 			if err != nil {
-				return fmt.Errorf("list events: %w", err)
+				return err
 			}
 			return runEventsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
 		},
@@ -78,7 +78,7 @@ func runEventsList(ctx context.Context, stdout, debug io.Writer, q activity.List
 	}
 	page, err := app.New(creds, debug).Activities.ListEvents(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list events: %w", err)
+		return err
 	}
 	return printPage(stdout, page, fields)
 }
@@ -115,7 +115,7 @@ func runEventsGet(ctx context.Context, stdout, debug io.Writer, id string, field
 	}
 	e, err := app.New(creds, debug).Activities.GetEvent(ctx, id)
 	if err != nil {
-		return fmt.Errorf("read event: %w", err)
+		return err
 	}
 	return printObject(stdout, e, fields)
 }

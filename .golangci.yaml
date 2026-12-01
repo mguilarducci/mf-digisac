@@ -273,6 +273,13 @@ linters:
       extra-ignore-sigs:
         # Already names the plugin; callers add context where it helps.
         - registry.ValidateName(
+      # Our packages give their errors their context once, closest to the
+      # operation, so a caller returns them as they are instead of adding
+      # the same prefix again.
+      ignore-package-globs:
+        - github.com/mguilarducci/mf-digisac/internal/*
+      ignore-interface-regexps:
+        - ^github\.com/mguilarducci/mf-digisac/internal/
   exclusions:
     presets:
       - comments

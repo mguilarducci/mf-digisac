@@ -69,7 +69,7 @@ until are the window used. To read the next page, repeat the same call with
 			// never depends on them.
 			q, err := p.Resolve(time.Now())
 			if err != nil {
-				return fmt.Errorf("list messages: %w", err)
+				return err
 			}
 			return runMessagesList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
 		},
@@ -90,7 +90,7 @@ func runMessagesList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 	}
 	page, err := app.New(creds, debug).Activities.ListMessages(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list messages: %w", err)
+		return err
 	}
 	return printPage(stdout, page, fields)
 }
@@ -127,7 +127,7 @@ func runMessagesGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 	}
 	m, err := app.New(creds, debug).Activities.GetMessage(ctx, id)
 	if err != nil {
-		return fmt.Errorf("read message: %w", err)
+		return err
 	}
 	return printObject(stdout, m, fields)
 }
@@ -181,7 +181,7 @@ func runMessagesDownload(ctx context.Context, stdout, debug io.Writer, id, dir s
 	}
 	d, err := app.New(creds, debug).Activities.File(ctx, id)
 	if err != nil {
-		return fmt.Errorf("read file: %w", err)
+		return err
 	}
 	defer d.Content.Close()
 	if err := writeFile(dir, d.Name, d.Content, clobber); err != nil {

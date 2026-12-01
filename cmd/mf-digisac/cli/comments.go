@@ -58,7 +58,7 @@ next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.ResolveComments(time.Now())
 			if err != nil {
-				return fmt.Errorf("list comments: %w", err)
+				return err
 			}
 			return runCommentsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q, fields)
 		},
@@ -77,7 +77,7 @@ func runCommentsList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 	}
 	page, err := app.New(creds, debug).Activities.ListComments(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list comments: %w", err)
+		return err
 	}
 	return printPage(stdout, page, fields)
 }
@@ -114,7 +114,7 @@ func runCommentsGet(ctx context.Context, stdout, debug io.Writer, id string, fie
 	}
 	c, err := app.New(creds, debug).Activities.GetComment(ctx, id)
 	if err != nil {
-		return fmt.Errorf("read comment: %w", err)
+		return err
 	}
 	return printObject(stdout, c, fields)
 }

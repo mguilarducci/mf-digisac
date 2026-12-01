@@ -60,7 +60,7 @@ next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.ResolveTimeline(time.Now())
 			if err != nil {
-				return fmt.Errorf("list timeline: %w", err)
+				return err
 			}
 			return runTimelineList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), q)
 		},
@@ -78,7 +78,7 @@ func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 	}
 	page, err := app.New(creds, debug).Activities.Timeline(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list timeline: %w", err)
+		return err
 	}
 	return printPageWith(stdout, page, writeTimelineItem)
 }

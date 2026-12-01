@@ -125,6 +125,31 @@ func TestAPIErrorStatusExits1(t *testing.T) {
 	}
 }
 
+// An error carries its context once: the message of a failed list names
+// the list a single time, then what failed.
+func TestAListErrorNamesItsListOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	env := map[string]string{"DIGISAC_URL": srv.URL, "DIGISAC_TOKEN": testutil.FakeToken}
+	for noun, args := range map[string][]string{
+		"contacts": {"contacts", "list"},
+		"comments": {"comments", "list", "--contact", "c1"},
+		"events":   {"events", "list", "--contact", "c1"},
+		"messages": {"messages", "list", "--contact", "c1"},
+		"timeline": {"timeline", "list", "--contact", "c1"},
+	} {
+		t.Run(noun, func(t *testing.T) {
+			got, _ := failure(t, env, args...)
+			prefix := "list " + noun + ": "
+			if !strings.HasPrefix(got.Error.Message, prefix) || strings.Count(got.Error.Message, prefix) != 1 {
+				t.Errorf("message = %q, want it to start with %q once", got.Error.Message, prefix)
+			}
+		})
+	}
+}
+
 func TestNetworkFailureExits1(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL
