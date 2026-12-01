@@ -99,8 +99,8 @@ func addPageFlags(cmd *cobra.Command, limit *int, token *string) {
 
 // addWindowFlags adds --since and --until, the Time window of a list.
 func addWindowFlags(cmd *cobra.Command, since, until *string) {
-	cmd.Flags().StringVar(since, "since", paging.DefaultSince,
-		"Start of the time window: a duration before now (30m, 24h, 7d), an RFC 3339 time, or a date (midnight UTC)")
+	cmd.Flags().StringVar(since, "since", "",
+		"Start of the time window: a duration before now (30m, 24h, 7d), an RFC 3339 time, or a date (midnight UTC) (default "+paging.DefaultSince+")")
 	cmd.Flags().StringVar(until, "until", "",
 		"End of the time window, in the same forms as --since (default now)")
 }
