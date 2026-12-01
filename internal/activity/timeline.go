@@ -59,7 +59,8 @@ func (s *service) Timeline(ctx context.Context, q TimelineQuery) (paging.Page[Ti
 // timelineItemFromWire converts the record with the conversion of its one
 // kind, kindOf, as every get reads it.
 func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) {
-	switch kindOf(w) {
+	k := kindOf(w)
+	switch k {
 	case KindEvent:
 		return s.eventFromWire(w)
 	case KindComment:
@@ -67,5 +68,5 @@ func (s *service) timelineItemFromWire(w digisac.Message) (TimelineItem, error) 
 	case KindMessage:
 		return s.messageFromWire(w)
 	}
-	panic(fmt.Sprintf("timeline item: %q is no Kind", kindOf(w))) // unreachable: kindOf returns one of the three
+	panic(fmt.Sprintf("timeline item: %q is no Kind", k)) // unreachable: kindOf returns one of the three
 }
