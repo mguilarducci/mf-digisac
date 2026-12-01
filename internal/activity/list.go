@@ -39,12 +39,17 @@ type CommentQuery struct{ query }
 // fetches. Only ListParams.ResolveEvents makes one.
 type EventQuery struct{ query }
 
+// TimelineQuery is a Timeline call checked and resolved to the page it
+// fetches. Only ListParams.ResolveTimeline makes one.
+type TimelineQuery struct{ query }
+
 // The nouns a list lists, as its page token holds them, so one noun never
 // resumes another's pages.
 const (
 	listComments = "comments"
 	listEvents   = "events"
 	listMessages = "messages"
+	listTimeline = "timeline"
 )
 
 // ResolveComments checks p and resolves it to the page of ListComments it
@@ -67,6 +72,12 @@ func (p ListParams) ResolveComments(now time.Time) (CommentQuery, error) {
 func (p ListParams) ResolveEvents(now time.Time) (EventQuery, error) {
 	q, err := p.resolve(now, listEvents, p.filters())
 	return EventQuery{q}, err
+}
+
+// ResolveTimeline is ResolveComments for Timeline.
+func (p ListParams) ResolveTimeline(now time.Time) (TimelineQuery, error) {
+	q, err := p.resolve(now, listTimeline, p.filters())
+	return TimelineQuery{q}, err
 }
 
 // resolve resolves p for the noun list, which the page token's filters

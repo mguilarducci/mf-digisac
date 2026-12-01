@@ -43,6 +43,7 @@ instead.
 | `comments get` | Print one Comment | `mf-digisac comments get <id>` |
 | `events list` | List a Contact's or a Ticket's Events (Ticket opened, moved, closed…) | `mf-digisac events list --ticket <id> --since 7d` |
 | `events get` | Print one Event | `mf-digisac events get <id>` |
+| `timeline list` | List every Message, Comment and Event of a Contact or a Ticket in time order | `mf-digisac timeline list --contact <id>` |
 | `version` | Print the plugin version | `mf-digisac version` |
 
 A `list` prints `{items, next_page_token, since, until}`: repeat the same call

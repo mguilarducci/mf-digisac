@@ -52,13 +52,18 @@ func selectFields[T any](cmd *cobra.Command, all []schema.Field[T]) ([]schema.Fi
 	case picked:
 		return pickFields(all, names)
 	}
+	return conciseFields(all), nil
+}
+
+// conciseFields is the Concise view of all, in all's order.
+func conciseFields[T any](all []schema.Field[T]) []schema.Field[T] {
 	var out []schema.Field[T]
 	for _, f := range all {
 		if f.Concise {
 			out = append(out, f)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // pickFields is the fields of all that names lists, in all's order. An
@@ -118,13 +123,18 @@ func printObject[T any](w io.Writer, v T, fields []schema.Field[T]) error {
 // {"items", "next_page_token", "since", "until"}, each item holding fields.
 // An empty next token, and a nil since or until, print as null.
 func printPage[T any](w io.Writer, page paging.Page[T], fields []schema.Field[T]) error {
+	return printPageWith(w, page, func(b *bytes.Buffer, item T) error { return writeObject(b, item, fields) })
+}
+
+// printPageWith is printPage with each item written by write.
+func printPageWith[T any](w io.Writer, page paging.Page[T], write func(*bytes.Buffer, T) error) error {
 	var b bytes.Buffer
 	b.WriteString(`{"items":[`)
 	for i, item := range page.Items {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		if err := writeObject(&b, item, fields); err != nil {
+		if err := write(&b, item); err != nil {
 			return err
 		}
 	}

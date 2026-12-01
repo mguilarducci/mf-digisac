@@ -48,6 +48,8 @@ var commandClasses = map[string]classification{
 	"contacts":          {audienceReadOnly, true},
 	"contacts list":     {audienceReadOnly, true},
 	"contacts get":      {audienceReadOnly, true},
+	"timeline":          {audienceReadOnly, true},
+	"timeline list":     {audienceReadOnly, true},
 	"messages":          {audienceReadOnly, true},
 	"messages list":     {audienceReadOnly, true},
 	"messages get":      {audienceReadOnly, true},
@@ -68,6 +70,10 @@ var commandClasses = map[string]classification{
 
 // commandGuidance is the hand-written, agent-only advice.
 var commandGuidance = map[string]string{
+	"timeline": "Read a conversation with `mf-digisac timeline list`: one call per page gives\n" +
+		"its Messages, Comments and Events in time order. Switch on kind; use\n" +
+		"`messages`, `comments` or `events` only to skip the kinds you don't need, and\n" +
+		"`get` for every field of one item.",
 	"messages": "A reaction is a Message of type reaction: attach it to the Message in its\n" +
 		"reaction_parent_message. has_reaction tells when `mf-digisac messages get <id>`\n" +
 		"is worth a call to see who reacted. In a group, contact is the group and\n" +
@@ -83,6 +89,8 @@ var commandGuidance = map[string]string{
 const agentHelpOverview = `%[1]s is a read-only CLI over the Digisac API. It is the source of truth
 for its own usage: read its commands and flags here, never guess them.
 Never call the Digisac API directly and never read the saved token.
+Read a conversation with ` + "`%[1]s timeline list`" + `: its Messages, Comments and
+Events in time order (see ` + "`%[1]s agent-help timeline`" + `).
 `
 
 func newAgentHelpCmd() *cobra.Command {

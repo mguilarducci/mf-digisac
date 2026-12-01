@@ -111,6 +111,11 @@ type Service interface {
 	// only when MessageListParams set one. Reactions are left nil. A record
 	// that lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
 	ListMessages(ctx context.Context, q MessageQuery) (paging.Page[Message], error)
+	// Timeline returns the page q resolved to of every Activity of its
+	// Contact or Ticket in its Time window, oldest first, each classified
+	// once, in the API's order. A record that lacks a usable id or
+	// timestamp is digisac.ErrUnexpectedResponse.
+	Timeline(ctx context.Context, q TimelineQuery) (paging.Page[TimelineItem], error)
 	// File opens the File of the Message id. It reads the Message with its
 	// file include and returns ErrNoFile when it has none. It returns
 	// digisac.ErrNotFound as GetMessage does; digisac.ErrUnexpectedResponse

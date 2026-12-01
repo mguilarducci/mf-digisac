@@ -24,6 +24,7 @@ func TestAgentHelpPrintsOverviewAndFooterByAudience(t *testing.T) {
 		"read-only",
 		"Never call the Digisac API directly",
 		"never read the saved token",
+		"Read a conversation with `mf-digisac timeline list`",
 		"read-only, safe to run:\n    agent-help · version\n",
 		"the user's, suggest and don't run:\n    auth\n",
 	} {
@@ -326,6 +327,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 		{"contacts", "read-only", true},
 		{"events", "read-only", true},
 		{"messages", "read-only", true},
+		{"timeline", "read-only", true},
 		{"version", "read-only", false},
 	}
 	if !reflect.DeepEqual(got.Commands, wantCommands) {
@@ -475,7 +477,7 @@ func TestExampleBlocksNeedACall(t *testing.T) {
 func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 	// runs counts the runs of the command named name in text.
 	runs := func(name, text string) int {
-		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|messages|comments|events|auth|agent-help|version)")
+		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|timeline|messages|comments|events|auth|agent-help|version)")
 		return len(re.FindAllString(text, -1))
 	}
 	// wrongRuns counts the runs of the command in text by a name other than
@@ -511,6 +513,7 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 				}
 			}
 			for _, args := range [][]string{
+				{"agent-help", "timeline", "list"},
 				{"agent-help", "messages", "get"},
 				{"agent-help", "auth", "login"},
 				{"agent-help", "agent-help"},

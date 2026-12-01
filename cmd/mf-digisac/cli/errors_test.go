@@ -89,6 +89,7 @@ func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 		{"messages", "list", "--contact", listContact},
 		{"messages", "get", "7f8c2b1e-0000-4000-8000-000000006d31"},
 		{"messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31", "--dir", t.TempDir()},
+		{"timeline", "list", "--contact", listContact},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			got, exit := failure(t, nil, args...)
@@ -166,6 +167,7 @@ func TestAListErrorNamesItsListOnce(t *testing.T) {
 		"list comments: ": {"comments", "list", "--contact", listContact},
 		"list events: ":   {"events", "list", "--contact", listContact},
 		"list messages: ": {"messages", "list", "--contact", listContact},
+		"list timeline: ": {"timeline", "list", "--contact", listContact},
 	} {
 		t.Run(prefix, func(t *testing.T) {
 			got, _ := failure(t, env, args...)

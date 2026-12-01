@@ -264,6 +264,7 @@ func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
 	resolveErr := func(_ any, err error) error { return err }
 	for name, resolve := range map[string]func(time.Time) error{
 		"events":   func(now time.Time) error { return resolveErr(p.ResolveEvents(now)) },
+		"timeline": func(now time.Time) error { return resolveErr(p.ResolveTimeline(now)) },
 		"messages": func(now time.Time) error { return resolveErr(activity.MessageListParams{ListParams: p}.Resolve(now)) },
 	} {
 		t.Run(name, func(t *testing.T) {

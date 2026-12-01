@@ -141,3 +141,24 @@ func TestTheMessagesViewsAreTheSpecsLists(t *testing.T) {
 		t.Errorf("get detailed fields = %v, want %v", all, wantGetAll)
 	}
 }
+
+// TestEveryBaseFieldIsInTheBaseFieldList fails when a field of the Activity
+// base is not printed by any entry of BaseFields, the list the Timeline
+// prints for an Activity whose kind can't be told.
+func TestEveryBaseFieldIsInTheBaseFieldList(t *testing.T) {
+	testutil.EveryFieldPrinted(t, func(b activity.Base) []any {
+		var out []any
+		for _, f := range activity.BaseFields() {
+			out = append(out, f.Value(b))
+		}
+		return out
+	})
+	var names []string
+	for _, f := range activity.BaseFields() {
+		names = append(names, f.Name)
+	}
+	want := []string{"id", "timestamp", "contact", "ticket", "author", "text", "created_at", "updated_at", "service", "ticket_user", "ticket_department", "deleted_at"}
+	if !slices.Equal(names, want) {
+		t.Errorf("fields = %v, want %v", names, want)
+	}
+}
