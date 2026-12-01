@@ -46,7 +46,7 @@ next_page_token; null means the last page.`,
   mf-digisac comments list --contact 7f8c2b1e-0000-4000-8000-000000000001 --page-token <next_page_token>`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := checkScope(p.Contact, p.Ticket); err != nil {
+			if err := checkScope(cmd, p.Contact, p.Ticket); err != nil {
 				return err
 			}
 			fields, err := selectFields(cmd, activity.CommentFields())
@@ -103,16 +103,23 @@ func addScopeFlags(cmd *cobra.Command, contact, ticket *string) {
 	cmd.Flags().StringVar(ticket, "ticket", "", "The Ticket `id` to list for (exactly one of --contact or --ticket)")
 }
 
-// checkScope is the grammar of --contact and --ticket: exactly one. It is
-// checked here, not with cobra's MarkFlagsMutuallyExclusive and
+// checkScope is the grammar of --contact and --ticket: exactly one, given
+// with a non-empty id. Which flags were given decides, not their values, so
+// --ticket= beside --contact is still two scopes (ADR 0004). It is checked
+// here, not with cobra's MarkFlagsMutuallyExclusive and
 // MarkFlagsOneRequired, whose errors are not flag errors, as gh checks flag
 // groups with cmdutil.FlagErrorf.
-func checkScope(contact, ticket string) error {
+func checkScope(cmd *cobra.Command, contact, ticket string) error {
+	hasContact, hasTicket := cmd.Flags().Changed("contact"), cmd.Flags().Changed("ticket")
 	switch {
-	case contact != "" && ticket != "":
+	case hasContact && hasTicket:
 		return &usageError{err: errors.New("--contact and --ticket cannot be used together; pass exactly one")}
-	case contact == "" && ticket == "":
+	case !hasContact && !hasTicket:
 		return &usageError{err: errors.New("exactly one of --contact or --ticket is required")}
+	case hasContact && contact == "":
+		return &usageError{err: errors.New("--contact must not be empty")}
+	case hasTicket && ticket == "":
+		return &usageError{err: errors.New("--ticket must not be empty")}
 	}
 	return nil
 }

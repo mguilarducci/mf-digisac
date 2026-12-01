@@ -80,9 +80,11 @@ func (p ListParams) resolve(now time.Time, list string, filters map[string]strin
 	if err != nil {
 		return query{}, fmt.Errorf("resolve list: %w", err)
 	}
-	if tok.Since == nil || tok.Until == nil {
+	// A later page's window is the token's: it must run forward, as the
+	// first page's flags must.
+	if tok.Since == nil || tok.Until == nil || !tok.Since.Before(*tok.Until) {
 		return query{}, fmt.Errorf("resolve list: %w", &paging.InputError{
-			Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "it has no time window",
+			Input: paging.InputPageToken, Err: paging.ErrInvalidToken, Reason: "it has no time window that runs forward",
 		})
 	}
 	return query{params: p, tok: tok}, nil

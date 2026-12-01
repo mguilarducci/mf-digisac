@@ -83,7 +83,7 @@ func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
 		{"contacts", "list"},
 		{"contacts", "get", "7f8c2b1e-0000-4000-8000-000000000001"},
 		{"comments", "list", "--contact", "c1"},
-		{"comments", "get", "k1"},
+		{"comments", "get", "7f8c2b1e-0000-4000-8000-000000000004"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			got, exit := failure(t, nil, args...)

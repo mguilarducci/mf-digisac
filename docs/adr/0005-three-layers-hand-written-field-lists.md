@@ -67,6 +67,7 @@ The Concise view, the Detailed view and `--fields` come from one hand-written li
   - `ErrUnauthorized` for 401;
   - `ErrAPI` for every non-2xx status, including 3xx (the client never follows a redirect), 404 and 401 (which wrap it too), 429 and 5xx, even when its body can't be read;
   - `ErrNetwork` for a request that got no response, or a 2xx response whose body can't be read;
+  - `ErrInvalidID` for an id that is not a UUID: the one-record routes (`/contacts/:id`, `/messages/:id`) share one helper that refuses it before any request, so an empty id or a word such as `exists` never reaches another route; the cli reports it as a usage error;
   - `ErrUnexpectedResponse` for a body that doesn't decode.
 - **Decoding is lenient.** Unknown API keys are ignored. Only the fields an object can't exist without (such as `id` and the time-window column) are checked, in `fromWire`, and their absence is `digisac.ErrUnexpectedResponse` (`unexpected_response`).
 - **Includes are fixed per query** in the client (ADR 0001 amendment).

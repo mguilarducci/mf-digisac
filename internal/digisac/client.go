@@ -4,6 +4,7 @@
 package digisac
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,6 +82,35 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 		return User{}, err
 	}
 	return out, nil
+}
+
+// uuid is the form of every Digisac id.
+var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// getRecord reads the one record id of collection (such as
+// "/api/v1/contacts") with the query q. An id that is not a UUID is
+// ErrInvalidID, before any request. The API answers a missing id with 200
+// and an empty or null body: that is found false, and the caller decides
+// what it means.
+func getRecord[T any](ctx context.Context, c *Client, collection, id string, q url.Values) (T, bool, error) {
+	var zero T
+	if !uuid.MatchString(id) {
+		return zero, false, fmt.Errorf("GET %s/%q: %w", collection, id, ErrInvalidID)
+	}
+	path := collection + "/" + id + "?" + q.Encode()
+	raw, err := c.fetch(ctx, path)
+	if err != nil {
+		return zero, false, err
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return zero, false, nil
+	}
+	// A JSON null leaves out nil, as an empty body.
+	var out *T
+	if err := decode(path, raw, &out); err != nil || out == nil {
+		return zero, false, err
+	}
+	return *out, true, nil
 }
 
 // get fetches path and decodes the body into out.

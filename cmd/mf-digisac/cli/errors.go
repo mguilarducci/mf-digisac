@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/auth"
-	"github.com/mguilarducci/mf-digisac/internal/contact"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
 	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
@@ -107,7 +106,7 @@ type usageSentinel struct {
 // the context that wraps it.
 var usageSentinels = []usageSentinel{
 	{auth.ErrInvalidLogin, nil},
-	{contact.ErrInvalidID, nil},
+	{digisac.ErrInvalidID, nil},
 	{paging.ErrInvalidLimit, wordInput},
 	{paging.ErrInvalidToken, wordInput},
 	{paging.ErrTokenMismatch, wordMismatch},

@@ -23,7 +23,7 @@ const messagesPath = "/api/v1/messages"
 func commentsPage(lastPage string, ids ...string) string {
 	items := make([]string, len(ids))
 	for i, id := range ids {
-		items[i] = `{"id":"` + id + `","timestamp":"2026-11-20T13:00:00.000Z","type":"comment","isComment":true,"userId":"u1"}`
+		items[i] = `{"id":"` + id + `","timestamp":"2026-11-01T13:00:00.000Z","type":"comment","isComment":true,"userId":"u1"}`
 	}
 	return `{"data":[` + strings.Join(items, ",") + `],"total":99,"limit":15,"currentPage":1,"lastPage":` + lastPage + `}`
 }
@@ -61,7 +61,7 @@ func TestListCommentsReturnsTheCommentModelsAndTheWindow(t *testing.T) {
 		t.Fatalf("ListComments: %v", err)
 	}
 	want := activity.Comment{Base: activity.Base{
-		ID: "k1", Timestamp: *testutil.At("2026-11-20T13:00:00Z"),
+		ID: "k1", Timestamp: *testutil.At("2026-11-01T13:00:00Z"),
 		Author: activity.Author{Kind: activity.AuthorKindUser, ID: testutil.Ptr("u1")},
 	}}
 	if !reflect.DeepEqual(page.Items[0], want) {
@@ -254,5 +254,23 @@ func TestResolveRejectsAPageTokenOfContactsList(t *testing.T) {
 	p.PageToken = contacts.String()
 	if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
 		t.Errorf("ResolveComments = %v, want ErrTokenMismatch", err)
+	}
+}
+
+// A later page's window is the token's: one whose since is not before its
+// until is refused, as the first page's flags would be.
+func TestResolveRefusesAResumedWindowThatDoesNotRunForward(t *testing.T) {
+	since := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	for name, until := range map[string]time.Time{
+		"equal":    since,
+		"reversed": since.Add(-time.Hour),
+	} {
+		tok := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Since: &since, Until: &until, Filters: map[string]string{
+			"list": "comments", "contact": "c1", "since": paging.DefaultSince, "until": "",
+		}}}
+		_, err := activity.ListParams{Contact: "c1", PageToken: tok.String()}.ResolveComments(time.Now())
+		if !errors.Is(err, paging.ErrInvalidToken) {
+			t.Errorf("%s: Resolve = %v, want ErrInvalidToken", name, err)
+		}
 	}
 }

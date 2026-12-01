@@ -10,7 +10,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-const commentPath = "/api/v1/messages/k1"
+const commentPath = "/api/v1/messages/7f8c2b1e-0000-4000-8000-000000000004"
 
 // commentBody is the fake API's comment k1. Besides the keys the CLI prints,
 // it carries keys that must never reach stdout.
@@ -79,7 +79,7 @@ func commentServer(t *testing.T, body string) *testutil.FakeServer {
 func getCommentCmd(t *testing.T, args ...string) (stdout string, srv *testutil.FakeServer) {
 	t.Helper()
 	srv = commentServer(t, commentBody)
-	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"comments", "get", "k1"}, args...)...)
+	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"comments", "get", "7f8c2b1e-0000-4000-8000-000000000004"}, args...)...)
 	if err != nil {
 		t.Fatalf("comments get %v: %v", args, err)
 	}
@@ -228,9 +228,14 @@ func TestCommentsListFreezesTheWindowInThePageToken(t *testing.T) {
 	}
 	queries := srv.RequestedQueries(messagesPath)
 	if got := testutil.PageNumbers(queries); !reflect.DeepEqual(got, []string{"1", "2"}) {
-		t.Errorf("pages = %v, want [1 2]", got)
+		t.Fatalf("pages = %v, want [1 2]", got)
 	}
-	for _, k := range []string{"where[timestamp][$gte]", "where[timestamp][$lt]", "where[ticketId]", "perPage"} {
+	for i, q := range queries {
+		if got := q.Get("where[ticketId]"); got != "t1" {
+			t.Errorf("request %d where[ticketId] = %q, want t1", i+1, got)
+		}
+	}
+	for _, k := range []string{"where[timestamp][$gte]", "where[timestamp][$lt]", "perPage"} {
 		if queries[0].Get(k) != queries[1].Get(k) {
 			t.Errorf("page 2 %s = %q, want page 1's %q", k, queries[1].Get(k), queries[0].Get(k))
 		}
@@ -339,7 +344,11 @@ func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
 			if _, _, err := run(t, envCredentials(srv), "", append(tc.args, commentsWindow...)...); err != nil {
 				t.Fatalf("%v: %v", tc.args, err)
 			}
-			q := srv.RequestedQueries(messagesPath)[0]
+			queries := srv.RequestedQueries(messagesPath)
+			if len(queries) != 1 {
+				t.Fatalf("%v made %d requests, want 1", tc.args, len(queries))
+			}
+			q := queries[0]
 			tc.want["where[timestamp][$gte]"] = "2026-11-01T00:00:00Z"
 			tc.want["where[timestamp][$lt]"] = "2026-11-22T00:00:00Z"
 			for k, v := range tc.want {
@@ -348,5 +357,43 @@ func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// comments get of a record of another kind is not_found, as the spec asks,
+// at the command's boundary: its code and exit status.
+func TestCommentsGetOfAnotherKindOfRecordIsNotFound(t *testing.T) {
+	srv := commentServer(t, `{"id":"7f8c2b1e-0000-4000-8000-000000000004","timestamp":"2026-11-20T10:00:00Z","type":"chat","isComment":false,"text":"Hi"}`)
+	got, exit := failure(t, envCredentials(srv), "comments", "get", "7f8c2b1e-0000-4000-8000-000000000004")
+	if got.Error.Code != "not_found" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
+	}
+}
+
+func TestCommentsGetOfAnIDThatIsNotAUUIDIsAUsageError(t *testing.T) {
+	srv := commentServer(t, commentBody)
+	for _, id := range []string{"", "exists"} {
+		got, exit := failure(t, envCredentials(srv), "comments", "get", id)
+		if got.Error.Code != "usage_error" || exit != 2 {
+			t.Errorf("comments get %q: code = %q, exit = %d, want usage_error, 2", id, got.Error.Code, exit)
+		}
+	}
+	if n := len(srv.RequestedQueries(commentPath)); n != 0 {
+		t.Errorf("made %d requests, want none", n)
+	}
+}
+
+// The scope is chosen by the flags given: --ticket= with --contact is two
+// scopes, and an empty one is no scope.
+func TestCommentsListScopeIsTheFlagsGiven(t *testing.T) {
+	for _, args := range [][]string{
+		{"comments", "list", "--contact=c1", "--ticket="},
+		{"comments", "list", "--contact="},
+		{"comments", "list", "--ticket", ""},
+	} {
+		got, exit := failure(t, nil, args...)
+		if got.Error.Code != "usage_error" || exit != 2 {
+			t.Errorf("%v: code = %q, exit = %d, want usage_error, 2", args, got.Error.Code, exit)
+		}
 	}
 }

@@ -60,9 +60,9 @@ func TestEachNounsTableClassifiesTheSampleRecords(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			body := recordJSON(t, tc.rec)
 			svc, _ := newService(t, testutil.Routes{
-				"/api/v1/messages/r1": {"": body},
+				"/api/v1/messages/7f8c2b1e-0000-4000-8000-000000000012": {"": body},
 			})
-			_, cErr := svc.GetComment(ctx, "r1")
+			_, cErr := svc.GetComment(ctx, "7f8c2b1e-0000-4000-8000-000000000012")
 			for kind, err := range map[string]error{"comment": cErr} {
 				if err != nil && !errors.Is(err, digisac.ErrNotFound) {
 					t.Fatalf("get %s: %v", kind, err)

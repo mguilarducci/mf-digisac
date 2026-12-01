@@ -1,7 +1,6 @@
 package digisac
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -168,9 +167,7 @@ func (c *Client) ListContacts(ctx context.Context, p ListContactsParams) (Page[C
 }
 
 // GetContact returns the contact id with its service, current ticket, tags
-// and custom fields (GET /api/v1/contacts/:id). The API answers a missing id
-// with 200 and an empty body; GetContact reports it as found false, and leaves
-// to the caller what that means.
+// and custom fields (GET /api/v1/contacts/:id), as getRecord reads it.
 func (c *Client) GetContact(ctx context.Context, id string) (Contact, bool, error) {
 	q := url.Values{}
 	q.Set("include[0]", "service")
@@ -179,18 +176,5 @@ func (c *Client) GetContact(ctx context.Context, id string) (Contact, bool, erro
 	q.Set("include[3][model]", "customFieldValues")
 	q.Set("include[3][include][0]", "customField")
 	q.Set("formatCustomFields", "true")
-	path := "/api/v1/contacts/" + url.PathEscape(id) + "?" + q.Encode()
-	raw, err := c.fetch(ctx, path)
-	if err != nil {
-		return Contact{}, false, err
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return Contact{}, false, nil
-	}
-	// A JSON null leaves out nil, as an empty body.
-	var out *Contact
-	if err := decode(path, raw, &out); err != nil || out == nil {
-		return Contact{}, false, err
-	}
-	return *out, true, nil
+	return getRecord[Contact](ctx, c, "/api/v1/contacts", id, q)
 }

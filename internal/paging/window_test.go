@@ -81,3 +81,18 @@ func TestCheckWindowFlagsOnlyReadsThem(t *testing.T) {
 		})
 	}
 }
+
+// The envelope prints the window as RFC 3339 UTC, which time.Time can't
+// encode past year 9999: a bound that reaches it in UTC is refused before
+// any request.
+func TestWindowRejectsABoundPastTheYear9999InUTC(t *testing.T) {
+	_, _, err := paging.Window("9999-12-31T23:00:00-05:00", "", now)
+	var be *paging.BoundError
+	if !errors.As(err, &be) || be.Bound != paging.BoundSince || !errors.Is(err, paging.ErrInvalidWindow) {
+		t.Errorf("Window = %v, want a since BoundError", err)
+	}
+	_, _, err = paging.Window("2026-11-01", "9999-12-31T23:00:00-05:00", now)
+	if !errors.As(err, &be) || be.Bound != paging.BoundUntil {
+		t.Errorf("Window = %v, want an until BoundError", err)
+	}
+}

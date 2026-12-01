@@ -14,7 +14,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/testutil"
 )
 
-const commentPath = "/api/v1/messages/k1"
+const commentPath = "/api/v1/messages/7f8c2b1e-0000-4000-8000-000000000004"
 
 // fullComment is a wire comment record with every key the CLI reads set,
 // plus keys it leaves out on purpose.
@@ -47,16 +47,16 @@ const fullComment = `{
 func newService(t *testing.T, routes testutil.Routes) (activity.Service, *testutil.FakeServer) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("DIGISAC_URL", "")
-	t.Setenv("DIGISAC_TOKEN", "")
 	srv := testutil.NewFakeDigisac(t, routes)
+	t.Setenv("DIGISAC_URL", srv.URL+"/api/v1")
+	t.Setenv("DIGISAC_TOKEN", testutil.FakeToken)
 	return activity.NewService(digisac.New(srv.URL, testutil.FakeToken, nil)), srv
 }
 
 func getComment(t *testing.T, body string) (activity.Comment, error) {
 	t.Helper()
 	svc, _ := newService(t, testutil.Routes{commentPath: {"": body}})
-	return svc.GetComment(context.Background(), "k1")
+	return svc.GetComment(context.Background(), "7f8c2b1e-0000-4000-8000-000000000004")
 }
 
 func TestGetCommentReturnsTheCommentModel(t *testing.T) {
@@ -84,7 +84,7 @@ func TestGetCommentReturnsTheCommentModel(t *testing.T) {
 
 func TestGetCommentAsksForTheSpecsIncludes(t *testing.T) {
 	svc, srv := newService(t, testutil.Routes{commentPath: {"": fullComment}})
-	if _, err := svc.GetComment(context.Background(), "k1"); err != nil {
+	if _, err := svc.GetComment(context.Background(), "7f8c2b1e-0000-4000-8000-000000000004"); err != nil {
 		t.Fatalf("GetComment: %v", err)
 	}
 	want := []url.Values{{
@@ -211,7 +211,7 @@ func TestGetCommentWithoutAUsableIDOrTimestampIsAnUnexpectedResponse(t *testing.
 
 func TestGetCommentPassesTheClientSentinelsThrough(t *testing.T) {
 	svc, _ := newService(t, testutil.Routes{})
-	_, err := svc.GetComment(context.Background(), "k1")
+	_, err := svc.GetComment(context.Background(), "7f8c2b1e-0000-4000-8000-000000000004")
 	if !errors.Is(err, digisac.ErrNotFound) {
 		t.Errorf("err = %v, want it to wrap ErrNotFound", err)
 	}
@@ -222,10 +222,10 @@ func TestGetCommentPassesTheClientSentinelsThrough(t *testing.T) {
 func TestEveryActivityKeepsDeletedAt(t *testing.T) {
 	const deleted = `"deletedAt":"2026-11-21T09:00:00.000-03:00"`
 	svc, _ := newService(t, testutil.Routes{
-		"/api/v1/messages/c1": {"": `{"id":"c1","timestamp":"2026-11-20T13:00:00Z","type":"comment","isComment":true,` + deleted + `}`},
+		"/api/v1/messages/7f8c2b1e-0000-4000-8000-000000000011": {"": `{"id":"c1","timestamp":"2026-11-20T13:00:00Z","type":"comment","isComment":true,` + deleted + `}`},
 	})
 	ctx := context.Background()
-	c, err := svc.GetComment(ctx, "c1")
+	c, err := svc.GetComment(ctx, "7f8c2b1e-0000-4000-8000-000000000011")
 	if err != nil {
 		t.Fatal(err)
 	}
