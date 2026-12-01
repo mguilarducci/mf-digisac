@@ -22,11 +22,11 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	var v T
-	if json.Unmarshal(b, &v) != nil {
-		*o = Opt[T]{bad: true}
-		return nil
+	if ok := json.Unmarshal(b, &v) == nil; ok {
+		*o = Opt[T]{v: v, set: true}
+	} else {
+		*o = Opt[T]{bad: true} // drops what decoded before the mismatch
 	}
-	*o = Opt[T]{v: v, set: true}
 	return nil
 }
 
