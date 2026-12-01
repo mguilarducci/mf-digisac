@@ -108,24 +108,21 @@ func newAuthStatusCmd() *cobra.Command {
 		Use:   "status",
 		Args:  usageArgs(cobra.NoArgs),
 		Short: "Show which account the current credentials belong to",
+		Example: `  # The URL, the current User and the masked token
+  digisac auth status`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthStatus(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd))
 		},
 	}
 }
 
-// authStatus is what auth status prints: CLI-owned fields only, never the
-// API's object for the current User.
-type authStatus struct {
-	URL   string         `json:"url"`
-	User  authStatusUser `json:"user"`
-	Token string         `json:"token"`
-}
-
-type authStatusUser struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+// authStatusFields is user's Status field list, as the renderer reads it.
+func authStatusFields() []field[user.Status] {
+	var out []field[user.Status]
+	for _, f := range user.StatusFields() {
+		out = append(out, field[user.Status]{name: f.Name, concise: f.Concise, value: f.Value})
+	}
+	return out
 }
 
 func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
@@ -137,15 +134,8 @@ func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("check token: %w", err)
 	}
-	return printJSON(stdout, newAuthStatus(creds, me))
-}
-
-func newAuthStatus(creds auth.Credentials, me user.User) authStatus {
-	return authStatus{
-		URL:   creds.URL,
-		User:  authStatusUser{ID: me.ID, Name: me.Name, Email: me.Email},
-		Token: creds.MaskedToken(),
-	}
+	status := user.Status{URL: creds.URL, User: me, Token: creds.MaskedToken()}
+	return printObject(stdout, status, authStatusFields())
 }
 
 func newAuthLogoutCmd() *cobra.Command {
@@ -153,6 +143,8 @@ func newAuthLogoutCmd() *cobra.Command {
 		Use:   "logout",
 		Args:  usageArgs(cobra.NoArgs),
 		Short: "Remove the saved credentials",
+		Example: `  # Delete the saved URL and token
+  digisac auth logout`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAuthLogout(cmd.OutOrStdout())
 		},

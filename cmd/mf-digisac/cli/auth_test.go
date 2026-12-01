@@ -33,6 +33,19 @@ func TestAuthStatusJSON(t *testing.T) {
 	}
 }
 
+func TestAuthStatusPrintsItsFieldsInTheFieldListsOrder(t *testing.T) {
+	srv := fakeDigisac(t)
+
+	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status")
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	url, user, token := strings.Index(stdout, `"url"`), strings.Index(stdout, `"user"`), strings.Index(stdout, `"token"`)
+	if url < 0 || url > user || user > token {
+		t.Errorf("stdout = %s, want the keys in the order url, user, token", stdout)
+	}
+}
+
 func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
 	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "--json"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -42,7 +55,10 @@ func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v: %v", args, err)
 			}
-			for _, leak := range []string{"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print", testutil.FakeToken} {
+			for _, leak := range []string{
+				"accountId", "acc_should_not_print", "isSuperAdmin", "x_should_not_print",
+				"password", "pw_should_not_print", "accessToken", "secret_should_not_print", testutil.FakeToken,
+			} {
 				if strings.Contains(stdout+stderr, leak) {
 					t.Errorf("output contains %q:\nstdout=%s\nstderr=%s", leak, stdout, stderr)
 				}

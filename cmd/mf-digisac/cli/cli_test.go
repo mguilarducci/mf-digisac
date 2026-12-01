@@ -38,7 +38,8 @@ const mePath = "/api/v1/me"
 // meBody is the fake API's /me object. Beyond the three fields the CLI
 // prints, it carries fields that must never reach stdout.
 const meBody = `{"id":"u1","name":"Ada Lovelace","email":"ada@example.com",` +
-	`"accountId":"acc_should_not_print","isSuperAdmin":true,"permissions":["x_should_not_print"]}`
+	`"accountId":"acc_should_not_print","isSuperAdmin":true,"permissions":["x_should_not_print"],` +
+	`"password":"pw_should_not_print","accessToken":"secret_should_not_print"}`
 
 // defaultRoutes are the endpoints the fake API serves. Adding an endpoint is
 // one entry here.
