@@ -33,6 +33,9 @@ type ListParams struct {
 // Only ListParams.Resolve makes one.
 type ListQuery struct {
 	params ListParams
+	// author is the --author of messages list, "" for every author and
+	// for the other lists.
+	author AuthorFilter
 	tok    paging.Token
 }
 
@@ -46,10 +49,15 @@ type ListQuery struct {
 // for another limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
 func (p ListParams) Resolve(now time.Time) (ListQuery, error) {
+	return p.resolve(now, p.filters())
+}
+
+// resolve is Resolve with the page token's filters given.
+func (p ListParams) resolve(now time.Time, filters map[string]string) (ListQuery, error) {
 	if (p.Contact == "") == (p.Ticket == "") {
 		return ListQuery{}, fmt.Errorf("resolve list: %w", ErrInvalidScope)
 	}
-	q := paging.Query{Filters: p.filters()}
+	q := paging.Query{Filters: filters}
 	if p.PageToken == "" {
 		since, until, err := paging.Window(p.Since, p.Until, now)
 		if err != nil {
@@ -141,6 +149,7 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 		Since:      *tok.Since,
 		Until:      *tok.Until,
 		Kind:       kind,
+		Author:     recordAuthors[q.author],
 	})
 	if err != nil {
 		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)

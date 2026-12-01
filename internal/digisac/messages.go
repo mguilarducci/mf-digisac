@@ -29,23 +29,59 @@ type Message struct {
 	TicketDepartmentID Opt[string]      `json:"ticketDepartmentId"`
 	CreatedAt          Opt[string]      `json:"createdAt"`
 	UpdatedAt          Opt[string]      `json:"updatedAt"`
+	DeletedAt          Opt[string]      `json:"deletedAt"`
 	Data               Opt[MessageData] `json:"data"`
 
+	QuotedMessageID         Opt[string]                 `json:"quotedMessageId"`
+	ReactionParentMessageID Opt[string]                 `json:"reactionParentMessageId"`
+	IsRevokedReaction       Opt[bool]                   `json:"isRevokedReaction"`
+	Obfuscated              Opt[bool]                   `json:"obfuscated"`
+	Origin                  Opt[string]                 `json:"origin"`
+	MentionedList           Opt[[]Opt[IncludedContact]] `json:"mentionedList"`
+
 	// Relations, present only when the query includes them.
-	Contact Opt[IncludedContact] `json:"contact"`
-	Ticket  Opt[IncludedTicket]  `json:"ticket"`
-	From    Opt[IncludedContact] `json:"from"`
-	User    Opt[IncludedUser]    `json:"user"`
+	Contact   Opt[IncludedContact] `json:"contact"`
+	Ticket    Opt[IncludedTicket]  `json:"ticket"`
+	From      Opt[IncludedContact] `json:"from"`
+	User      Opt[IncludedUser]    `json:"user"`
+	File      Opt[IncludedFile]    `json:"file"`
+	Reactions Opt[[]Opt[Message]]  `json:"reactions"`
 }
 
 // MessageData is the free-form data of a record, with the keys the CLI
-// reads. Ticket records set exactly one of TicketOpen, TicketTransfer and
-// TicketClose, and a TicketTransferSnapshot.
+// reads; which keys a record has depends on its type and channel. Ticket
+// records set exactly one of TicketOpen, TicketTransfer and TicketClose,
+// and a TicketTransferSnapshot. Messages carry their delivery state and
+// per-type content; the API sends Edited, SoftRevoked and HasReaction only
+// when true.
 type MessageData struct {
 	TicketOpen             Opt[bool]                   `json:"ticketOpen"`
 	TicketTransfer         Opt[bool]                   `json:"ticketTransfer"`
 	TicketClose            Opt[bool]                   `json:"ticketClose"`
 	TicketTransferSnapshot Opt[TicketTransferSnapshot] `json:"ticketTransferSnapshot"`
+
+	Ack         Opt[Scalar]          `json:"ack"`
+	Edited      Opt[bool]            `json:"edited"`
+	SoftRevoked Opt[bool]            `json:"softRevoked"`
+	HasReaction Opt[bool]            `json:"hasReaction"`
+	Location    Opt[MessageLocation] `json:"location"`
+	VCard       Opt[VCards]          `json:"vcard"`
+}
+
+// MessageLocation is a shared location.
+type MessageLocation struct {
+	Lat Opt[float64] `json:"lat"`
+	Lng Opt[float64] `json:"lng"`
+}
+
+// IncludedFile is the File of a message, as the file include brings it.
+// Its signed url is left out: the CLI never prints it.
+type IncludedFile struct {
+	ID        Opt[string] `json:"id"`
+	Name      Opt[string] `json:"name"`
+	Mimetype  Opt[string] `json:"mimetype"`
+	Extension Opt[string] `json:"extension"`
+	Checksum  Opt[string] `json:"checksum"`
 }
 
 // TicketTransferSnapshot is the copy of a ticket's transfer step a ticket
@@ -89,6 +125,19 @@ func setMessageIncludes(q url.Values) {
 func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, error) {
 	q := url.Values{}
 	setMessageIncludes(q)
+	return c.getMessage(ctx, id, q)
+}
+
+// GetMessageWithReactions is GetMessage that also asks for the record's
+// reactions include (GET /api/v1/messages/:id).
+func (c *Client) GetMessageWithReactions(ctx context.Context, id string) (Message, bool, error) {
+	q := url.Values{}
+	setMessageIncludes(q)
+	q.Set("include["+strconv.Itoa(len(messageIncludes))+"]", "reactions")
+	return c.getMessage(ctx, id, q)
+}
+
+func (c *Client) getMessage(ctx context.Context, id string, q url.Values) (Message, bool, error) {
 	path := "/api/v1/messages/" + url.PathEscape(id) + "?" + q.Encode()
 	raw, err := c.fetch(ctx, path)
 	if err != nil {
@@ -113,6 +162,10 @@ const (
 	TypeBotAction = "bot_action"
 )
 
+// TypeComment is the record type of a comment. A comment may also come as
+// another type with isComment true.
+const TypeComment = "comment"
+
 // EventTypes is the one list of the record types that are events, which
 // both list filters and the domain's classification read.
 func EventTypes() []string { return []string{TypeTicket, TypeSummary, TypeBotAction} }
@@ -128,6 +181,24 @@ const (
 	RecordComments RecordKind = "comment"
 	// RecordEvents keeps the events: type ticket, summary or bot_action.
 	RecordEvents RecordKind = "event"
+	// RecordMessages keeps the messages: neither a comment nor of a type of
+	// EventTypes, so a type not listed here still comes back.
+	RecordMessages RecordKind = "message"
+)
+
+// RecordAuthor selects message records by who wrote them, in the API's
+// where; "" selects them all.
+type RecordAuthor string
+
+// The authors a list of messages can select.
+const (
+	// AuthorContact keeps what the contact sent: not from the account,
+	// not from a bot.
+	AuthorContact RecordAuthor = "contact"
+	// AuthorUser keeps what a user sent: from the account, not from a bot.
+	AuthorUser RecordAuthor = "user"
+	// AuthorBot keeps what a bot sent.
+	AuthorBot RecordAuthor = "bot"
 )
 
 // ListMessagesParams selects one page of the message records of one contact
@@ -141,6 +212,8 @@ type ListMessagesParams struct {
 	Since     time.Time
 	Until     time.Time
 	Kind      RecordKind
+	// Author applies to RecordMessages only.
+	Author RecordAuthor
 }
 
 // ListMessages returns one page of message records with the includes of
@@ -161,7 +234,7 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	switch p.Kind {
 	case RecordComments:
 		q.Set("where[$or][0][isComment]", "true")
-		q.Set("where[$or][1][type]", "comment")
+		q.Set("where[$or][1][type]", TypeComment)
 		for i, t := range EventTypes() {
 			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
 		}
@@ -169,6 +242,26 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 		for i, t := range EventTypes() {
 			q.Set("where[type][$in]["+strconv.Itoa(i)+"]", t)
 		}
+	case RecordMessages:
+		q.Set("where[isComment]", "false")
+		for i, t := range append([]string{TypeComment}, EventTypes()...) {
+			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
+		}
+		setAuthor(q, p.Author)
 	}
 	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
+}
+
+// setAuthor sets the where of a list of messages written by author.
+func setAuthor(q url.Values, author RecordAuthor) {
+	switch author {
+	case AuthorContact:
+		q.Set("where[isFromMe]", "false")
+		q.Set("where[isFromBot]", "false")
+	case AuthorUser:
+		q.Set("where[isFromMe]", "true")
+		q.Set("where[isFromBot]", "false")
+	case AuthorBot:
+		q.Set("where[isFromBot]", "true")
+	}
 }

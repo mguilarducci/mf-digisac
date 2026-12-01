@@ -10,6 +10,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The Use of the verbs every noun shares.
+const (
+	useList = "list"
+	useGet  = "get <id>"
+)
+
 // Version will be linked by an ldflag during build.
 var Version = "dev"
 
@@ -36,7 +42,7 @@ func NewRootCmd() *cobra.Command {
 	// template syntax.
 	cmd.SetVersionTemplate(`{{print ` + strconv.Quote(versionJSON()) + `}}`)
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newContactsCmd(), newCommentsCmd(), newEventsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
+	cmd.AddCommand(newContactsCmd(), newMessagesCmd(), newCommentsCmd(), newEventsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	return cmd
 }
 
@@ -78,9 +84,3 @@ func debugWriter(cmd *cobra.Command) io.Writer {
 	}
 	return nil
 }
-
-// The Use of the verbs every noun shares.
-const (
-	useList = "list"
-	useGet  = "get <id>"
-)

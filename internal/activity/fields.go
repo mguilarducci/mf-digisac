@@ -48,3 +48,40 @@ func baseFields[T any](base func(T) Base, own ...Field[T]) []Field[T] {
 	}
 	return slices.Concat(concise, own, detailed)
 }
+
+// MessageFields is the Message schema of messages list in print order: the
+// Activity base with the Message's Concise fields, then the Message's own
+// Detailed fields after the base's.
+func MessageFields() []Field[Message] {
+	return messageFields()
+}
+
+// MessageGetFields is the Message schema of messages get: MessageFields
+// with reactions at the end of the Concise view.
+func MessageGetFields() []Field[Message] {
+	return messageFields(Field[Message]{"reactions", true, func(m Message) any { return m.Reactions }})
+}
+
+// messageFields is the Message schema with extra at the end of its Concise
+// view.
+func messageFields(extra ...Field[Message]) []Field[Message] {
+	concise := []Field[Message]{
+		{"type", true, func(m Message) any { return m.Type }},
+		{"file", true, func(m Message) any { return m.File }},
+		{"quoted_message", true, func(m Message) any { return m.QuotedMessage }},
+		{"reaction_parent_message", true, func(m Message) any { return m.ReactionParentMessage }},
+		{"ack", true, func(m Message) any { return m.Ack }},
+		{"edited", true, func(m Message) any { return m.Edited }},
+		{"revoked", true, func(m Message) any { return m.Revoked }},
+		{"has_reaction", true, func(m Message) any { return m.HasReaction }},
+		{"location", true, func(m Message) any { return m.Location }},
+		{"vcards", true, func(m Message) any { return m.VCards }},
+		{"mentions", true, func(m Message) any { return m.Mentions }},
+	}
+	detailed := []Field[Message]{
+		{"obfuscated", false, func(m Message) any { return m.Obfuscated }},
+		{"origin", false, func(m Message) any { return m.Origin }},
+		{"deleted_at", false, func(m Message) any { return m.DeletedAt }},
+	}
+	return append(baseFields(func(m Message) Base { return m.Base }, slices.Concat(concise, extra)...), detailed...)
+}

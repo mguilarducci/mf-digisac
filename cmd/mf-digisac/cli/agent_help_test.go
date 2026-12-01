@@ -221,6 +221,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 		{"comments", "read-only", true},
 		{"contacts", "read-only", true},
 		{"events", "read-only", true},
+		{"messages", "read-only", true},
 		{"version", "read-only", false},
 	}
 	if !reflect.DeepEqual(got.Commands, wantCommands) {
