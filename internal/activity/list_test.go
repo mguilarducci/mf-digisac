@@ -267,3 +267,14 @@ func TestResolveRejectsAPageTokenOfAnotherNoun(t *testing.T) {
 		})
 	}
 }
+
+// A page token of contacts list holds no Activity noun, so no Activity list
+// resumes it.
+func TestResolveRejectsAPageTokenOfContactsList(t *testing.T) {
+	contacts := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Filters: map[string]string{"type": "group"}}}
+	p := scoped(window, "c1", "")
+	p.PageToken = contacts.String()
+	if _, err := p.ResolveComments(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
+		t.Errorf("ResolveComments = %v, want ErrTokenMismatch", err)
+	}
+}

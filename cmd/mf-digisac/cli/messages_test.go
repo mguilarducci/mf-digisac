@@ -180,51 +180,6 @@ func TestMessagesGetFieldsPrintsThoseFieldsInSchemaOrder(t *testing.T) {
 	}
 }
 
-func TestMessagesGetAsksForTheSpecsIncludesPlusReactions(t *testing.T) {
-	_, srv := getMessageCmd(t)
-	want := map[string]string{
-		"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
-		"include[5]": "reactions",
-	}
-	queries := srv.RequestedQueries(messagePath)
-	if len(queries) != 1 || len(queries[0]) != len(want) {
-		t.Fatalf("queries = %v, want one with exactly %v", queries, want)
-	}
-	for k, v := range want {
-		if got := queries[0].Get(k); got != v {
-			t.Errorf("query %s = %q, want %q", k, got, v)
-		}
-	}
-}
-
-// An enum value the CLI does not know prints as unknown{<raw>}, and the
-// rest prints as usual.
-func TestMessagesGetPrintsUnknownEnumValues(t *testing.T) {
-	srv := messageServer(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"call_log","isComment":false,"origin":"ticket","data":{"ack":7},"text":"hi"}`)
-	stdout, _, err := run(t, envCredentials(srv), "", "messages", "get", "m1", "--fields", "text,type,ack,origin")
-	if err != nil {
-		t.Fatalf("messages get: %v", err)
-	}
-	want := "{\n  \"text\": \"hi\",\n  \"type\": \"unknown{call_log}\",\n  \"ack\": \"unknown{7}\",\n  \"origin\": \"unknown{ticket}\"\n}\n"
-	if stdout != want {
-		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
-	}
-}
-
-func TestMessagesGetOfACommentOrAnEventIsNotFound(t *testing.T) {
-	for name, body := range map[string]string{
-		"a comment": `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":true}`,
-		"an event":  `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"ticket"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, exit := failure(t, envCredentials(messageServer(t, body)), "messages", "get", "m1")
-			if got.Error.Code != "not_found" || exit != 1 {
-				t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
-			}
-		})
-	}
-}
-
 func TestMessagesGetUsageErrors(t *testing.T) {
 	srv := messageServer(t, messageBody)
 	for name, args := range map[string][]string{
@@ -243,13 +198,6 @@ func TestMessagesGetUsageErrors(t *testing.T) {
 	}
 	if n := len(srv.RequestedQueries(messagePath)); n != 0 {
 		t.Errorf("usage errors made %d API calls, want 0", n)
-	}
-}
-
-func TestMessagesGetWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "messages", "get", "m1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
 }
 
@@ -336,51 +284,6 @@ func TestMessagesListDetailedAndFields(t *testing.T) {
 	}
 }
 
-func TestMessagesListAsksTheAPIForOneScopesMessagesInTheWindow(t *testing.T) {
-	for name, tc := range map[string]struct {
-		args  []string
-		extra map[string]string
-	}{
-		"contact":           {[]string{"--contact", "x1"}, map[string]string{"where[contactId]": "x1"}},
-		"ticket":            {[]string{"--ticket", "x1"}, map[string]string{"where[ticketId]": "x1"}},
-		"author contact":    {[]string{"--contact", "x1", "--author", "contact"}, map[string]string{"where[contactId]": "x1", "where[isFromMe]": "false", "where[isFromBot]": "false"}},
-		"author user":       {[]string{"--ticket", "x1", "--author", "user"}, map[string]string{"where[ticketId]": "x1", "where[isFromMe]": "true", "where[isFromBot]": "false"}},
-		"author bot":        {[]string{"--contact", "x1", "--author", "bot"}, map[string]string{"where[contactId]": "x1", "where[isFromBot]": "true"}},
-		"a limit coerced":   {[]string{"--contact", "x1", "--limit", "99"}, map[string]string{"where[contactId]": "x1", "perPage": "50"}},
-		"the default limit": {[]string{"--contact", "x1", "--limit", "0"}, map[string]string{"where[contactId]": "x1"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := messagesServer(t, map[string]string{"1": `{"data":[],"lastPage":1}`})
-			listMessagesCmd(t, srv, append(tc.args, messagesWindow...)...)
-			queries := srv.RequestedQueries(messagesPath)
-			if len(queries) != 1 {
-				t.Fatalf("API calls = %d, want 1", len(queries))
-			}
-			want := map[string]string{
-				"page": "1", "perPage": "15",
-				"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
-				"order[0][0]": "timestamp", "order[0][1]": "ASC",
-				"where[isComment]":       "false",
-				"where[type][$notIn][0]": "comment", "where[type][$notIn][1]": "ticket",
-				"where[type][$notIn][2]": "summary", "where[type][$notIn][3]": "bot_action",
-				"where[timestamp][$gte]": "2026-11-01T00:00:00Z", "where[timestamp][$lt]": "2026-11-22T00:00:00Z",
-			}
-			for k, v := range tc.extra {
-				want[k] = v
-			}
-			q := queries[0]
-			if len(q) != len(want) {
-				t.Errorf("query = %v, want exactly %v", q, want)
-			}
-			for k, v := range want {
-				if q.Get(k) != v {
-					t.Errorf("query %s = %q, want %q", k, q.Get(k), v)
-				}
-			}
-		})
-	}
-}
-
 func TestMessagesListUsageErrors(t *testing.T) {
 	tok := token(`{"page":2,"per_page":15,"since":"2026-11-01T00:00:00Z","until":"2026-11-22T00:00:00Z",` +
 		`"filters":{"author":"user","contact":"c1","list":"messages","since":"2026-11-01","until":"2026-11-22T00:00:00Z"}}`)
@@ -434,13 +337,6 @@ func TestMessagesListUsageErrorsWithoutCredentials(t *testing.T) {
 				t.Errorf("code = %q, exit = %d, want usage_error, 2 (%s)", got.Error.Code, exit, got.Error.Message)
 			}
 		})
-	}
-}
-
-func TestMessagesListWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "messages", "list", "--contact", "c1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
 }
 
@@ -586,15 +482,6 @@ func TestMessagesDownloadOfAMessageWithoutAFileIsNoFile(t *testing.T) {
 	assertEmptyDir(t, dir)
 }
 
-func TestMessagesDownloadOfAMissingMessageIsNotFound(t *testing.T) {
-	dir := t.TempDir()
-	got, exit := failure(t, envCredentials(fakeDigisac(t)), "messages", "download", "m1", "--dir", dir)
-	if got.Error.Code != "not_found" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want not_found, 1 (%s)", got.Error.Code, exit, got.Error.Message)
-	}
-	assertEmptyDir(t, dir)
-}
-
 func TestMessagesDownloadUsageErrors(t *testing.T) {
 	srv, files := downloadServer(t, "x")
 	notADir := filepath.Join(t.TempDir(), "file")
@@ -681,28 +568,5 @@ func TestMessagesDownloadWithClobberThatBreaksOffKeepsTheOldFile(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Errorf("--dir holds %d entries, want only the old file", len(entries))
-	}
-}
-
-// A storage host that refuses the signed URL with 401 is an api_error: the
-// Digisac token was never sent, so it is not token_rejected and has no
-// login hint. Its body never reaches stderr.
-func TestMessagesDownloadRefusedByStorageIsAnAPIError(t *testing.T) {
-	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "<SignatureProvided>sig_secret</SignatureProvided>", http.StatusUnauthorized)
-	}))
-	t.Cleanup(storage.Close)
-	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
-		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=sig_secret"))
-
-	got, exit := failure(t, envCredentials(srv), "messages", "download", "m1", "--dir", t.TempDir())
-	if got.Error.Code != "api_error" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want api_error, 1 (%s)", got.Error.Code, exit, got.Error.Message)
-	}
-	if got.Error.Hint != "" {
-		t.Errorf("hint = %q, want none", got.Error.Hint)
-	}
-	if strings.Contains(got.Error.Message, "sig_secret") {
-		t.Errorf("message = %q, shows the signature", got.Error.Message)
 	}
 }

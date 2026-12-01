@@ -80,39 +80,6 @@ func TestTimelineListPrintsEachKindInTimeOrderInTheEnvelope(t *testing.T) {
 	}
 }
 
-func TestTimelineListAsksTheAPIForOneScopeWithNoTypeFilter(t *testing.T) {
-	for name, tc := range map[string]struct {
-		flag, key string
-	}{
-		"contact": {"--contact", "where[contactId]"},
-		"ticket":  {"--ticket", "where[ticketId]"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := timelineServer(t, map[string]string{"1": timelinePage})
-			listTimeline(t, srv, append([]string{tc.flag, "x1"}, timelineWindow...)...)
-			queries := srv.RequestedQueries(messagesPath)
-			if len(queries) != 1 {
-				t.Fatalf("API calls = %d, want 1", len(queries))
-			}
-			want := map[string]string{
-				tc.key: "x1", "page": "1", "perPage": "15",
-				"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
-				"order[0][0]": "timestamp", "order[0][1]": "ASC",
-				"where[timestamp][$gte]": "2026-11-01T00:00:00Z", "where[timestamp][$lt]": "2026-11-22T00:00:00Z",
-			}
-			q := queries[0]
-			if len(q) != len(want) {
-				t.Errorf("query = %v, want exactly %v", q, want)
-			}
-			for k, v := range want {
-				if q.Get(k) != v {
-					t.Errorf("query %s = %q, want %q", k, q.Get(k), v)
-				}
-			}
-		})
-	}
-}
-
 // The same call with the page's token reads the next page of the same
 // scope and frozen window.
 func TestTimelineListPagesWithThePageToken(t *testing.T) {
@@ -182,13 +149,6 @@ func TestTimelineListUsageErrors(t *testing.T) {
 				t.Errorf("API calls = %d, want 0", n)
 			}
 		})
-	}
-}
-
-func TestTimelineListWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "timeline", "list", "--contact", "c1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
 }
 

@@ -258,3 +258,15 @@ func TestListReadsAnAbsentTypeFlagAsFalse(t *testing.T) {
 		t.Errorf("isBroadcast null: type = %q, want null", *got)
 	}
 }
+
+// A page token of an Activity list holds its noun, scope and window, so
+// contacts list never resumes it.
+func TestListRejectsAPageTokenOfAnActivityList(t *testing.T) {
+	activity := paging.Token{Page: 2, Query: paging.Query{PerPage: 15, Filters: map[string]string{
+		"list": "comments", "contact": "c1", "since": "24h", "until": "",
+	}}}
+	_, err := contact.ListParams{PageToken: activity.String()}.Resolve()
+	if !errors.Is(err, paging.ErrTokenMismatch) {
+		t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
+	}
+}

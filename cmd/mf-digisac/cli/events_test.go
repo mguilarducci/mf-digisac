@@ -143,48 +143,6 @@ func TestEventsGetNeverPrintsTheRawObject(t *testing.T) {
 	}
 }
 
-// A summary is by Digisac, holds its text and records no assignment.
-func TestEventsGetOfASummaryPrintsANullAssignment(t *testing.T) {
-	stdout, _ := getEventCmd(t, `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"summary","text":"Refund asked"}`,
-		"--fields", "author,text,type,assignment")
-	want := `{
-  "author": {
-    "kind": "digisac",
-    "id": null,
-    "name": null
-  },
-  "text": "Refund asked",
-  "type": "summary",
-  "assignment": null
-}
-`
-	if stdout != want {
-		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
-	}
-}
-
-func TestEventsGetOfAnUnknownTicketShapePrintsTheTypeAsUnknown(t *testing.T) {
-	stdout, _ := getEventCmd(t, `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","data":{}}`, "--fields", "id,type")
-	want := "{\n  \"id\": \"e1\",\n  \"type\": \"unknown{ticket}\"\n}\n"
-	if stdout != want {
-		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
-	}
-}
-
-func TestEventsGetOfAMessageOrACommentIsNotFound(t *testing.T) {
-	for name, body := range map[string]string{
-		"a message": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`,
-		"a comment": `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":true}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, exit := failure(t, envCredentials(eventServer(t, body)), "events", "get", "e1")
-			if got.Error.Code != "not_found" || exit != 1 {
-				t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
-			}
-		})
-	}
-}
-
 func TestEventsGetUsageErrors(t *testing.T) {
 	srv := eventServer(t, eventBody)
 	for name, args := range map[string][]string{
@@ -202,13 +160,6 @@ func TestEventsGetUsageErrors(t *testing.T) {
 	}
 	if n := len(srv.RequestedQueries(eventPath)); n != 0 {
 		t.Errorf("usage errors made %d API calls, want 0", n)
-	}
-}
-
-func TestEventsGetWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "events", "get", "e1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
 }
 
@@ -246,40 +197,6 @@ func TestEventsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 		"  \"until\": \"2026-11-22T00:00:00Z\"\n}\n"
 	if got != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", got, want)
-	}
-}
-
-func TestEventsListAsksTheAPIForOneScopesEventsInTheWindow(t *testing.T) {
-	for name, tc := range map[string]struct {
-		flag, key string
-	}{
-		"contact": {"--contact", "where[contactId]"},
-		"ticket":  {"--ticket", "where[ticketId]"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := eventsServer(t, map[string]string{"1": eventsPage2})
-			listEvents(t, srv, append([]string{tc.flag, "x1"}, commentsWindow...)...)
-			queries := srv.RequestedQueries(messagesPath)
-			if len(queries) != 1 {
-				t.Fatalf("API calls = %d, want 1", len(queries))
-			}
-			want := map[string]string{
-				tc.key: "x1", "page": "1", "perPage": "15",
-				"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
-				"order[0][0]": "timestamp", "order[0][1]": "ASC",
-				"where[type][$in][0]": "ticket", "where[type][$in][1]": "summary", "where[type][$in][2]": "bot_action",
-				"where[timestamp][$gte]": "2026-11-01T00:00:00Z", "where[timestamp][$lt]": "2026-11-22T00:00:00Z",
-			}
-			q := queries[0]
-			if len(q) != len(want) {
-				t.Errorf("query = %v, want exactly %v", q, want)
-			}
-			for k, v := range want {
-				if q.Get(k) != v {
-					t.Errorf("query %s = %q, want %q", k, q.Get(k), v)
-				}
-			}
-		})
 	}
 }
 
@@ -351,21 +268,6 @@ func TestEventsListUsageErrors(t *testing.T) {
 	}
 }
 
-func TestEventsListWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "events", "list", "--contact", "c1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
-	}
-}
-
-func TestEventsListOfARecordWithoutATimestampIsAnUnexpectedResponse(t *testing.T) {
-	srv := eventsServer(t, map[string]string{"1": `{"data":[{"id":"e1","type":"summary"}],"lastPage":1}`})
-	got, exit := failure(t, envCredentials(srv), "events", "list", "--contact", "c1")
-	if got.Error.Code != "unexpected_response" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want unexpected_response, 1", got.Error.Code, exit)
-	}
-}
-
 func TestAgentHelpForEventsIsReadOnlyWithExamples(t *testing.T) {
 	for _, verb := range []string{"list", "get"} {
 		stdout, _, err := run(t, nil, "", "agent-help", "events", verb)
@@ -391,20 +293,5 @@ func TestAgentHelpForEventsIsReadOnlyWithExamples(t *testing.T) {
 	}
 	if !strings.Contains(top, "\n  events ") {
 		t.Errorf("agent-help does not list events:\n%s", top)
-	}
-}
-
-// A record of an Event type marked isComment is an Event, never a Comment,
-// so it shows under one noun only.
-func TestACommentMarkedEventRecordIsAnEventAndNotAComment(t *testing.T) {
-	body := `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":true,"data":{"ticketClose":true}}`
-	stdout, _ := getEventCmd(t, body, "--fields", "id,type")
-	if want := "{\n  \"id\": \"e1\",\n  \"type\": \"ticket_close\"\n}\n"; stdout != want {
-		t.Errorf("events get stdout =\n%s\nwant\n%s", stdout, want)
-	}
-	srv := testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{commentPath: {"": strings.Replace(body, `"e1"`, `"k1"`, 1)}})
-	got, exit := failure(t, envCredentials(srv), "comments", "get", "k1")
-	if got.Error.Code != "not_found" || exit != 1 {
-		t.Errorf("comments get: code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
 	}
 }

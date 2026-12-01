@@ -75,6 +75,31 @@ func TestNotAuthenticatedExits4WithAHintToLogIn(t *testing.T) {
 	}
 }
 
+// Every command that reads the API reads the credentials first: without
+// them it exits 4, after its flags are checked.
+func TestEveryAPICommandWithoutCredentialsExits4(t *testing.T) {
+	for _, args := range [][]string{
+		{"auth", "status"},
+		{"contacts", "list"},
+		{"contacts", "get", "c1"},
+		{"comments", "list", "--contact", "c1"},
+		{"comments", "get", "k1"},
+		{"events", "list", "--ticket", "t1"},
+		{"events", "get", "e1"},
+		{"messages", "list", "--contact", "c1"},
+		{"messages", "get", "m1"},
+		{"messages", "download", "m1", "--dir", t.TempDir()},
+		{"timeline", "list", "--contact", "c1"},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			got, exit := failure(t, nil, args...)
+			if got.Error.Code != "not_authenticated" || exit != 4 {
+				t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
+			}
+		})
+	}
+}
+
 func TestCobraUsageErrorsExit2(t *testing.T) {
 	cases := map[string][]string{
 		"unknown flag":             {"version", "--nope"},

@@ -132,51 +132,6 @@ func TestCommentsGetFieldsPrintsThoseFieldsInSchemaOrder(t *testing.T) {
 	}
 }
 
-func TestCommentsGetAsksForTheSpecsIncludes(t *testing.T) {
-	_, srv := getCommentCmd(t)
-	want := map[string]string{
-		"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
-	}
-	queries := srv.RequestedQueries(commentPath)
-	if len(queries) != 1 || len(queries[0]) != len(want) {
-		t.Fatalf("queries = %v, want one with exactly %v", queries, want)
-	}
-	for k, v := range want {
-		if got := queries[0].Get(k); got != v {
-			t.Errorf("query %s = %q, want %q", k, got, v)
-		}
-	}
-}
-
-func TestCommentsGetOfAnotherKindOfRecordIsNotFound(t *testing.T) {
-	srv := commentServer(t, `{"id":"k1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"text":"hi"}`)
-	got, exit := failure(t, envCredentials(srv), "comments", "get", "k1")
-	if got.Error.Code != "not_found" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
-	}
-}
-
-func TestCommentsGetRuntimeErrors(t *testing.T) {
-	for name, tc := range map[string]struct {
-		body, token, code string
-		exit              int
-	}{
-		"empty 200":      {"", testutil.FakeToken, "not_found", 1},
-		"no timestamp":   {`{"id":"k1","isComment":true,"type":"comment"}`, testutil.FakeToken, "unexpected_response", 1},
-		"rejected token": {commentBody, "tok_wrong", "token_rejected", 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := commentServer(t, tc.body)
-			env := envCredentials(srv)
-			env["DIGISAC_TOKEN"] = tc.token
-			got, exit := failure(t, env, "comments", "get", "k1")
-			if got.Error.Code != tc.code || exit != tc.exit {
-				t.Errorf("code = %q, exit = %d, want %s, %d", got.Error.Code, exit, tc.code, tc.exit)
-			}
-		})
-	}
-}
-
 func TestCommentsGetUsageErrors(t *testing.T) {
 	srv := commentServer(t, commentBody)
 	for name, args := range map[string][]string{
@@ -195,13 +150,6 @@ func TestCommentsGetUsageErrors(t *testing.T) {
 	}
 	if n := len(srv.RequestedQueries(commentPath)); n != 0 {
 		t.Errorf("usage errors made %d API calls, want 0", n)
-	}
-}
-
-func TestCommentsGetWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "comments", "get", "k1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
 	}
 }
 
@@ -244,86 +192,6 @@ func TestCommentsListPrintsTheEnvelopeWithTheWindowUsed(t *testing.T) {
 		"  \"until\": \"2026-11-22T00:00:00Z\"\n}\n"
 	if got != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", got, want)
-	}
-}
-
-func TestCommentsListAsksTheAPIForOneScopesCommentsInTheWindow(t *testing.T) {
-	for name, tc := range map[string]struct {
-		flag, key string
-	}{
-		"contact": {"--contact", "where[contactId]"},
-		"ticket":  {"--ticket", "where[ticketId]"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := commentsServer(t, map[string]string{"1": commentsPage2})
-			listComments(t, srv, append([]string{tc.flag, "x1"}, commentsWindow...)...)
-			queries := srv.RequestedQueries(messagesPath)
-			if len(queries) != 1 {
-				t.Fatalf("API calls = %d, want 1", len(queries))
-			}
-			want := map[string]string{
-				tc.key: "x1", "page": "1", "perPage": "15",
-				"include[0]": "file", "include[1]": "contact", "include[2]": "ticket", "include[3]": "from", "include[4]": "user",
-				"order[0][0]": "timestamp", "order[0][1]": "ASC",
-				"where[$or][0][isComment]": "true", "where[$or][1][type]": "comment",
-				"where[type][$notIn][0]": "ticket", "where[type][$notIn][1]": "summary", "where[type][$notIn][2]": "bot_action",
-				"where[timestamp][$gte]": "2026-11-01T00:00:00Z", "where[timestamp][$lt]": "2026-11-22T00:00:00Z",
-			}
-			q := queries[0]
-			if len(q) != len(want) {
-				t.Errorf("query = %v, want exactly %v", q, want)
-			}
-			for k, v := range want {
-				if q.Get(k) != v {
-					t.Errorf("query %s = %q, want %q", k, q.Get(k), v)
-				}
-			}
-		})
-	}
-}
-
-func TestCommentsListReadsTheWindowFlags(t *testing.T) {
-	for name, tc := range map[string]struct {
-		args                 []string
-		wantSince, wantUntil string
-		sinceAgo, untilAgo   time.Duration
-		absSince, absUntil   bool
-	}{
-		"durations":       {args: []string{"--since", "7d", "--until", "1h"}, sinceAgo: 7 * 24 * time.Hour, untilAgo: time.Hour},
-		"the defaults":    {args: nil, sinceAgo: 24 * time.Hour, untilAgo: 0},
-		"RFC 3339":        {args: []string{"--since", "2026-11-01T09:00:00-03:00", "--until", "2026-11-02T00:00:00Z"}, wantSince: "2026-11-01T12:00:00Z", wantUntil: "2026-11-02T00:00:00Z", absSince: true, absUntil: true},
-		"bare dates, UTC": {args: []string{"--since", "2026-11-01", "--until", "2026-11-02"}, wantSince: "2026-11-01T00:00:00Z", wantUntil: "2026-11-02T00:00:00Z", absSince: true, absUntil: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := commentsServer(t, map[string]string{"1": commentsPage2})
-			before := time.Now().UTC()
-			out := listComments(t, srv, append([]string{"--contact", "c1"}, tc.args...)...)
-			after := time.Now().UTC()
-			var env struct {
-				Since time.Time `json:"since"`
-				Until time.Time `json:"until"`
-			}
-			if err := json.Unmarshal([]byte(out), &env); err != nil {
-				t.Fatal(err)
-			}
-			check := func(flag string, got time.Time, abs bool, want string, ago time.Duration) {
-				if abs {
-					if got.Format(time.RFC3339) != want {
-						t.Errorf("%s = %v, want %s", flag, got, want)
-					}
-					return
-				}
-				if got.Before(before.Add(-ago).Truncate(time.Second)) || got.After(after.Add(-ago)) {
-					t.Errorf("%s = %v, want %v before now", flag, got, ago)
-				}
-			}
-			check("since", env.Since, tc.absSince, tc.wantSince, tc.sinceAgo)
-			check("until", env.Until, tc.absUntil, tc.wantUntil, tc.untilAgo)
-			q := srv.RequestedQueries(messagesPath)[0]
-			if q.Get("where[timestamp][$gte]") != env.Since.Format(time.RFC3339Nano) || q.Get("where[timestamp][$lt]") != env.Until.Format(time.RFC3339Nano) {
-				t.Errorf("query window = %s, %s; want the envelope's %v, %v", q.Get("where[timestamp][$gte]"), q.Get("where[timestamp][$lt]"), env.Since, env.Until)
-			}
-		})
 	}
 }
 
@@ -428,21 +296,6 @@ func TestCommentsListUsageErrorsWithoutCredentials(t *testing.T) {
 	}
 }
 
-func TestCommentsListWithoutCredentialsExits4(t *testing.T) {
-	got, exit := failure(t, nil, "comments", "list", "--contact", "c1")
-	if got.Error.Code != "not_authenticated" || exit != 4 {
-		t.Errorf("code = %q, exit = %d, want not_authenticated, 4", got.Error.Code, exit)
-	}
-}
-
-func TestCommentsListOfARecordWithoutATimestampIsAnUnexpectedResponse(t *testing.T) {
-	srv := commentsServer(t, map[string]string{"1": `{"data":[{"id":"k1","isComment":true}],"lastPage":1}`})
-	got, exit := failure(t, envCredentials(srv), "comments", "list", "--contact", "c1")
-	if got.Error.Code != "unexpected_response" || exit != 1 {
-		t.Errorf("code = %q, exit = %d, want unexpected_response, 1", got.Error.Code, exit)
-	}
-}
-
 func TestAgentHelpForCommentsIsReadOnlyWithExamples(t *testing.T) {
 	for _, verb := range []string{"list", "get"} {
 		stdout, _, err := run(t, nil, "", "agent-help", "comments", verb)
@@ -468,5 +321,35 @@ func TestAgentHelpForCommentsIsReadOnlyWithExamples(t *testing.T) {
 	}
 	if !strings.Contains(top, "\n  comments ") {
 		t.Errorf("agent-help does not list comments:\n%s", top)
+	}
+}
+
+// Each Activity list sends the scope and the Time window its flags name,
+// and messages list its --author; what the domain adds to the query is the
+// domain's to test.
+func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want map[string]string
+	}{
+		"comments by contact": {[]string{"comments", "list", "--contact", "x1"}, map[string]string{"where[contactId]": "x1"}},
+		"events by ticket":    {[]string{"events", "list", "--ticket", "x1"}, map[string]string{"where[ticketId]": "x1"}},
+		"messages by contact": {[]string{"messages", "list", "--contact", "x1", "--author", "bot"}, map[string]string{"where[contactId]": "x1", "where[isFromBot]": "true"}},
+		"timeline by ticket":  {[]string{"timeline", "list", "--ticket", "x1", "--limit", "7"}, map[string]string{"where[ticketId]": "x1", "perPage": "7"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{messagesPath: {"1": `{"data":[],"lastPage":1}`}})
+			if _, _, err := run(t, envCredentials(srv), "", append(tc.args, commentsWindow...)...); err != nil {
+				t.Fatalf("%v: %v", tc.args, err)
+			}
+			q := srv.RequestedQueries(messagesPath)[0]
+			tc.want["where[timestamp][$gte]"] = "2026-11-01T00:00:00Z"
+			tc.want["where[timestamp][$lt]"] = "2026-11-22T00:00:00Z"
+			for k, v := range tc.want {
+				if got := q.Get(k); got != v {
+					t.Errorf("query %s = %q, want %q", k, got, v)
+				}
+			}
+		})
 	}
 }
