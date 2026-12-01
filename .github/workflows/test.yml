@@ -47,7 +47,7 @@ jobs:
   go-test:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
-    uses: mguilarducci/mf-cli/.github/workflows/go-test.yml@dc9f1587327c3c4d706be6136eb27dde52675eb2 # mguilarducci/mf-cli#88
+    uses: mguilarducci/mf-cli/.github/workflows/go-test.yml@5943d88b59b5f5f8b3b43d0d3fd8fcf512bf6d3e # v0.2.0-24-g5943d88
     # macOS unit tests run on Blacksmith; every other job stays on GitHub.
     with:
       macos-runner: blacksmith-6vcpu-macos-latest
