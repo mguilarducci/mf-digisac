@@ -22,17 +22,27 @@ var (
 // (from Limit), the Time window (nil for a list without one) and the
 // filters, in the canonical form of the domain package that lists.
 type Query struct {
-	PerPage int               `json:"per_page"`
-	Since   *time.Time        `json:"since"`
-	Until   *time.Time        `json:"until"`
-	Filters map[string]string `json:"filters"`
+	PerPage int
+	Since   *time.Time
+	Until   *time.Time
+	Filters map[string]string
 }
 
 // Token is the Page token: one page of a Query. Its text form, String, is
 // the base64url of {page, per_page, since, until, filters}.
 type Token struct {
-	Page int `json:"page"`
 	Query
+
+	Page int
+}
+
+// tokenJSON is a Token as its text form holds it.
+type tokenJSON struct {
+	Page    int               `json:"page"`
+	PerPage int               `json:"per_page"`
+	Since   *time.Time        `json:"since"`
+	Until   *time.Time        `json:"until"`
+	Filters map[string]string `json:"filters"`
 }
 
 // Resume is the page a call fetches: the 1st page of q when token is
@@ -64,10 +74,11 @@ func (t Token) Next() Token {
 
 // String is the token as --page-token takes it.
 func (t Token) String() string {
-	if t.Filters == nil {
-		t.Filters = map[string]string{}
+	j := tokenJSON{Page: t.Page, PerPage: t.PerPage, Since: t.Since, Until: t.Until, Filters: t.Filters}
+	if j.Filters == nil {
+		j.Filters = map[string]string{}
 	}
-	b, _ := json.Marshal(t) //nolint:errcheck,errchkjson // ints, times and strings only: Marshal cannot fail
+	b, _ := json.Marshal(j) //nolint:errcheck,errchkjson // ints, times and strings only: Marshal cannot fail
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
@@ -76,12 +87,12 @@ func decode(token string) (Token, error) {
 	if err != nil {
 		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
 	}
-	var t Token
-	if err := json.Unmarshal(raw, &t); err != nil {
+	var j tokenJSON
+	if err := json.Unmarshal(raw, &j); err != nil {
 		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
 	}
-	if t.Page < 1 || t.PerPage < 1 || t.PerPage > MaxLimit {
+	if j.Page < 1 || j.PerPage < 1 || j.PerPage > MaxLimit {
 		return Token{}, fmt.Errorf("%w: not a token this CLI made", ErrInvalidToken)
 	}
-	return t, nil
+	return Token{Page: j.Page, Query: Query{PerPage: j.PerPage, Since: j.Since, Until: j.Until, Filters: j.Filters}}, nil
 }

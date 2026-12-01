@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mguilarducci/mf-digisac/internal/contact"
@@ -17,14 +18,11 @@ const contactsPath = "/api/v1/contacts"
 
 // contactsPage is a page of the API's contact list holding ids.
 func contactsPage(lastPage string, ids ...string) string {
-	data := ""
+	items := make([]string, len(ids))
 	for i, id := range ids {
-		if i > 0 {
-			data += ","
-		}
-		data += `{"id":"` + id + `","name":"` + id + `","serviceId":"s1","service":{"id":"s1","name":"Support"}}`
+		items[i] = `{"id":"` + id + `","name":"` + id + `","serviceId":"s1","service":{"id":"s1","name":"Support"}}`
 	}
-	return `{"data":[` + data + `],"total":99,"limit":15,"currentPage":1,"lastPage":` + lastPage + `}`
+	return `{"data":[` + strings.Join(items, ",") + `],"total":99,"limit":15,"currentPage":1,"lastPage":` + lastPage + `}`
 }
 
 func list(t *testing.T, pages map[string]string, p contact.ListParams) (paging.Page[contact.Contact], []url.Values, error) {

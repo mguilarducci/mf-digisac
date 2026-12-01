@@ -20,8 +20,61 @@ func newContactsCmd() *cobra.Command {
 		Args:  usageArgs(cobra.NoArgs),
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newContactsGetCmd())
+	cmd.AddCommand(newContactsListCmd(), newContactsGetCmd())
 	return cmd
+}
+
+func newContactsListCmd() *cobra.Command {
+	var p contact.ListParams
+	var typ string
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List the Contacts of the Account",
+		Long: `List every Contact of the Account, oldest first, one page per call. The
+output is {items, next_page_token, since, until}; since and until are always
+null, because the list has no time window. To read the next page, repeat the
+same call with --page-token set to next_page_token; null means the last page.`,
+		Example: `  # The first page of the people (no groups or broadcast lists)
+  digisac contacts list --type individual
+
+  # Find a Contact by name, phone, e-mail or handle, in one Service
+  digisac contacts list --search maria --service 7f8c2b1e-0000-4000-8000-000000000002
+
+  # The next page: the same call plus the token the last one printed
+  digisac contacts list --type individual --page-token <next_page_token>`,
+		Args: usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if typ != "" {
+				p.Type = contact.Type(typ)
+				if !p.Type.IsValid() {
+					return &usageError{err: fmt.Errorf("invalid --type %q; valid types: %s", typ, joinValues(contact.ValidTypes()))}
+				}
+			}
+			fields, err := selectFields(cmd, contactFields())
+			if err != nil {
+				return err
+			}
+			return runContactsList(cmd.Context(), cmd.OutOrStdout(), debugWriter(cmd), p, fields)
+		},
+	}
+	cmd.Flags().StringVar(&p.Service, "service", "", "Only the Contacts of this Service `id`")
+	cmd.Flags().StringVar(&p.Search, "search", "", "Only the Contacts whose names, phone, e-mail or handle hold this `text`, ignoring case")
+	cmd.Flags().StringVar(&typ, "type", "", "Only the Contacts of this type: "+joinValues(contact.ValidTypes()))
+	addPageFlags(cmd, &p.Limit, &p.PageToken)
+	addViewFlags(cmd)
+	return cmd
+}
+
+func runContactsList(ctx context.Context, stdout, debug io.Writer, p contact.ListParams, fields []field[contact.Contact]) error {
+	creds, err := auth.Current()
+	if err != nil {
+		return fmt.Errorf("read credentials: %w", err)
+	}
+	page, err := app.New(creds, debug).Contacts.List(ctx, p)
+	if err != nil {
+		return fmt.Errorf("list contacts: %w", err)
+	}
+	return printPage(stdout, page, fields)
 }
 
 func newContactsGetCmd() *cobra.Command {

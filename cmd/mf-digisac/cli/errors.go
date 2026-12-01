@@ -8,6 +8,7 @@ import (
 
 	"github.com/mguilarducci/mf-digisac/internal/auth"
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 // Code names a kind of failure. Scripts and agents branch on it, never on
@@ -95,7 +96,10 @@ func AsError(err error) *Error {
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
 	}
 	switch {
-	case errors.Is(err, auth.ErrInvalidLogin):
+	case errors.Is(err, auth.ErrInvalidLogin),
+		errors.Is(err, paging.ErrInvalidLimit),
+		errors.Is(err, paging.ErrInvalidToken),
+		errors.Is(err, paging.ErrTokenMismatch):
 		return &Error{Code: CodeUsage, Message: err.Error(), Hint: usageHint}
 	case errors.Is(err, auth.ErrNotAuthenticated):
 		return &Error{Code: CodeNotAuthenticated, Message: "not authenticated", Hint: loginHint}
