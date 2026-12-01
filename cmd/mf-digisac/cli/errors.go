@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -95,23 +96,25 @@ type errorJSON struct {
 }
 
 // usageSentinel is one usage sentinel of internal/ (exit 2) and how the
-// cli words an error that wraps it. A nil message keeps the error's own
+// cli words an error that wraps it: word returns the cli's words for the
+// typed domain error inside err, and that error. A nil word keeps err's own
 // words.
 type usageSentinel struct {
 	sentinel error
-	message  func(err error) string
+	word     func(err error) (string, error)
 }
 
 // usageSentinels is every usage sentinel of internal/, the one place that
 // makes one a usage error and names its flag. The domain words its errors
-// without CLI flags and gives their parts in typed fields; the message is
-// built from those fields, with the flag the user typed.
+// without CLI flags and gives their parts in typed fields; the cli words
+// the typed error from those fields, with the flag the user typed, after
+// the context that wraps it.
 var usageSentinels = []usageSentinel{
 	{auth.ErrInvalidLogin, nil},
-	{paging.ErrInvalidLimit, inputMessage},
-	{paging.ErrInvalidToken, inputMessage},
-	{paging.ErrTokenMismatch, mismatchMessage},
-	{paging.ErrInvalidWindow, windowMessage},
+	{paging.ErrInvalidLimit, wordInput},
+	{paging.ErrInvalidToken, wordInput},
+	{paging.ErrTokenMismatch, wordMismatch},
+	{paging.ErrInvalidWindow, wordWindow},
 }
 
 // inputFlags is the flag the user typed for each input of a list.
@@ -127,54 +130,70 @@ var boundFlags = map[paging.Bound]string{
 }
 
 // asUsage is the cli's message for err when it wraps a usage sentinel of
-// internal/, and whether it does.
+// internal/, and whether it does: the context the calls added around the
+// typed domain error, then the cli's words for that error.
 func asUsage(err error) (string, bool) {
 	for _, u := range usageSentinels {
 		if !errors.Is(err, u.sentinel) {
 			continue
 		}
-		if u.message == nil {
+		if u.word == nil {
 			return err.Error(), true
 		}
-		return u.message(err), true
+		words, inner := u.word(err)
+		if inner == nil {
+			return err.Error(), true
+		}
+		return wrapContext(err, inner) + words, true
 	}
 	return "", false
 }
 
-// inputMessage words a *paging.InputError of an invalid input: "invalid
+// wrapContext is what the wrappers of err added before inner, its innermost
+// typed error: each wraps with "<context>: %w", so err's text is that
+// context followed by inner's own text, which the cli words anew.
+func wrapContext(err, inner error) string {
+	ctx, ok := strings.CutSuffix(err.Error(), inner.Error())
+	if !ok {
+		return ""
+	}
+	return ctx
+}
+
+// wordInput words a *paging.InputError of an invalid input: "invalid
 // --limit: <reason>".
-func inputMessage(err error) string {
+func wordInput(err error) (string, error) {
 	e, ok := errors.AsType[*paging.InputError](err)
 	if !ok {
-		return err.Error()
+		return "", nil
 	}
-	return "invalid " + inputFlags[e.Input] + ": " + e.Reason
+	return "invalid " + inputFlags[e.Input] + ": " + e.Reason, e
 }
 
-// mismatchMessage words a page token of another query, by its page size
+// wordMismatch words a page token of another query, by its page size
 // (*paging.LimitMismatchError) or its filters (*paging.InputError).
-func mismatchMessage(err error) string {
+func wordMismatch(err error) (string, error) {
 	const head, advice = "--page-token belongs to another query: ", "; repeat that call's flags"
 	if e, ok := errors.AsType[*paging.LimitMismatchError](err); ok {
-		return fmt.Sprintf("%sit was made with --limit %d, not %d%s", head, e.Token, e.Query, advice)
+		return fmt.Sprintf("%sit was made with --limit %d, not %d%s", head, e.Token, e.Query, advice), e
 	}
 	if e, ok := errors.AsType[*paging.InputError](err); ok {
-		return head + e.Reason + advice
+		return head + e.Reason + advice, e
 	}
-	return err.Error()
+	return "", nil
 }
 
-// windowMessage words a Time window that can't be used, by its bound
+// wordWindow words a Time window that can't be used, by its bound
 // (*paging.BoundError) or its order (*paging.OrderError).
-func windowMessage(err error) string {
+func wordWindow(err error) (string, error) {
 	if e, ok := errors.AsType[*paging.BoundError](err); ok {
-		return fmt.Sprintf("%s: %s %q is not %s", paging.ErrInvalidWindow, boundFlags[e.Bound], e.Value, paging.BoundFormats)
+		return fmt.Sprintf("%s: %s %q is not %s", paging.ErrInvalidWindow, boundFlags[e.Bound], e.Value, paging.BoundFormats), e
 	}
 	if e, ok := errors.AsType[*paging.OrderError](err); ok {
 		return fmt.Sprintf("%s: %s %s is not before %s %s", paging.ErrInvalidWindow,
-			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339))
+			boundFlags[paging.BoundSince], e.Since.Format(time.RFC3339), boundFlags[paging.BoundUntil], e.Until.Format(time.RFC3339)), e
 	}
-	return err.Error()
+	return "", nil
 }
 
 // AsError turns what the root command returned into the Error main

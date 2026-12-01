@@ -61,7 +61,7 @@ next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.ResolveTimeline(time.Now())
 			if err != nil {
-				return err
+				return fmt.Errorf("list timeline: %w", err)
 			}
 			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.TimelineItem], error) {
 				return a.Activities.Timeline(ctx, q)

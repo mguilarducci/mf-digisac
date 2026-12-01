@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -57,7 +58,7 @@ next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.ResolveEvents(time.Now())
 			if err != nil {
-				return err
+				return fmt.Errorf("list events: %w", err)
 			}
 			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Event], error) {
 				return a.Activities.ListEvents(ctx, q)

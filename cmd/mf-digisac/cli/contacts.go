@@ -57,7 +57,7 @@ same call with --page-token set to next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.Resolve()
 			if err != nil {
-				return err
+				return fmt.Errorf("list contacts: %w", err)
 			}
 			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[contact.Contact], error) {
 				return a.Contacts.List(ctx, q)

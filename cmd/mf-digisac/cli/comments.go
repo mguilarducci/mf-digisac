@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -56,7 +57,7 @@ next_page_token; null means the last page.`,
 			// never depends on them.
 			q, err := p.ResolveComments(time.Now())
 			if err != nil {
-				return err
+				return fmt.Errorf("list comments: %w", err)
 			}
 			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Comment], error) {
 				return a.Activities.ListComments(ctx, q)

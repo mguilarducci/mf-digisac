@@ -69,7 +69,7 @@ until are the window used. To read the next page, repeat the same call with
 			// never depends on them.
 			q, err := p.Resolve(time.Now())
 			if err != nil {
-				return err
+				return fmt.Errorf("list messages: %w", err)
 			}
 			return runWithApp(cmd, func(ctx context.Context, a app.App) (paging.Page[activity.Message], error) {
 				return a.Activities.ListMessages(ctx, q)

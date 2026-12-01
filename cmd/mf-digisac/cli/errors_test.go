@@ -321,9 +321,49 @@ func TestDomainUsageErrorsAreReportedWithTheirFlags(t *testing.T) {
 	}
 }
 
+// A domain usage error prints the message the CLI always printed, byte for
+// byte: the context of the call, then the flag the user typed and the
+// domain's reason. These are the messages of the base this was built on.
+func TestUsageErrorsKeepTheirFullMessage(t *testing.T) {
+	otherFilters := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{"type":"group"}}`)
+	otherLimit := token(`{"page":2,"per_page":15,"since":null,"until":null,"filters":{}}`)
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"negative limit": {[]string{"contacts", "list", "--limit", "-1"},
+			"list contacts: resolve contacts list: invalid --limit: -1 is negative; use 1 to 50, or 0 for 15"},
+		"malformed token": {[]string{"contacts", "list", "--page-token", "garbage!"},
+			"list contacts: resolve contacts list: invalid --page-token: not a token this CLI made"},
+		"other filters": {[]string{"contacts", "list", "--type", "self", "--page-token", otherFilters},
+			"list contacts: resolve contacts list: --page-token belongs to another query: it was made with other filters; repeat that call's flags"},
+		"other limit": {[]string{"contacts", "list", "--limit", "20", "--page-token", otherLimit},
+			"list contacts: resolve contacts list: --page-token belongs to another query: it was made with --limit 15, not 20; repeat that call's flags"},
+		"activity token of other filters": {[]string{"comments", "list", "--contact", "c1", "--page-token", otherLimit},
+			"list comments: resolve list: --page-token belongs to another query: it was made with other filters; repeat that call's flags"},
+		"bad since": {[]string{"comments", "list", "--contact", "c1", "--since", "nope"},
+			`list comments: resolve list: invalid time window: --since "nope" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`},
+		"bad until": {[]string{"events", "list", "--contact", "c1", "--until", "soon"},
+			`list events: resolve list: invalid time window: --until "soon" is not a duration (30m, 24h, 7d), an RFC 3339 time or a date (2026-11-01)`},
+		"since after until": {[]string{"messages", "list", "--contact", "c1", "--since", "2026-11-03", "--until", "2026-11-01"},
+			"list messages: resolve list: invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z"},
+		"timeline negative limit": {[]string{"timeline", "list", "--contact", "c1", "--limit", "-2"},
+			"list timeline: resolve list: invalid --limit: -2 is negative; use 1 to 50, or 0 for 15"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, exit := failure(t, nil, tc.args...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2", got.Error.Code, exit)
+			}
+			if got.Error.Message != tc.want {
+				t.Errorf("message =\n%s\nwant\n%s", got.Error.Message, tc.want)
+			}
+		})
+	}
+}
+
 // The cli words each usage error of internal/ from its typed fields, with
-// the flag the user typed, whatever wraps it: the message is the cli's
-// sentence alone, and the domain's text is never rewritten.
+// the flag the user typed, after the context that wraps it.
 func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 	since := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
 	until := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
@@ -355,24 +395,26 @@ func TestEveryUsageErrorIsWordedFromItsFields(t *testing.T) {
 			&paging.OrderError{Since: since, Until: until},
 			"invalid time window: --since 2026-11-03T00:00:00Z is not before --until 2026-11-01T00:00:00Z",
 		},
-		"invalid login": {
-			fmt.Errorf("%w: the URL is required", auth.ErrInvalidLogin),
-			"read login: invalid login: the URL is required",
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			wrapped := fmt.Errorf("read login: %w", tc.err)
-			if !errors.Is(tc.err, auth.ErrInvalidLogin) {
-				wrapped = fmt.Errorf("list comments: resolve list: %w", tc.err)
-			}
-			e := AsError(wrapped)
-			if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint() {
-				t.Errorf("AsError = %+v, want usage_error, exit 2, the usage hint", e)
-			}
-			if e.Message != tc.want {
-				t.Errorf("message = %q, want %q", e.Message, tc.want)
+			for _, wrap := range []string{"", "list comments: resolve list: "} {
+				err := tc.err
+				if wrap != "" {
+					err = fmt.Errorf("list comments: %w", fmt.Errorf("resolve list: %w", tc.err))
+				}
+				e := AsError(err)
+				if e.Code != CodeUsage || e.ExitCode() != 2 || e.Hint != usageHint() {
+					t.Errorf("AsError = %+v, want usage_error, exit 2, the usage hint", e)
+				}
+				if e.Message != wrap+tc.want {
+					t.Errorf("message = %q, want %q", e.Message, wrap+tc.want)
+				}
 			}
 		})
+	}
+	login := fmt.Errorf("read login: %w", fmt.Errorf("%w: the URL is required", auth.ErrInvalidLogin))
+	if e := AsError(login); e.Code != CodeUsage || e.Message != "read login: invalid login: the URL is required" {
+		t.Errorf("invalid login = %+v, want usage_error with its own words", e)
 	}
 }
 
