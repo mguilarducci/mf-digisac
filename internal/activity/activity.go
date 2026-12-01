@@ -7,6 +7,7 @@ package activity
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"time"
 
@@ -72,6 +73,7 @@ type Source interface {
 	GetMessage(ctx context.Context, id string) (digisac.Message, bool, error)
 	GetMessageWithReactions(ctx context.Context, id string) (digisac.Message, bool, error)
 	ListMessages(ctx context.Context, p digisac.ListMessagesParams) (digisac.Page[digisac.Message], error)
+	DownloadFile(ctx context.Context, signedURL string) (io.ReadCloser, error)
 }
 
 // Service reads Activities.
@@ -109,6 +111,14 @@ type Service interface {
 	// only when MessageListParams set one. Reactions are left nil. A record
 	// that lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
 	ListMessages(ctx context.Context, q MessageQuery) (paging.Page[Message], error)
+	// File opens the File of the Message id. It reads the Message with its
+	// file include and returns ErrNoFile when it has none. It returns
+	// digisac.ErrNotFound as GetMessage does; digisac.ErrUnexpectedResponse
+	// when the File lacks a usable signed URL or public file name; and the
+	// client's other sentinels as they are. It fetches the signed URL the
+	// API returned for this Message, without the Digisac token, and never
+	// writes to disk: the caller reads and closes the content.
+	File(ctx context.Context, id string) (Download, error)
 }
 
 type service struct {

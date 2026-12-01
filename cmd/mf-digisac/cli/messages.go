@@ -2,7 +2,12 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,7 +26,7 @@ other (texts, media, reactions), written by the Contact, a User or a bot.`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newMessagesListCmd(), newMessagesGetCmd())
+	cmd.AddCommand(newMessagesListCmd(), newMessagesGetCmd(), newMessagesDownloadCmd())
 	return cmd
 }
 
@@ -103,4 +108,121 @@ adds every field, and --fields picks some.`,
 	}
 	addViewFlags(cmd)
 	return cmd
+}
+
+func newMessagesDownloadCmd() *cobra.Command {
+	var dir string
+	var clobber bool
+	cmd := &cobra.Command{
+		Use:   "download <id>",
+		Short: "Save the File of one Message",
+		Long: `Save the File of the Message with this id (a photo, audio or document)
+into --dir under the API's public file name, and print {path, name,
+mimetype}. An existing file is never overwritten unless --clobber is set
+(file_exists otherwise). A Message without a File is no_file; an id of a
+Comment or an Event is not_found.`,
+		Example: `  # Save a Message's File into the current directory
+  mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005
+
+  # Into another directory, replacing a file of the same name
+  mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+				return &usageError{err: fmt.Errorf("--dir %q is not a directory", dir)}
+			}
+			return runWithApp(cmd, func(ctx context.Context, a app.App) (activity.Download, error) {
+				return a.Activities.File(ctx, args[0])
+			}, func(w io.Writer, d activity.Download) error { return saveDownload(w, d, dir, clobber) })
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", ".", "Save the File into this existing `directory`")
+	cmd.Flags().BoolVar(&clobber, "clobber", false, "Overwrite a file of the same name in --dir")
+	return cmd
+}
+
+// errFileExists is a download whose target file already exists without
+// --clobber.
+var errFileExists = errors.New("file exists")
+
+// downloaded is what messages download prints.
+type downloaded struct {
+	Path     string  `json:"path"`
+	Name     string  `json:"name"`
+	Mimetype *string `json:"mimetype"`
+}
+
+// saveDownload writes the File d into dir and prints {path, name,
+// mimetype}. It closes d's content.
+func saveDownload(w io.Writer, d activity.Download, dir string, clobber bool) error {
+	defer d.Content.Close()
+	if err := writeFile(dir, d.Name, d.Content, clobber); err != nil {
+		return err
+	}
+	return printJSON(w, downloaded{Path: filepath.Join(dir, d.Name), Name: d.Name, Mimetype: d.Mimetype})
+}
+
+// writeFile creates name in dir and copies content into it. It opens dir
+// as an os.Root, so the name can never leave it. Without clobber it creates
+// name itself (createNew); with clobber it replaces name only once the new
+// content is whole (replace).
+func writeFile(dir, name string, content io.Reader, clobber bool) error {
+	path := filepath.Join(dir, name)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("open --dir %s: %w", dir, err)
+	}
+	defer root.Close()
+	if clobber {
+		return replace(root, path, name, content)
+	}
+	return createNew(root, path, name, content)
+}
+
+// createNew creates name in root, failing with errFileExists when it
+// exists, and copies content into it. A copy that fails removes what it
+// wrote, as gh's release download does.
+func createNew(root *os.Root, path, name string, content io.Reader) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) {
+		return fmt.Errorf("%w: %s", errFileExists, path)
+	}
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
+	}
+	if err := copyClose(f, content); err != nil {
+		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(name)))
+	}
+	return nil
+}
+
+// replace writes content to a temp file beside name in root and renames it
+// over name only once the copy and the close succeed, so a failed download
+// leaves the old file as it was; a failure removes only the temp file.
+func replace(root *os.Root, path, name string, content io.Reader) error {
+	tmp := tempName(name)
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
+	}
+	err = copyClose(f, content)
+	if err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(tmp)))
+	}
+	return nil
+}
+
+// copyClose copies content into f and closes it.
+func copyClose(f *os.File, content io.Reader) error {
+	_, err := io.Copy(f, content)
+	return errors.Join(err, f.Close())
+}
+
+// tempName is a fresh hidden name beside name, for a file that replaces
+// name only once it is whole.
+func tempName(name string) string {
+	return "." + name + "." + rand.Text() + ".tmp"
 }

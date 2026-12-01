@@ -2,6 +2,11 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -367,5 +372,201 @@ func TestAgentHelpForMessagesIsReadOnlyWithExamplesAndGuidance(t *testing.T) {
 	}
 	if !strings.Contains(top, "\n  messages ") {
 		t.Errorf("agent-help does not list messages:\n%s", top)
+	}
+}
+
+// downloadServer serves message m1 with a File whose signed URL points to
+// a fake storage host holding content.
+func downloadServer(t *testing.T, content string) (*testutil.FakeServer, *testutil.FileServer) {
+	t.Helper()
+	files := testutil.NewFakeFileServer(t, content)
+	body := fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
+		`"file":{"id":"f1","url":%q,"name":"photo.jpg","publicFilename":"f1.jpg","mimetype":"image/jpeg","extension":"jpg"}}`,
+		files.SignedURL())
+	return messageServer(t, body), files
+}
+
+func download(t *testing.T, srv *testutil.FakeServer, args ...string) string {
+	t.Helper()
+	stdout, stderr, err := run(t, envCredentials(srv), "", append([]string{"messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31"}, args...)...)
+	if err != nil {
+		t.Fatalf("messages download %v: %v", args, err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	return stdout
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return string(b)
+}
+
+func TestMessagesDownloadWritesTheFileIntoDir(t *testing.T) {
+	srv, files := downloadServer(t, "JPEG bytes")
+	dir := t.TempDir()
+
+	stdout := download(t, srv, "--dir", dir)
+
+	path := filepath.Join(dir, "f1.jpg")
+	if got := readFile(t, path); got != "JPEG bytes" {
+		t.Errorf("file content = %q, want %q", got, "JPEG bytes")
+	}
+	want := fmt.Sprintf("{\n  \"path\": %q,\n  \"name\": \"f1.jpg\",\n  \"mimetype\": \"image/jpeg\"\n}\n", path)
+	if stdout != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
+	}
+	if strings.Contains(stdout, "signature") {
+		t.Errorf("stdout = %q, shows the signed URL", stdout)
+	}
+	if auths := files.Authorizations(); len(auths) != 1 || auths[0] != "" {
+		t.Errorf("Authorization headers sent to the signed URL = %q, want one request without one", auths)
+	}
+}
+
+func TestMessagesDownloadDefaultsToTheCurrentDirectory(t *testing.T) {
+	srv, _ := downloadServer(t, "JPEG bytes")
+	t.Chdir(t.TempDir())
+
+	stdout := download(t, srv)
+
+	if got := readFile(t, "f1.jpg"); got != "JPEG bytes" {
+		t.Errorf("file content = %q, want %q", got, "JPEG bytes")
+	}
+	if !strings.Contains(stdout, `"path": "f1.jpg"`) {
+		t.Errorf("stdout = %q, want path f1.jpg", stdout)
+	}
+}
+
+func TestMessagesDownloadRefusesAnExistingFileUnlessClobber(t *testing.T) {
+	srv, _ := downloadServer(t, "new bytes")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f1.jpg")
+	if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, exit := failure(t, envCredentials(srv), "messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31", "--dir", dir)
+	if got.Error.Code != "file_exists" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want file_exists, 1 (%s)", got.Error.Code, exit, got.Error.Message)
+	}
+	if !strings.Contains(got.Error.Hint, "--clobber") {
+		t.Errorf("hint = %v, want it to name --clobber", got.Error.Hint)
+	}
+	if content := readFile(t, path); content != "mine" {
+		t.Fatalf("file content = %q, want it untouched", content)
+	}
+
+	download(t, srv, "--dir", dir, "--clobber")
+	if content := readFile(t, path); content != "new bytes" {
+		t.Errorf("file content after --clobber = %q, want %q", content, "new bytes")
+	}
+}
+
+func TestMessagesDownloadOfAMessageWithoutAFileIsNoFile(t *testing.T) {
+	srv := messageServer(t, `{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"chat","isComment":false,"file":null}`)
+	dir := t.TempDir()
+
+	got, exit := failure(t, envCredentials(srv), "messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31", "--dir", dir)
+	if got.Error.Code != "no_file" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want no_file, 1 (%s)", got.Error.Code, exit, got.Error.Message)
+	}
+	if n := strings.Count(got.Error.Message, "7f8c2b1e-0000-4000-8000-000000006d31"); n != 1 {
+		t.Errorf("message = %q, names the id %d times, want once", got.Error.Message, n)
+	}
+	assertEmptyDir(t, dir)
+}
+
+func TestMessagesDownloadUsageErrors(t *testing.T) {
+	srv, files := downloadServer(t, "x")
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string][]string{
+		"no id":           {},
+		"two ids":         {"m1", "m2"},
+		"a missing --dir": {"m1", "--dir", filepath.Join(t.TempDir(), "nope")},
+		"a --dir file":    {"m1", "--dir", notADir},
+		"a view flag":     {"m1", "--detailed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// No credentials: a usage error never depends on them.
+			got, exit := failure(t, nil, append([]string{"messages", "download"}, args...)...)
+			if got.Error.Code != "usage_error" || exit != 2 {
+				t.Errorf("code = %q, exit = %d, want usage_error, 2 (%s)", got.Error.Code, exit, got.Error.Message)
+			}
+		})
+	}
+	if n := len(srv.RequestedQueries(messagePath)) + len(files.Authorizations()); n != 0 {
+		t.Errorf("usage errors made %d calls, want 0", n)
+	}
+}
+
+func assertEmptyDir(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("dir holds %d entries, want none", len(entries))
+	}
+}
+
+// A File whose content breaks off mid-way is a network error, and no
+// partial file is left behind.
+func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
+	}))
+	t.Cleanup(storage.Close)
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
+		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
+	dir := t.TempDir()
+
+	got, exit := failure(t, envCredentials(srv), "messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31", "--dir", dir)
+	if got.Error.Code != "network_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want network_error, 1 (%s)", got.Error.Code, exit, got.Error.Message)
+	}
+	assertEmptyDir(t, dir)
+}
+
+// With --clobber, a download that breaks off mid-way keeps the old file
+// as it was and leaves nothing else in --dir: the new content replaces it
+// only once it is whole.
+func TestMessagesDownloadWithClobberThatBreaksOffKeepsTheOldFile(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
+	}))
+	t.Cleanup(storage.Close)
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image","isComment":false,`+
+		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f1.jpg")
+	if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, exit := failure(t, envCredentials(srv), "messages", "download", "7f8c2b1e-0000-4000-8000-000000006d31", "--dir", dir, "--clobber")
+	if got.Error.Code != "network_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want network_error, 1 (%s)", got.Error.Code, exit, got.Error.Message)
+	}
+	if content := readFile(t, path); content != "mine" {
+		t.Errorf("file content = %q, want the old file intact", content)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("--dir holds %d entries, want only the old file", len(entries))
 	}
 }

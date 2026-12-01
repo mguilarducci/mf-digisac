@@ -45,24 +45,25 @@ type agentHelpTables struct {
 // commandClasses is the one classification table. A test fails when a command
 // of the tree is missing from it.
 var commandClasses = map[string]classification{
-	"contacts":      {audienceReadOnly, true},
-	"contacts list": {audienceReadOnly, true},
-	"contacts get":  {audienceReadOnly, true},
-	"messages":      {audienceReadOnly, true},
-	"messages list": {audienceReadOnly, true},
-	"messages get":  {audienceReadOnly, true},
-	"comments":      {audienceReadOnly, true},
-	"comments list": {audienceReadOnly, true},
-	"comments get":  {audienceReadOnly, true},
-	"events":        {audienceReadOnly, true},
-	"events list":   {audienceReadOnly, true},
-	"events get":    {audienceReadOnly, true},
-	"version":       {audienceReadOnly, false},
-	"agent-help":    {audienceReadOnly, false},
-	"auth":          {audienceUserOwned, false},
-	"auth login":    {audienceUserOwned, false},
-	"auth status":   {audienceUserOwned, false},
-	"auth logout":   {audienceUserOwned, false},
+	"contacts":          {audienceReadOnly, true},
+	"contacts list":     {audienceReadOnly, true},
+	"contacts get":      {audienceReadOnly, true},
+	"messages":          {audienceReadOnly, true},
+	"messages list":     {audienceReadOnly, true},
+	"messages get":      {audienceReadOnly, true},
+	"messages download": {audienceTaskDriven, true},
+	"comments":          {audienceReadOnly, true},
+	"comments list":     {audienceReadOnly, true},
+	"comments get":      {audienceReadOnly, true},
+	"events":            {audienceReadOnly, true},
+	"events list":       {audienceReadOnly, true},
+	"events get":        {audienceReadOnly, true},
+	"version":           {audienceReadOnly, false},
+	"agent-help":        {audienceReadOnly, false},
+	"auth":              {audienceUserOwned, false},
+	"auth login":        {audienceUserOwned, false},
+	"auth status":       {audienceUserOwned, false},
+	"auth logout":       {audienceUserOwned, false},
 }
 
 // commandGuidance is the hand-written, agent-only advice.
@@ -71,6 +72,9 @@ var commandGuidance = map[string]string{
 		"reaction_parent_message. has_reaction tells when `mf-digisac messages get <id>`\n" +
 		"is worth a call to see who reacted. In a group, contact is the group and\n" +
 		"author the member who wrote.",
+	"messages download": "A File's URL is signed and expires: download it promptly, in the\n" +
+		"task that needs it, instead of saving the Message id to download later.\n" +
+		"It writes one local file; run it only when the task needs the File.",
 	"auth": "Suggest `mf-digisac auth login` to the user when credentials are missing or\n" +
 		"rejected; never run auth commands yourself, and never read the saved token.",
 }

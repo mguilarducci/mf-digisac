@@ -274,6 +274,8 @@ func TestAgentHelpListsTheErrorCodesWithTheirExitCodes(t *testing.T) {
 		"not_authenticated":   "4",
 		"token_rejected":      "1",
 		"not_found":           "1",
+		"no_file":             "1",
+		"file_exists":         "1",
 		"api_error":           "1",
 		"network_error":       "1",
 		"unexpected_response": "1",
@@ -335,7 +337,7 @@ func TestAgentHelpJSONIsTheStructuredForm(t *testing.T) {
 	}
 	wantErrors := []code{
 		{"usage_error", 2}, {"not_authenticated", 4}, {"token_rejected", 1}, {"not_found", 1},
-		{"api_error", 1}, {"network_error", 1}, {"unexpected_response", 1}, {"error", 1},
+		{"no_file", 1}, {"file_exists", 1}, {"api_error", 1}, {"network_error", 1}, {"unexpected_response", 1}, {"error", 1},
 	}
 	if !reflect.DeepEqual(got.Errors, wantErrors) {
 		t.Errorf("errors = %+v, want %+v", got.Errors, wantErrors)
@@ -542,5 +544,31 @@ func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAgentHelpShowsMessagesDownloadAsTaskDrivenWithItsGuidance(t *testing.T) {
+	top, _, err := run(t, nil, "", "agent-help")
+	if err != nil {
+		t.Fatalf("agent-help: %v", err)
+	}
+	if want := "  messages  Read the Messages of a Contact or a Ticket\n            read-only except: download\n"; !strings.Contains(top, want) {
+		t.Errorf("agent-help lacks %q:\n%s", want, top)
+	}
+	got, _, err := run(t, nil, "", "agent-help", "messages", "download")
+	if err != nil {
+		t.Fatalf("agent-help messages download: %v", err)
+	}
+	for _, want := range []string{"Audience: task-driven\n", "signed and expires: download it promptly", "--clobber"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("agent-help messages download lacks %q:\n%s", want, got)
+		}
+	}
+	help, _, err := run(t, nil, "", "messages", "download", "--help")
+	if err != nil {
+		t.Fatalf("messages download --help: %v", err)
+	}
+	if strings.Contains(help, "signed and expires") {
+		t.Errorf("--help shows agent-only guidance:\n%s", help)
 	}
 }

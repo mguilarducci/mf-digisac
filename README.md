@@ -38,6 +38,7 @@ instead.
 | `contacts get` | Print one Contact, with tags and custom fields in `--detailed` | `mf-digisac contacts get <id> --detailed` |
 | `messages list` | List a Contact's or a Ticket's Messages in a time window | `mf-digisac messages list --contact <id> --since 7d --author contact` |
 | `messages get` | Print one Message with its reactions | `mf-digisac messages get <id>` |
+| `messages download` | Save a Message's File into a directory | `mf-digisac messages download <id> --dir ./files` |
 | `comments list` | List a Contact's or a Ticket's internal Comments | `mf-digisac comments list --ticket <id> --since 2026-11-01` |
 | `comments get` | Print one Comment | `mf-digisac comments get <id>` |
 | `events list` | List a Contact's or a Ticket's Events (Ticket opened, moved, closed…) | `mf-digisac events list --ticket <id> --since 7d` |
