@@ -38,25 +38,33 @@ type ListQuery struct {
 
 // Resolve checks p and resolves it to the page it asks for, without calling
 // the API, so a command can report a usage error before it reads the
-// credentials. The Time window is resolved now on the first page and comes
-// from the token on later ones. Both scopes or neither is ErrInvalidScope, a
+// credentials. The Time window is resolved at the instant now on the first
+// page; on a later one the flags are only read and matched as typed, and
+// the window is the token's, frozen when the first page resolved it. Both scopes or neither is ErrInvalidScope, a
 // window paging.Window cannot read paging.ErrInvalidWindow, a negative limit
 // paging.ErrInvalidLimit, and a page token the CLI did not make, or made
 // for another limit, scope or window, paging.ErrInvalidToken or
 // paging.ErrTokenMismatch.
-func (p ListParams) Resolve() (ListQuery, error) {
+func (p ListParams) Resolve(now time.Time) (ListQuery, error) {
 	if (p.Contact == "") == (p.Ticket == "") {
 		return ListQuery{}, fmt.Errorf("resolve list: %w", ErrInvalidScope)
 	}
-	since, until, err := paging.Window(p.Since, p.Until, time.Now())
-	if err != nil {
+	q := paging.Query{Filters: p.filters()}
+	if p.PageToken == "" {
+		since, until, err := paging.Window(p.Since, p.Until, now)
+		if err != nil {
+			return ListQuery{}, fmt.Errorf("resolve list: %w", err)
+		}
+		q.Since, q.Until = &since, &until
+	} else if err := paging.CheckWindowFlags(p.Since, p.Until); err != nil {
 		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
 	}
 	limit, err := paging.Limit(p.Limit)
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
 	}
-	tok, err := paging.Resume(p.PageToken, paging.Query{PerPage: limit, Since: &since, Until: &until, Filters: p.filters()})
+	q.PerPage = limit
+	tok, err := paging.Resume(p.PageToken, q)
 	if err != nil {
 		return ListQuery{}, fmt.Errorf("resolve list: %w", err)
 	}
@@ -96,7 +104,7 @@ func (s *service) ListComments(ctx context.Context, q ListQuery) (paging.Page[Co
 		}
 		page.Items = append(page.Items, c)
 	}
-	if hasNext(q.tok, w) {
+	if last, hasLast := w.LastPage.Get(); q.tok.HasNext(len(w.Data), last, hasLast) {
 		page.Next = q.tok.Next().String()
 	}
 	return page, nil
@@ -120,13 +128,4 @@ func (s *service) list(ctx context.Context, q ListQuery, kind digisac.RecordKind
 		return digisac.Page[digisac.Message]{}, fmt.Errorf("read records: %w", err)
 	}
 	return w, nil
-}
-
-// hasNext tells whether a page follows the page tok fetched: by the API's
-// lastPage when it sends one, else by whether the page is full.
-func hasNext(tok paging.Token, w digisac.Page[digisac.Message]) bool {
-	if last, ok := w.LastPage.Get(); ok {
-		return tok.Page < last
-	}
-	return len(w.Data) == tok.PerPage
 }

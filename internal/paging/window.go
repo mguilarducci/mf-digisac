@@ -73,3 +73,21 @@ func duration(v string) (time.Duration, bool) {
 	}
 	return d, true
 }
+
+// CheckWindowFlags reports whether --since and --until can be read, without
+// resolving them: on a later page the window is the page token's, frozen
+// when the first page resolved it, so the flags are only checked for a
+// usage error and matched against the token as typed.
+func CheckWindowFlags(since, until string) error {
+	if since != "" {
+		if _, err := instant("--since", since, time.Time{}); err != nil {
+			return err
+		}
+	}
+	if until != "" {
+		if _, err := instant("--until", until, time.Time{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

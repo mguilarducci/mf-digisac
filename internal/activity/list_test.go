@@ -39,7 +39,7 @@ func scoped(p activity.ListParams, contact, ticket string) activity.ListParams {
 func listComments(t *testing.T, pages map[string]string, p activity.ListParams) (paging.Page[activity.Comment], []url.Values, error) {
 	t.Helper()
 	svc, srv := newService(t, testutil.Routes{messagesPath: pages})
-	q, err := p.Resolve()
+	q, err := p.Resolve(time.Now())
 	if err != nil {
 		return paging.Page[activity.Comment]{}, nil, err
 	}
@@ -156,6 +156,41 @@ func TestListCommentsResolvesTheDefaultWindowOnceAndFreezesItInTheToken(t *testi
 	}
 }
 
+// The window is resolved only on the first page. A later page uses the
+// token's frozen dates, however late it runs: even when the flags, resolved
+// again at that time, would make an empty window.
+func TestALaterPageKeepsTheTokensWindowEvenWhenItsFlagsNoLongerResolveToOne(t *testing.T) {
+	firstAt := time.Date(2026, 11, 30, 12, 30, 0, 0, time.UTC)
+	p := activity.ListParams{Contact: "c1", Since: "1h", Until: "2026-11-30T12:00:00Z"}
+	svc, srv := newService(t, testutil.Routes{messagesPath: {"1": commentsPage("2", "k1"), "2": commentsPage("2", "k2")}})
+	q, err := p.Resolve(firstAt)
+	if err != nil {
+		t.Fatalf("Resolve page 1: %v", err)
+	}
+	first, err := svc.ListComments(context.Background(), q)
+	if err != nil {
+		t.Fatalf("page 1: %v", err)
+	}
+
+	p.PageToken = first.Next
+	q, err = p.Resolve(firstAt.Add(2 * time.Hour))
+	if err != nil {
+		t.Fatalf("Resolve page 2, two hours later: %v", err)
+	}
+	second, err := svc.ListComments(context.Background(), q)
+	if err != nil {
+		t.Fatalf("page 2: %v", err)
+	}
+	wantSince, wantUntil := at("2026-11-30T11:30:00Z"), at("2026-11-30T12:00:00Z")
+	if !reflect.DeepEqual(second.Since, wantSince) || !reflect.DeepEqual(second.Until, wantUntil) {
+		t.Errorf("page 2 window = %v, %v; want the frozen %v, %v", second.Since, second.Until, wantSince, wantUntil)
+	}
+	queries := srv.RequestedQueries(messagesPath)
+	if got := queries[1].Get("where[timestamp][$gte]"); got != "2026-11-30T11:30:00Z" {
+		t.Errorf("page 2 since = %s, want the frozen 2026-11-30T11:30:00Z", got)
+	}
+}
+
 func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
 	first, _, err := listComments(t, map[string]string{"1": commentsPage("2", "k1")}, scoped(window, "c1", ""))
 	if err != nil {
@@ -171,7 +206,7 @@ func TestResolveRejectsAWindowOrScopeOtherThanTheTokens(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p.PageToken = first.Next
-			if _, err := p.Resolve(); !errors.Is(err, paging.ErrTokenMismatch) {
+			if _, err := p.Resolve(time.Now()); !errors.Is(err, paging.ErrTokenMismatch) {
 				t.Errorf("Resolve = %v, want ErrTokenMismatch", err)
 			}
 		})
@@ -187,7 +222,7 @@ func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 		"with a token": {Contact: "c1", Since: "yesterday", PageToken: base64.RawURLEncoding.EncodeToString([]byte(`{"page":2,"per_page":15}`))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := p.Resolve(); !errors.Is(err, paging.ErrInvalidWindow) {
+			if _, err := p.Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidWindow) {
 				t.Errorf("Resolve = %v, want ErrInvalidWindow", err)
 			}
 		})
@@ -195,10 +230,10 @@ func TestResolveRejectsAWindowItCannotRead(t *testing.T) {
 }
 
 func TestResolveRejectsALimitOrTokenItCannotRead(t *testing.T) {
-	if _, err := (activity.ListParams{Contact: "c1", Limit: -1}).Resolve(); !errors.Is(err, paging.ErrInvalidLimit) {
+	if _, err := (activity.ListParams{Contact: "c1", Limit: -1}).Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidLimit) {
 		t.Errorf("negative limit: %v, want ErrInvalidLimit", err)
 	}
-	if _, err := (activity.ListParams{Contact: "c1", PageToken: "garbage!"}).Resolve(); !errors.Is(err, paging.ErrInvalidToken) {
+	if _, err := (activity.ListParams{Contact: "c1", PageToken: "garbage!"}).Resolve(time.Now()); !errors.Is(err, paging.ErrInvalidToken) {
 		t.Errorf("malformed token: %v, want ErrInvalidToken", err)
 	}
 }
@@ -210,7 +245,7 @@ func TestResolveRejectsBothScopesOrNeither(t *testing.T) {
 		"both":    {Contact: "c1", Ticket: "t1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := p.Resolve(); !errors.Is(err, activity.ErrInvalidScope) {
+			if _, err := p.Resolve(time.Now()); !errors.Is(err, activity.ErrInvalidScope) {
 				t.Errorf("Resolve = %v, want ErrInvalidScope", err)
 			}
 		})

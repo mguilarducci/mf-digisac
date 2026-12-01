@@ -56,3 +56,25 @@ func TestWindowRejectsWhatItCannotRead(t *testing.T) {
 		})
 	}
 }
+
+// With a page token, the flags are only read, never resolved: the token's
+// window is already frozen.
+func TestCheckWindowFlagsOnlyReadsThem(t *testing.T) {
+	// 1h before now is after this until: Window would refuse it.
+	if err := paging.CheckWindowFlags("1h", "2020-01-01T00:00:00Z"); err != nil {
+		t.Errorf("CheckWindowFlags = %v, want nil", err)
+	}
+	if err := paging.CheckWindowFlags("", ""); err != nil {
+		t.Errorf("CheckWindowFlags of the defaults = %v, want nil", err)
+	}
+	for name, tc := range map[string]struct{ since, until string }{
+		"since": {"yesterday", ""},
+		"until": {"", "soon"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := paging.CheckWindowFlags(tc.since, tc.until); !errors.Is(err, paging.ErrInvalidWindow) {
+				t.Errorf("CheckWindowFlags(%q, %q) = %v, want ErrInvalidWindow", tc.since, tc.until, err)
+			}
+		})
+	}
+}

@@ -98,3 +98,23 @@ func TestNoFiltersMatchesAnEmptyFilterSet(t *testing.T) {
 		t.Errorf("error = %v, want nil", err)
 	}
 }
+
+func TestHasNextFollowsTheAPIsLastPageElseAFullPage(t *testing.T) {
+	tok := paging.Token{Page: 2, Query: paging.Query{PerPage: 15}}
+	for name, tc := range map[string]struct {
+		n, lastPage int
+		hasLast     bool
+		want        bool
+	}{
+		"before the last page":    {15, 3, true, true},
+		"on the last page":        {15, 2, true, false},
+		"no lastPage, full page":  {15, 0, false, true},
+		"no lastPage, short page": {14, 0, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := tok.HasNext(tc.n, tc.lastPage, tc.hasLast); got != tc.want {
+				t.Errorf("HasNext(%d, %d, %v) = %v, want %v", tc.n, tc.lastPage, tc.hasLast, got, tc.want)
+			}
+		})
+	}
+}

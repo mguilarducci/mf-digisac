@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -55,7 +56,7 @@ next_page_token; null means the last page.`,
 			}
 			// Resolved before the credentials are read, so a usage error
 			// never depends on them.
-			q, err := p.Resolve()
+			q, err := p.Resolve(time.Now())
 			if err != nil {
 				return fmt.Errorf("list comments: %w", err)
 			}
