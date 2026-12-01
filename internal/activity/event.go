@@ -14,6 +14,7 @@ import (
 // move, null on an Event that does not record one.
 type Event struct {
 	Base
+
 	Type       EventType
 	Assignment *Assignment
 }
