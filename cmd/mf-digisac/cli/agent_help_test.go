@@ -312,3 +312,29 @@ func TestEveryClassifiedOrGuidedPathIsACommand(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryLeafCommandHasOneToThreeExamples guards the spec's rule that an
+// agent can copy a working call from --help and agent-help. Each example
+// opens with a "# " comment line.
+func TestEveryLeafCommandHasOneToThreeExamples(t *testing.T) {
+	var check func(cmd *cobra.Command)
+	check = func(cmd *cobra.Command) {
+		subs := advertised(cmd)
+		for _, sub := range subs {
+			check(sub)
+		}
+		if len(subs) > 0 || !cmd.HasParent() {
+			return
+		}
+		n := 0
+		for _, line := range strings.Split(cmd.Example, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "# ") {
+				n++
+			}
+		}
+		if n < 1 || n > 3 {
+			t.Errorf("%q has %d examples, want 1 to 3", commandPath(cmd), n)
+		}
+	}
+	check(NewRootCmd())
+}
