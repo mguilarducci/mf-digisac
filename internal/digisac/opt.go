@@ -1,0 +1,43 @@
+package digisac
+
+import (
+	"bytes"
+	"encoding/json"
+)
+
+// Opt is an optional API value, decoded leniently: an absent key, a JSON
+// null and a value of the wrong JSON type all leave it unset, so one odd
+// value never fails the object that holds it. Required keys are checked by
+// the domain, which reads them through Opt too.
+type Opt[T any] struct {
+	v   T
+	set bool
+}
+
+// UnmarshalJSON sets o when b decodes as a T, and leaves it unset otherwise.
+func (o *Opt[T]) UnmarshalJSON(b []byte) error {
+	*o = Opt[T]{}
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		return nil
+	}
+	var v T
+	if json.Unmarshal(b, &v) == nil {
+		*o = Opt[T]{v: v, set: true}
+	}
+	return nil
+}
+
+// Get returns the value and whether it is set.
+func (o Opt[T]) Get() (T, bool) { return o.v, o.set }
+
+// Value returns the value, or T's zero value when it is unset.
+func (o Opt[T]) Value() T { return o.v }
+
+// Ptr returns a pointer to a copy of the value, or nil when it is unset.
+func (o Opt[T]) Ptr() *T {
+	if !o.set {
+		return nil
+	}
+	v := o.v
+	return &v
+}
