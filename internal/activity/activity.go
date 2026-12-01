@@ -96,6 +96,12 @@ type Service interface {
 	// Contact or Ticket in its Time window, oldest first. A record that
 	// lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
 	ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error)
+	// GetEvent returns the Event id. It returns digisac.ErrNotFound when the
+	// API has no such record, including a 200 with an empty body, or when
+	// the record is not an Event; digisac.ErrUnexpectedResponse when it
+	// lacks a usable id or timestamp; and the client's other sentinels as
+	// they are. Any other key that is absent or malformed prints as null.
+	GetEvent(ctx context.Context, id string) (Event, error)
 }
 
 type service struct {

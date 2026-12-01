@@ -13,28 +13,52 @@ import (
 // ticket events all as message records. Every key decodes leniently (see
 // Opt); the domain checks the required ones.
 type Message struct {
-	ID                 Opt[string] `json:"id"`
-	Timestamp          Opt[string] `json:"timestamp"`
-	Type               Opt[string] `json:"type"`
-	IsComment          Opt[bool]   `json:"isComment"`
-	IsFromMe           Opt[bool]   `json:"isFromMe"`
-	IsFromBot          Opt[bool]   `json:"isFromBot"`
-	Text               Opt[string] `json:"text"`
-	ContactID          Opt[string] `json:"contactId"`
-	TicketID           Opt[string] `json:"ticketId"`
-	UserID             Opt[string] `json:"userId"`
-	FromID             Opt[string] `json:"fromId"`
-	ServiceID          Opt[string] `json:"serviceId"`
-	TicketUserID       Opt[string] `json:"ticketUserId"`
-	TicketDepartmentID Opt[string] `json:"ticketDepartmentId"`
-	CreatedAt          Opt[string] `json:"createdAt"`
-	UpdatedAt          Opt[string] `json:"updatedAt"`
+	ID                 Opt[string]      `json:"id"`
+	Timestamp          Opt[string]      `json:"timestamp"`
+	Type               Opt[string]      `json:"type"`
+	IsComment          Opt[bool]        `json:"isComment"`
+	IsFromMe           Opt[bool]        `json:"isFromMe"`
+	IsFromBot          Opt[bool]        `json:"isFromBot"`
+	Text               Opt[string]      `json:"text"`
+	ContactID          Opt[string]      `json:"contactId"`
+	TicketID           Opt[string]      `json:"ticketId"`
+	UserID             Opt[string]      `json:"userId"`
+	FromID             Opt[string]      `json:"fromId"`
+	ServiceID          Opt[string]      `json:"serviceId"`
+	TicketUserID       Opt[string]      `json:"ticketUserId"`
+	TicketDepartmentID Opt[string]      `json:"ticketDepartmentId"`
+	CreatedAt          Opt[string]      `json:"createdAt"`
+	UpdatedAt          Opt[string]      `json:"updatedAt"`
+	Data               Opt[MessageData] `json:"data"`
 
 	// Relations, present only when the query includes them.
 	Contact Opt[IncludedContact] `json:"contact"`
 	Ticket  Opt[IncludedTicket]  `json:"ticket"`
 	From    Opt[IncludedContact] `json:"from"`
 	User    Opt[IncludedUser]    `json:"user"`
+}
+
+// MessageData is the free-form data of a record, with the keys the CLI
+// reads. Ticket records set exactly one of TicketOpen, TicketTransfer and
+// TicketClose, and a TicketTransferSnapshot.
+type MessageData struct {
+	TicketOpen             Opt[bool]                   `json:"ticketOpen"`
+	TicketTransfer         Opt[bool]                   `json:"ticketTransfer"`
+	TicketClose            Opt[bool]                   `json:"ticketClose"`
+	TicketTransferSnapshot Opt[TicketTransferSnapshot] `json:"ticketTransferSnapshot"`
+}
+
+// TicketTransferSnapshot is the copy of a ticket's transfer step a ticket
+// record holds: who acted, from and to which user and department, the
+// comment, and whether the automatic distribution did it.
+type TicketTransferSnapshot struct {
+	ByUserID         Opt[string] `json:"byUserId"`
+	Comments         Opt[string] `json:"comments"`
+	FromDistribution Opt[bool]   `json:"fromDistribution"`
+	FromUserID       Opt[string] `json:"fromUserId"`
+	FromDepartmentID Opt[string] `json:"fromDepartmentId"`
+	ToUserID         Opt[string] `json:"toUserId"`
+	ToDepartmentID   Opt[string] `json:"toDepartmentId"`
 }
 
 // IncludedContact is the contact of a record, as an include brings it.
