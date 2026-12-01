@@ -182,7 +182,7 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 // a type that is set and is neither comment nor an Event's. A type the CLI
 // does not know is a Message; a record with a NULL in either is none.
 func isMessage(w digisac.Message) bool {
-	return w.IsComment.IsFalse() && hasType(w) && w.Type.Value() != digisac.TypeComment && !isEvent(w)
+	return digisac.IsFalse(w.IsComment) && hasType(w) && w.Type.Value() != digisac.TypeComment && !isEvent(w)
 }
 
 // messageFromWire turns the wire record into a Message. Only the id and

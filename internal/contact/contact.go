@@ -343,15 +343,15 @@ func contactType(w digisac.Contact) *Type {
 	switch {
 	case w.IsMe.Value():
 		t = TypeSelf
-	case !w.IsMe.IsFalse():
+	case !digisac.IsFalse(w.IsMe):
 		return nil
 	case w.IsGroup.Value():
 		t = TypeGroup
-	case !w.IsGroup.IsFalse():
+	case !digisac.IsFalse(w.IsGroup):
 		return nil
 	case w.IsBroadcast.Value():
 		t = TypeBroadcast
-	case w.IsBroadcast.IsFalse():
+	case digisac.IsFalse(w.IsBroadcast):
 		t = TypeIndividual
 	default:
 		return nil
