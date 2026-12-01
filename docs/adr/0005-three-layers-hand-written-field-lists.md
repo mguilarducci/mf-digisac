@@ -70,7 +70,7 @@ The Concise view, the Detailed view and `--fields` come from one hand-written li
   - `ErrUnexpectedResponse` for a body that doesn't decode.
 - **Decoding is lenient.** Unknown API keys are ignored. Only the fields an object can't exist without (such as `id` and the time-window column) are checked, in `fromWire`, and their absence is `digisac.ErrUnexpectedResponse` (`unexpected_response`).
 - **Includes are fixed per query** in the client (ADR 0001 amendment).
-- **A list's filter comes from the domain** as a `Where` (`Eq`, `In`, `NotIn`), which the client writes as `where[col]`, `where[col][$in][i]` or `where[$or][i]…`; the client knows no kind of record or author, and imports nothing of ours. Each wire record says how a `Where` reads its columns (`Column`).
+- **A list's filter comes from the domain** as a `Where` (`Eq`, `In`, `NotIn`), which the client writes as `where[col]`, `where[col][$in][i]` or `where[$or][i]…`; the client knows no kind of record or author, and imports nothing of ours. A condition names its column by one of `digisac`'s `Column` variables (`ColumnIsComment`, `ColumnType`, `ColumnIsMe`…), never a string, so a misspelt column does not compile; each wire record says how a `Where` reads those columns (`Column`). `contacts list` takes only conditions that all hold (`[]Cond`), since its `--search` is the query's `$or`.
 - **The raw API object never reaches stdout.** With a debug writer, the client writes each request and response body to it, outside the output contract, with the header as `Authorization: Bearer ***`. This is not `auth`'s token masking for `auth status`, so `digisac` needs no import of `auth`.
 
 ## Imports

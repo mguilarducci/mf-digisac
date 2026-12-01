@@ -26,19 +26,19 @@ var eventRecordTypes = []string{typeTicket, typeSummary, typeBotAction}
 // comparison (an absent flag is false), so such a record is of no noun.
 var (
 	// eventRecords are the Events: a record of an Event type.
-	eventRecords = digisac.Where{All: []digisac.Cond{digisac.In("type", eventRecordTypes...)}}
+	eventRecords = digisac.Where{All: []digisac.Cond{digisac.In(digisac.ColumnType, eventRecordTypes...)}}
 	// commentRecords are the Comments: marked isComment or of type comment,
 	// and of no Event type.
 	commentRecords = digisac.Where{
-		Any: []digisac.Cond{digisac.Eq("isComment", "true"), digisac.Eq("type", typeComment)},
-		All: []digisac.Cond{digisac.NotIn("type", eventRecordTypes...)},
+		Any: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "true"), digisac.Eq(digisac.ColumnType, typeComment)},
+		All: []digisac.Cond{digisac.NotIn(digisac.ColumnType, eventRecordTypes...)},
 	}
 	// messageRecords are the Messages: not marked isComment, and of a type
 	// that is neither comment nor an Event's, so a type the CLI does not
 	// know is still a Message.
 	messageRecords = digisac.Where{All: []digisac.Cond{
-		digisac.Eq("isComment", "false"),
-		digisac.NotIn("type", slices.Concat([]string{typeComment}, eventRecordTypes)...),
+		digisac.Eq(digisac.ColumnIsComment, "false"),
+		digisac.NotIn(digisac.ColumnType, slices.Concat([]string{typeComment}, eventRecordTypes)...),
 	}}
 )
 
@@ -46,9 +46,9 @@ var (
 // what the Contact sent (not from the Account, not from a bot), what a User
 // sent (from the Account, not from a bot), and what a bot sent.
 var authorRecords = map[AuthorFilter][]digisac.Cond{
-	AuthorFilterContact: {digisac.Eq("isFromMe", "false"), digisac.Eq("isFromBot", "false")},
-	AuthorFilterUser:    {digisac.Eq("isFromMe", "true"), digisac.Eq("isFromBot", "false")},
-	AuthorFilterBot:     {digisac.Eq("isFromBot", "true")},
+	AuthorFilterContact: {digisac.Eq(digisac.ColumnIsFromMe, "false"), digisac.Eq(digisac.ColumnIsFromBot, "false")},
+	AuthorFilterUser:    {digisac.Eq(digisac.ColumnIsFromMe, "true"), digisac.Eq(digisac.ColumnIsFromBot, "false")},
+	AuthorFilterBot:     {digisac.Eq(digisac.ColumnIsFromBot, "true")},
 }
 
 // messagesBy is the Where of the Messages author wrote; "" is every author.

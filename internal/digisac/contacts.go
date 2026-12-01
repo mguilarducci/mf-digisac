@@ -137,9 +137,10 @@ type ListContactsParams struct {
 	// Search keeps the contacts whose name, internal name, alternative
 	// name, number, e-mail or idFromService holds it, ignoring case.
 	Search string
-	// Where keeps the contacts of one type, as the domain declares it. Its
-	// Any must stay empty: Search is the query's $or.
-	Where Where
+	// Where keeps the contacts every condition of it holds for, such as
+	// the conditions of one type, as the domain declares them. It has no
+	// "any of": Search is the query's $or.
+	Where []Cond
 }
 
 // contactSearchKeys are the keys a Contact search matches, in the API's where
@@ -162,7 +163,7 @@ func (c *Client) ListContacts(ctx context.Context, p ListContactsParams) (Page[C
 			q.Set(fmt.Sprintf("where[$or][%d][%s][$iLike]", i, key), "%"+p.Search+"%")
 		}
 	}
-	p.Where.set(q)
+	Where{All: p.Where}.set(q)
 	return getPage[Contact](ctx, c, "/api/v1/contacts", q, p.PageParams)
 }
 

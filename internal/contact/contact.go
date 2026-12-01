@@ -242,11 +242,11 @@ func (p ListParams) filters() map[string]string {
 // the Contact. self wins over group, and group over broadcast. An absent
 // flag is false (the API leaves a false flag out); a null one matches no
 // Type.
-var typeRecords = map[Type]digisac.Where{
-	TypeSelf:       {All: []digisac.Cond{digisac.Eq("isMe", "true")}},
-	TypeGroup:      {All: []digisac.Cond{digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "true")}},
-	TypeBroadcast:  {All: []digisac.Cond{digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "false"), digisac.Eq("isBroadcast", "true")}},
-	TypeIndividual: {All: []digisac.Cond{digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "false"), digisac.Eq("isBroadcast", "false")}},
+var typeRecords = map[Type][]digisac.Cond{
+	TypeSelf:       {digisac.Eq(digisac.ColumnIsMe, "true")},
+	TypeGroup:      {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "true")},
+	TypeBroadcast:  {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "false"), digisac.Eq(digisac.ColumnIsBroadcast, "true")},
+	TypeIndividual: {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "false"), digisac.Eq(digisac.ColumnIsBroadcast, "false")},
 }
 
 // fromWire turns the wire contact into the model. Only the id is required;
@@ -307,7 +307,7 @@ func (s *service) fromWire(w digisac.Contact) (Contact, error) {
 // none does.
 func contactType(w digisac.Contact) *Type {
 	for _, t := range ValidTypes() {
-		if typeRecords[t].Keeps(w) {
+		if (digisac.Where{All: typeRecords[t]}).Keeps(w) {
 			return &t
 		}
 	}

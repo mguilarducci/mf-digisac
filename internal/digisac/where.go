@@ -16,10 +16,30 @@ type Where struct {
 	Any []Cond
 }
 
+// Column is a column of a record the API's where can compare. Only the
+// variables below are columns, so a table can't name one the records don't
+// have: a misspelt column does not compile.
+type Column struct{ name string }
+
+// The columns of a message record.
+var (
+	ColumnIsComment = Column{"isComment"}
+	ColumnIsFromMe  = Column{"isFromMe"}
+	ColumnIsFromBot = Column{"isFromBot"}
+	ColumnType      = Column{"type"}
+)
+
+// The columns of a contact.
+var (
+	ColumnIsMe        = Column{"isMe"}
+	ColumnIsGroup     = Column{"isGroup"}
+	ColumnIsBroadcast = Column{"isBroadcast"}
+)
+
 // Cond is one condition of a Where on one column. Eq, In and NotIn make
 // one.
 type Cond struct {
-	column string
+	column Column
 	op     op
 	values []string
 }
@@ -33,13 +53,15 @@ const (
 )
 
 // Eq is column = value.
-func Eq(column, value string) Cond { return Cond{column: column, op: opEq, values: []string{value}} }
+func Eq(column Column, value string) Cond {
+	return Cond{column: column, op: opEq, values: []string{value}}
+}
 
 // In is column IN (values).
-func In(column string, values ...string) Cond { return Cond{column: column, op: opIn, values: values} }
+func In(column Column, values ...string) Cond { return Cond{column: column, op: opIn, values: values} }
 
 // NotIn is column NOT IN (values).
-func NotIn(column string, values ...string) Cond {
+func NotIn(column Column, values ...string) Cond {
 	return Cond{column: column, op: opNotIn, values: values}
 }
 
@@ -55,7 +77,7 @@ func (w Where) set(q url.Values) {
 }
 
 func (c Cond) set(q url.Values, prefix string) {
-	key := prefix + "[" + c.column + "]"
+	key := prefix + "[" + c.column.name + "]"
 	if c.op == opEq {
 		q.Set(key, c.values[0])
 		return
@@ -67,8 +89,8 @@ func (c Cond) set(q url.Values, prefix string) {
 
 // Row is a record whose columns a Where reads.
 type Row interface {
-	// Column is the record's column name as the API's where compares it.
-	Column(name string) Cell
+	// Column is the record's column c as the API's where compares it.
+	Column(c Column) Cell
 }
 
 // Keeps reports whether the API, filtering by w, keeps r. It follows SQL's
@@ -153,35 +175,35 @@ func flagCell(o Opt[bool]) Cell {
 	}
 }
 
-// nullCell is a column the record does not hold.
+// nullCell is a column the record does not hold: another record's.
 var nullCell = Cell{null: true}
 
-// Column is the message record's column name, for a Where: isComment,
-// isFromMe and isFromBot are flags, type is text, and any other column is
+// Column is the message record's column c, for a Where: isComment,
+// isFromMe and isFromBot are flags, type is text, and a contact's column is
 // NULL.
-func (m Message) Column(name string) Cell {
-	switch name {
-	case "isComment":
+func (m Message) Column(c Column) Cell {
+	switch c {
+	case ColumnIsComment:
 		return flagCell(m.IsComment)
-	case "isFromMe":
+	case ColumnIsFromMe:
 		return flagCell(m.IsFromMe)
-	case "isFromBot":
+	case ColumnIsFromBot:
 		return flagCell(m.IsFromBot)
-	case "type":
+	case ColumnType:
 		return stringCell(m.Type)
 	}
 	return nullCell
 }
 
-// Column is the contact's column name, for a Where: isMe, isGroup and
-// isBroadcast are flags, and any other column is NULL.
-func (c Contact) Column(name string) Cell {
-	switch name {
-	case "isMe":
+// Column is the contact's column col, for a Where: isMe, isGroup and
+// isBroadcast are flags, and a message record's column is NULL.
+func (c Contact) Column(col Column) Cell {
+	switch col {
+	case ColumnIsMe:
 		return flagCell(c.IsMe)
-	case "isGroup":
+	case ColumnIsGroup:
 		return flagCell(c.IsGroup)
-	case "isBroadcast":
+	case ColumnIsBroadcast:
 		return flagCell(c.IsBroadcast)
 	}
 	return nullCell

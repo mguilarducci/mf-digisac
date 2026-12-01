@@ -16,8 +16,8 @@ import (
 func TestListMessagesSendsTheWhereItIsGiven(t *testing.T) {
 	srv := testutil.NewFakeDigisac(t, testutil.Routes{"/api/v1/messages": {"1": `{"data":[],"lastPage":1}`}})
 	where := digisac.Where{
-		All: []digisac.Cond{digisac.Eq("isComment", "false"), digisac.NotIn("type", "comment", "ticket"), digisac.In("origin", "bot")},
-		Any: []digisac.Cond{digisac.Eq("isFromMe", "true"), digisac.In("type", "chat", "ptt")},
+		All: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "false"), digisac.NotIn(digisac.ColumnType, "comment", "ticket"), digisac.Eq(digisac.ColumnIsFromBot, "true")},
+		Any: []digisac.Cond{digisac.Eq(digisac.ColumnIsFromMe, "true"), digisac.In(digisac.ColumnType, "chat", "ptt")},
 	}
 	_, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
 		PageParams: digisac.PageParams{Page: 1, PerPage: 15}, ContactID: "c1", Where: where,
@@ -35,7 +35,7 @@ func TestListMessagesSendsTheWhereItIsGiven(t *testing.T) {
 		"where[isComment]":            {"false"},
 		"where[type][$notIn][0]":      {"comment"},
 		"where[type][$notIn][1]":      {"ticket"},
-		"where[origin][$in][0]":       {"bot"},
+		"where[isFromBot]":            {"true"},
 		"where[$or][0][isFromMe]":     {"true"},
 		"where[$or][1][type][$in][0]": {"chat"},
 		"where[$or][1][type][$in][1]": {"ptt"},
@@ -60,13 +60,13 @@ func message(t *testing.T, body string) digisac.Message {
 // true. A flag the API leaves out is false; a value of the wrong JSON type
 // equals no value.
 func TestKeepsEvaluatesTheWhereAsTheAPIsSQL(t *testing.T) {
-	isFalse := digisac.Where{All: []digisac.Cond{digisac.Eq("isComment", "false")}}
-	notIn := digisac.Where{All: []digisac.Cond{digisac.NotIn("type", "comment")}}
-	in := digisac.Where{All: []digisac.Cond{digisac.In("type", "chat", "ptt")}}
-	either := digisac.Where{Any: []digisac.Cond{digisac.Eq("isComment", "true"), digisac.Eq("type", "comment")}}
+	isFalse := digisac.Where{All: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "false")}}
+	notIn := digisac.Where{All: []digisac.Cond{digisac.NotIn(digisac.ColumnType, "comment")}}
+	in := digisac.Where{All: []digisac.Cond{digisac.In(digisac.ColumnType, "chat", "ptt")}}
+	either := digisac.Where{Any: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "true"), digisac.Eq(digisac.ColumnType, "comment")}}
 	both := digisac.Where{
-		All: []digisac.Cond{digisac.NotIn("type", "ticket")},
-		Any: []digisac.Cond{digisac.Eq("isComment", "true"), digisac.Eq("type", "comment")},
+		All: []digisac.Cond{digisac.NotIn(digisac.ColumnType, "ticket")},
+		Any: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "true"), digisac.Eq(digisac.ColumnType, "comment")},
 	}
 	for name, tc := range map[string]struct {
 		where digisac.Where
@@ -104,7 +104,7 @@ func TestKeepsEvaluatesTheWhereAsTheAPIsSQL(t *testing.T) {
 // A Contact's type flags are columns too, read by the same rule.
 func TestKeepsReadsAContactsFlags(t *testing.T) {
 	individual := digisac.Where{All: []digisac.Cond{
-		digisac.Eq("isMe", "false"), digisac.Eq("isGroup", "false"), digisac.Eq("isBroadcast", "false"),
+		digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "false"), digisac.Eq(digisac.ColumnIsBroadcast, "false"),
 	}}
 	for body, want := range map[string]bool{
 		`{"isMe":false,"isGroup":false,"isBroadcast":false}`: true,
