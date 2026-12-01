@@ -16,7 +16,8 @@ const FakeToken = "tok_abcdefghijklmnop"
 type Routes map[string]map[string]string
 
 // FakeServer is a fake Digisac API serving Routes. It records the query of
-// every request it answers, per path.
+// every request it answers, per path, and the escaped path of every request
+// it gets.
 type FakeServer struct {
 	*httptest.Server
 
@@ -24,6 +25,16 @@ type FakeServer struct {
 
 	mu      sync.Mutex
 	queries map[string][]url.Values
+	paths   []string
+}
+
+// RequestedPaths returns the path of every request served so far, as it was
+// sent (escaped, without the query), in order, including those answered 401
+// or 404.
+func (f *FakeServer) RequestedPaths() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.paths...)
 }
 
 // RequestedQueries returns the queries (where, order, include, page,
@@ -56,6 +67,9 @@ func NewFakeDigisac(t *testing.T, routes ...Routes) *FakeServer {
 		}
 	}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.paths = append(f.paths, r.URL.EscapedPath())
+		f.mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer "+FakeToken {
 			http.Error(w, `{"message":"unauthorized"}`, http.StatusUnauthorized)
 			return
