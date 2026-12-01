@@ -651,6 +651,39 @@ func TestMessagesDownloadThatBreaksOffLeavesNoFile(t *testing.T) {
 	assertEmptyDir(t, dir)
 }
 
+// With --clobber, a download that breaks off mid-way keeps the old file
+// as it was and leaves nothing else in --dir: the new content replaces it
+// only once it is whole.
+func TestMessagesDownloadWithClobberThatBreaksOffKeepsTheOldFile(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("short")) //nolint:errcheck // the client sees the short body either way
+	}))
+	t.Cleanup(storage.Close)
+	srv := messageServer(t, fmt.Sprintf(`{"id":"m1","timestamp":"2026-11-20T13:00:00Z","type":"image",`+
+		`"file":{"id":"f1","url":%q,"publicFilename":"f1.jpg"}}`, storage.URL+"/f1.bin?signature=s"))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f1.jpg")
+	if err := os.WriteFile(path, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, exit := failure(t, envCredentials(srv), "messages", "download", "m1", "--dir", dir, "--clobber")
+	if got.Error.Code != "network_error" || exit != 1 {
+		t.Errorf("code = %q, exit = %d, want network_error, 1 (%s)", got.Error.Code, exit, got.Error.Message)
+	}
+	if content := readFile(t, path); content != "mine" {
+		t.Errorf("file content = %q, want the old file intact", content)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("--dir holds %d entries, want only the old file", len(entries))
+	}
+}
+
 // A storage host that refuses the signed URL with 401 is an api_error: the
 // Digisac token was never sent, so it is not token_rejected and has no
 // login hint. Its body never reaches stderr.

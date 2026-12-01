@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -189,10 +190,12 @@ func runMessagesDownload(ctx context.Context, stdout, debug io.Writer, id, dir s
 	return printJSON(stdout, downloaded{Path: filepath.Join(dir, d.Name), Name: d.Name, Mimetype: d.Mimetype})
 }
 
-// writeFile creates name in dir, failing with errFileExists when it
-// exists unless clobber is set, and copies content into it. It opens dir as
-// an os.Root, so the name can never leave it. A copy that fails removes
-// what it wrote, as gh's release download does.
+// writeFile creates name in dir and copies content into it. It opens dir
+// as an os.Root, so the name can never leave it. Without clobber, an
+// existing name is errFileExists, and a copy that fails removes what it
+// wrote, as gh's release download does. With clobber, it writes a temp file
+// beside name and renames it over name only once the copy and the close
+// succeed, so a failed download leaves the old file as it was.
 func writeFile(dir, name string, content io.Reader, clobber bool) error {
 	path := filepath.Join(dir, name)
 	root, err := os.OpenRoot(dir)
@@ -200,12 +203,12 @@ func writeFile(dir, name string, content io.Reader, clobber bool) error {
 		return fmt.Errorf("open --dir %s: %w", dir, err)
 	}
 	defer root.Close()
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	target := name
 	if clobber {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+		target = tempName(name)
 	}
-	f, err := root.OpenFile(name, flags, 0o600)
-	if os.IsExist(err) {
+	f, err := root.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) && !clobber {
 		return fmt.Errorf("%w: %s", errFileExists, path)
 	}
 	if err != nil {
@@ -213,8 +216,17 @@ func writeFile(dir, name string, content io.Reader, clobber bool) error {
 	}
 	_, err = io.Copy(f, content)
 	err = errors.Join(err, f.Close())
+	if err == nil && clobber {
+		err = root.Rename(target, name)
+	}
 	if err != nil {
-		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(name)))
+		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(target)))
 	}
 	return nil
+}
+
+// tempName is a fresh hidden name beside name, for a file that replaces
+// name only once it is whole.
+func tempName(name string) string {
+	return "." + name + "." + rand.Text() + ".tmp"
 }
