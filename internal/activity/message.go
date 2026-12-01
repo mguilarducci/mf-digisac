@@ -179,9 +179,10 @@ func (s *service) GetMessage(ctx context.Context, id string) (Message, error) {
 
 // isMessage tells a Message record: neither a Comment nor an Event (one of
 // digisac.EventTypes, the list messages list excludes in the API's where).
-// A type the CLI does not know is a Message.
+// A type the CLI does not know, or no type, is a Message; a type of the
+// wrong JSON type is of no kind the CLI can tell.
 func isMessage(w digisac.Message) bool {
-	return !isComment(w) && !isEvent(w)
+	return !w.Type.Malformed() && !isComment(w) && !isEvent(w)
 }
 
 // messageFromWire turns the wire record into a Message. Only the id and

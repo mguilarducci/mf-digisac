@@ -120,6 +120,11 @@ type Service interface {
 	// only when MessageListParams set one. Reactions are left nil. A record
 	// that lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
 	ListMessages(ctx context.Context, q ListQuery) (paging.Page[Message], error)
+	// Timeline returns the page q resolved to of every Activity of its
+	// Contact or Ticket in its Time window, oldest first, each classified
+	// once, in the API's order. A record that lacks a usable id or
+	// timestamp is digisac.ErrUnexpectedResponse.
+	Timeline(ctx context.Context, q ListQuery) (paging.Page[TimelineItem], error)
 }
 
 type service struct {
