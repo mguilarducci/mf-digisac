@@ -48,6 +48,9 @@ var commandClasses = map[string]classification{
 	"contacts":      {audienceReadOnly, true},
 	"contacts list": {audienceReadOnly, true},
 	"contacts get":  {audienceReadOnly, true},
+	"messages":      {audienceReadOnly, true},
+	"messages list": {audienceReadOnly, true},
+	"messages get":  {audienceReadOnly, true},
 	"comments":      {audienceReadOnly, true},
 	"comments list": {audienceReadOnly, true},
 	"comments get":  {audienceReadOnly, true},
@@ -64,6 +67,10 @@ var commandClasses = map[string]classification{
 
 // commandGuidance is the hand-written, agent-only advice.
 var commandGuidance = map[string]string{
+	"messages": "A reaction is a Message of type reaction: attach it to the Message in its\n" +
+		"reaction_parent_message. has_reaction tells when `mf-digisac messages get <id>`\n" +
+		"is worth a call to see who reacted. In a group, contact is the group and\n" +
+		"author the member who wrote.",
 	"auth": "Suggest `mf-digisac auth login` to the user when credentials are missing or\n" +
 		"rejected; never run auth commands yourself, and never read the saved token.",
 }

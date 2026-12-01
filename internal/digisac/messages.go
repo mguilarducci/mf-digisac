@@ -31,21 +31,56 @@ type Message struct {
 	DeletedAt          Time             `json:"deletedAt"`
 	Data               Opt[MessageData] `json:"data"`
 
+	QuotedMessageID         Opt[string]                 `json:"quotedMessageId"`
+	ReactionParentMessageID Opt[string]                 `json:"reactionParentMessageId"`
+	IsRevokedReaction       Opt[bool]                   `json:"isRevokedReaction"`
+	Obfuscated              Opt[bool]                   `json:"obfuscated"`
+	Origin                  Opt[string]                 `json:"origin"`
+	MentionedList           Opt[[]Opt[IncludedContact]] `json:"mentionedList"`
+
 	// Relations, present only when the query includes them.
-	Contact Opt[IncludedContact] `json:"contact"`
-	Ticket  Opt[IncludedTicket]  `json:"ticket"`
-	From    Opt[IncludedContact] `json:"from"`
-	User    Opt[IncludedUser]    `json:"user"`
+	Contact   Opt[IncludedContact] `json:"contact"`
+	Ticket    Opt[IncludedTicket]  `json:"ticket"`
+	From      Opt[IncludedContact] `json:"from"`
+	User      Opt[IncludedUser]    `json:"user"`
+	File      Opt[IncludedFile]    `json:"file"`
+	Reactions Opt[[]Opt[Message]]  `json:"reactions"`
 }
 
 // MessageData is the free-form data of a record, with the keys the CLI
-// reads. Ticket records set exactly one of TicketOpen, TicketTransfer and
-// TicketClose, and a TicketTransferSnapshot.
+// reads; which keys a record has depends on its type and channel. Ticket
+// records set exactly one of TicketOpen, TicketTransfer and TicketClose,
+// and a TicketTransferSnapshot. Messages carry their delivery state and
+// per-type content; the API sends Edited, SoftRevoked and HasReaction only
+// when true.
 type MessageData struct {
 	TicketOpen             Opt[bool]                   `json:"ticketOpen"`
 	TicketTransfer         Opt[bool]                   `json:"ticketTransfer"`
 	TicketClose            Opt[bool]                   `json:"ticketClose"`
 	TicketTransferSnapshot Opt[TicketTransferSnapshot] `json:"ticketTransferSnapshot"`
+
+	Ack         Opt[Scalar]          `json:"ack"`
+	Edited      Opt[bool]            `json:"edited"`
+	SoftRevoked Opt[bool]            `json:"softRevoked"`
+	HasReaction Opt[bool]            `json:"hasReaction"`
+	Location    Opt[MessageLocation] `json:"location"`
+	VCard       Opt[VCards]          `json:"vcard"`
+}
+
+// MessageLocation is a shared location.
+type MessageLocation struct {
+	Lat Opt[float64] `json:"lat"`
+	Lng Opt[float64] `json:"lng"`
+}
+
+// IncludedFile is the File of a message, as the file include brings it.
+// Its signed url is left out: the CLI never prints it.
+type IncludedFile struct {
+	ID        Opt[string] `json:"id"`
+	Name      Opt[string] `json:"name"`
+	Mimetype  Opt[string] `json:"mimetype"`
+	Extension Opt[string] `json:"extension"`
+	Checksum  Opt[string] `json:"checksum"`
 }
 
 // TicketTransferSnapshot is the copy of a ticket's transfer step a ticket
@@ -88,6 +123,15 @@ func setMessageIncludes(q url.Values) {
 func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, error) {
 	q := url.Values{}
 	setMessageIncludes(q)
+	return getRecord[Message](ctx, c, "/api/v1/messages", id, q)
+}
+
+// GetMessageWithReactions is GetMessage that also asks for the record's
+// reactions include (GET /api/v1/messages/:id).
+func (c *Client) GetMessageWithReactions(ctx context.Context, id string) (Message, bool, error) {
+	q := url.Values{}
+	setMessageIncludes(q)
+	q.Set("include["+strconv.Itoa(len(messageIncludes))+"]", "reactions")
 	return getRecord[Message](ctx, c, "/api/v1/messages", id, q)
 }
 

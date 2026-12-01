@@ -24,6 +24,8 @@ type Column struct{ name string }
 // The columns of a message record.
 var (
 	ColumnIsComment = Column{"isComment"}
+	ColumnIsFromMe  = Column{"isFromMe"}
+	ColumnIsFromBot = Column{"isFromBot"}
 	ColumnType      = Column{"type"}
 )
 
@@ -183,12 +185,17 @@ func flagCell(o Opt[bool]) Cell {
 // nullCell is a column the record does not hold: another record's.
 var nullCell = Cell{null: true}
 
-// Column is the message record's column c, for a Where: isComment is a
-// flag, type is a record type, and a contact's column is NULL.
+// Column is the message record's column c, for a Where: isComment,
+// isFromMe and isFromBot are flags, type is a record type, and a contact's
+// column is NULL.
 func (m Message) Column(c Column) Cell {
 	switch c {
 	case ColumnIsComment:
 		return flagCell(m.IsComment)
+	case ColumnIsFromMe:
+		return flagCell(m.IsFromMe)
+	case ColumnIsFromBot:
+		return flagCell(m.IsFromBot)
 	case ColumnType:
 		return typeCell(m.Type)
 	}

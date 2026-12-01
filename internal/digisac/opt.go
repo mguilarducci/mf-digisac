@@ -33,6 +33,10 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// Malformed reports whether the key held a value of the wrong JSON type.
+// An absent key and a null are unset but not malformed.
+func (o Opt[T]) Malformed() bool { return o.bad }
+
 // absent reports whether the key was left out: unset, and neither null nor
 // malformed.
 func (o Opt[T]) absent() bool { return !o.set && !o.null && !o.bad }

@@ -44,6 +44,7 @@ type EventQuery struct{ query }
 const (
 	listComments = "comments"
 	listEvents   = "events"
+	listMessages = "messages"
 )
 
 // ResolveComments checks p and resolves it to the page of ListComments it

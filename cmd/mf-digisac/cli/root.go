@@ -63,7 +63,7 @@ func NewRootCmd() *cobra.Command {
 	// version command does.
 	cmd.Flags().BoolP("version", "v", false, "Print the plugin version")
 	cmd.SetFlagErrorFunc(flagError)
-	cmd.AddCommand(newContactsCmd(), newCommentsCmd(), newEventsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
+	cmd.AddCommand(newContactsCmd(), newMessagesCmd(), newCommentsCmd(), newEventsCmd(), newVersionCmd(), newAgentHelpCmd(), newAuthCmd())
 	// Add cobra's completion command now rather than at Execute, so its
 	// argument errors are usage errors like every other command's.
 	cmd.InitDefaultCompletionCmd()

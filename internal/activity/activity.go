@@ -70,6 +70,7 @@ func (k AuthorKind) IsValid() bool { return slices.Contains(ValidAuthorKinds(), 
 // Source is what the service needs from the Digisac client.
 type Source interface {
 	GetMessage(ctx context.Context, id string) (digisac.Message, bool, error)
+	GetMessageWithReactions(ctx context.Context, id string) (digisac.Message, bool, error)
 	ListMessages(ctx context.Context, p digisac.ListMessagesParams) (digisac.Page[digisac.Message], error)
 }
 
@@ -95,6 +96,19 @@ type Service interface {
 	// or Ticket in its Time window, oldest first. A record that lacks a
 	// usable id or timestamp is digisac.ErrUnexpectedResponse.
 	ListEvents(ctx context.Context, q EventQuery) (paging.Page[Event], error)
+	// GetMessage returns the Message id with its reactions. It returns
+	// digisac.ErrNotFound when the API has no such record, including a 200
+	// with an empty body, or when the record is a Comment or an Event;
+	// digisac.ErrUnexpectedResponse when it lacks a usable id or timestamp;
+	// and the client's other sentinels as they are. Any other key that is
+	// absent or malformed prints as null, and an unknown enum value as
+	// unknown{<raw>}.
+	GetMessage(ctx context.Context, id string) (Message, error)
+	// ListMessages returns the page q resolved to of the Messages of its
+	// Contact or Ticket in its Time window, oldest first, of its author
+	// only when MessageListParams set one. Reactions are left nil. A record
+	// that lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
+	ListMessages(ctx context.Context, q MessageQuery) (paging.Page[Message], error)
 }
 
 type service struct {

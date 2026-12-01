@@ -347,6 +347,7 @@ func TestEveryActivityListSendsItsFlagsToTheAPI(t *testing.T) {
 		"comments by contact": {[]string{"comments", "list", "--contact", listContact}, map[string]string{"where[contactId]": listContact, "where[ticketId]": ""}},
 		"comments by ticket":  {[]string{"comments", "list", "--ticket", listTicket}, map[string]string{"where[ticketId]": listTicket, "where[contactId]": ""}},
 		"events by ticket":    {[]string{"events", "list", "--ticket", listTicket}, map[string]string{"where[ticketId]": listTicket}},
+		"messages by contact": {[]string{"messages", "list", "--contact", listContact, "--author", "bot"}, map[string]string{"where[contactId]": listContact, "where[isFromBot]": "true"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{messagesPath: {"1": `{"data":[],"lastPage":1}`}})

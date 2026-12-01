@@ -17,8 +17,8 @@ import (
 func TestListMessagesSendsTheWhereItIsGiven(t *testing.T) {
 	srv := testutil.NewFakeDigisac(t, testutil.Routes{"/api/v1/messages": {"1": `{"data":[],"lastPage":1}`}})
 	where := digisac.Where{
-		All: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "false"), digisac.NotIn(digisac.ColumnType, "comment", "ticket")},
-		Any: []digisac.Cond{digisac.Eq(digisac.ColumnType, "summary"), digisac.In(digisac.ColumnType, "chat", "ptt")},
+		All: []digisac.Cond{digisac.Eq(digisac.ColumnIsComment, "false"), digisac.NotIn(digisac.ColumnType, "comment", "ticket"), digisac.Eq(digisac.ColumnIsFromBot, "true")},
+		Any: []digisac.Cond{digisac.Eq(digisac.ColumnIsFromMe, "true"), digisac.In(digisac.ColumnType, "chat", "ptt")},
 	}
 	_, err := newClient(t, srv.URL, nil).ListMessages(context.Background(), digisac.ListMessagesParams{
 		PageParams: digisac.PageParams{Page: 1, PerPage: 15}, ContactID: "c1", Where: where,
@@ -36,7 +36,8 @@ func TestListMessagesSendsTheWhereItIsGiven(t *testing.T) {
 		"where[isComment]":            {"false"},
 		"where[type][$notIn][0]":      {"comment"},
 		"where[type][$notIn][1]":      {"ticket"},
-		"where[$or][0][type]":         {"summary"},
+		"where[isFromBot]":            {"true"},
+		"where[$or][0][isFromMe]":     {"true"},
 		"where[$or][1][type][$in][0]": {"chat"},
 		"where[$or][1][type][$in][1]": {"ptt"},
 	}

@@ -30,12 +30,14 @@ instead.
 
 | Command | What it does | Example |
 |---|---|---|
-| `agent-help` | How to use this CLI, for AI agents: every command, its flags, output and error codes | `mf-digisac agent-help comments list` |
+| `agent-help` | How to use this CLI, for AI agents: every command, its flags, output and error codes | `mf-digisac agent-help messages list` |
 | `auth login` | Save the Digisac URL and API token, after checking the token | `mf-digisac auth login --url https://acme.digisac.io/api/v1` |
 | `auth status` | Show the URL, the current User and the masked token | `mf-digisac auth status` |
 | `auth logout` | Remove the saved credentials | `mf-digisac auth logout` |
 | `contacts list` | List the Contacts of the Account, one page per call | `mf-digisac contacts list --type individual --search maria` |
 | `contacts get` | Print one Contact, with tags and custom fields in `--detailed` | `mf-digisac contacts get <id> --detailed` |
+| `messages list` | List a Contact's or a Ticket's Messages in a time window | `mf-digisac messages list --contact <id> --since 7d --author contact` |
+| `messages get` | Print one Message with its reactions | `mf-digisac messages get <id>` |
 | `comments list` | List a Contact's or a Ticket's internal Comments | `mf-digisac comments list --ticket <id> --since 2026-11-01` |
 | `comments get` | Print one Comment | `mf-digisac comments get <id>` |
 | `events list` | List a Contact's or a Ticket's Events (Ticket opened, moved, closed…) | `mf-digisac events list --ticket <id> --since 7d` |
