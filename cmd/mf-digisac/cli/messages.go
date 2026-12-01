@@ -167,31 +167,35 @@ func saveDownload(w io.Writer, d activity.Download, dir string, clobber bool) er
 // name itself (createNew); with clobber it replaces name only once the new
 // content is whole (replace).
 func writeFile(dir, name string, content io.Reader, clobber bool) error {
-	path := filepath.Join(dir, name)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return fmt.Errorf("open --dir %s: %w", dir, err)
 	}
 	defer root.Close()
 	if clobber {
-		return replace(root, path, name, content)
+		err = replace(root, name, content)
+	} else {
+		err = createNew(root, name, content)
 	}
-	return createNew(root, path, name, content)
+	if err != nil {
+		return fmt.Errorf("save %s: %w", filepath.Join(dir, name), err)
+	}
+	return nil
 }
 
 // createNew creates name in root, failing with errFileExists when it
 // exists, and copies content into it. A copy that fails removes what it
 // wrote, as gh's release download does.
-func createNew(root *os.Root, path, name string, content io.Reader) error {
+func createNew(root *os.Root, name string, content io.Reader) error {
 	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if os.IsExist(err) {
-		return fmt.Errorf("%w: %s", errFileExists, path)
+		return errFileExists
 	}
 	if err != nil {
-		return fmt.Errorf("create %s: %w", path, err)
+		return fmt.Errorf("create: %w", err)
 	}
 	if err := copyClose(f, content); err != nil {
-		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(name)))
+		return fmt.Errorf("write: %w", errors.Join(err, root.Remove(name)))
 	}
 	return nil
 }
@@ -199,18 +203,18 @@ func createNew(root *os.Root, path, name string, content io.Reader) error {
 // replace writes content to a temp file beside name in root and renames it
 // over name only once the copy and the close succeed, so a failed download
 // leaves the old file as it was; a failure removes only the temp file.
-func replace(root *os.Root, path, name string, content io.Reader) error {
+func replace(root *os.Root, name string, content io.Reader) error {
 	tmp := tempName()
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", path, err)
+		return fmt.Errorf("create temp file: %w", err)
 	}
 	err = copyClose(f, content)
 	if err == nil {
 		err = root.Rename(tmp, name)
 	}
 	if err != nil {
-		return fmt.Errorf("write %s: %w", path, errors.Join(err, root.Remove(tmp)))
+		return fmt.Errorf("write: %w", errors.Join(err, root.Remove(tmp)))
 	}
 	return nil
 }
