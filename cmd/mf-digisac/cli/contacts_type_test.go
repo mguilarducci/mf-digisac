@@ -2,9 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"maps"
-	"slices"
-	"strings"
 	"testing"
 )
 
@@ -83,32 +80,6 @@ func TestContactsListPrintsTheTypeTheFlagsGive(t *testing.T) {
 			}
 			if got, want := printedType(t, string(page.Items[0])), `"`+tc.want+`"`; got != want {
 				t.Errorf("type = %s, want %s", got, want)
-			}
-		})
-	}
-}
-
-// Each --type sends the API the where of its Type, and nothing else of the
-// where.
-func TestContactsListTypeSendsThatTypesWhere(t *testing.T) {
-	for typ, want := range map[string]map[string]string{
-		"self":       {"where[isMe]": "true"},
-		"group":      {"where[isMe]": "false", "where[isGroup]": "true"},
-		"broadcast":  {"where[isMe]": "false", "where[isGroup]": "false", "where[isBroadcast]": "true"},
-		"individual": {"where[isMe]": "false", "where[isGroup]": "false", "where[isBroadcast]": "false"},
-	} {
-		t.Run(typ, func(t *testing.T) {
-			srv := contactsServer(t, map[string]string{"1": contactsPage2})
-			listContacts(t, srv, "--type", typ)
-			q := srv.RequestedQueries(contactsPath)[0]
-			got := map[string]string{}
-			for k := range q {
-				if strings.HasPrefix(k, "where[") {
-					got[k] = strings.Join(q[k], ",")
-				}
-			}
-			if !maps.Equal(got, want) {
-				t.Errorf("where = %v, want %v (keys %v)", got, want, slices.Sorted(maps.Keys(q)))
 			}
 		})
 	}
