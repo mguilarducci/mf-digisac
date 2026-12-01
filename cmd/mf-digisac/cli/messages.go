@@ -65,8 +65,6 @@ until are the window used. To read the next page, repeat the same call with
 			if err != nil {
 				return err
 			}
-			// Resolved before the credentials are read, so a usage error
-			// never depends on them.
 			q, err := p.Resolve(time.Now())
 			if err != nil {
 				return fmt.Errorf("list messages: %w", err)
@@ -130,8 +128,6 @@ Comment or an Event is not_found.`,
   mf-digisac messages download 7f8c2b1e-0000-4000-8000-000000000005 --dir ./files --clobber`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Checked before the credentials are read, so a usage error
-			// never depends on them.
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 				return &usageError{err: fmt.Errorf("--dir %q is not a directory", dir)}
 			}

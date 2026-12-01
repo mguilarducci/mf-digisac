@@ -285,8 +285,8 @@ func TestGetMessageConvertsTheOrigin(t *testing.T) {
 	}
 }
 
-// A null type makes no Message (isMessage); a null ack or origin prints as
-// null.
+// A null type makes no Message (messageRecords keeps no NULL type); a null
+// ack or origin prints as null.
 func TestGetMessagePrintsNullEnumsAsNull(t *testing.T) {
 	got, err := getMessage(t, msg(`"origin":null,"data":{"ack":null}`))
 	if err != nil {

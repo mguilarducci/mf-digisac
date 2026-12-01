@@ -15,8 +15,10 @@ import (
 
 // runWithApp is what every resource command does once its flags are
 // checked: read the credentials, build the app, call it with call, and
-// write what call returns with write. call's error is returned as it is:
-// the domain gave it its context.
+// write what call returns with write. A command checks its flags, and
+// resolves its list query, before it calls runWithApp, so a usage error
+// never depends on the credentials. call's error is returned as it is: the
+// domain gave it its context.
 func runWithApp[T any](cmd *cobra.Command, call func(context.Context, app.App) (T, error), write func(io.Writer, T) error) error {
 	creds, err := auth.Current()
 	if err != nil {
