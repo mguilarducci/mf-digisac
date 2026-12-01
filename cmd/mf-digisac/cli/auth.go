@@ -122,14 +122,6 @@ func newAuthStatusCmd() *cobra.Command {
 	}
 }
 
-// authStatus is what auth status prints: CLI-owned fields only, never the
-// API's object for the current User.
-type authStatus struct {
-	URL   string    `json:"url"`
-	User  user.User `json:"user"`
-	Token string    `json:"token"`
-}
-
 func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	creds, err := auth.Current()
 	if err != nil {
@@ -139,7 +131,8 @@ func runAuthStatus(ctx context.Context, stdout, debug io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("check token: %w", err)
 	}
-	return printJSON(stdout, authStatus{URL: creds.URL, User: me, Token: creds.MaskedToken()})
+	status := user.Status{URL: creds.URL, User: me, Token: creds.MaskedToken()}
+	return printObject(stdout, status, user.StatusFields())
 }
 
 func newAuthLogoutCmd() *cobra.Command {

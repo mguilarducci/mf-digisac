@@ -73,10 +73,10 @@ func NewRootCmd() *cobra.Command {
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
+		Args:  usageArgs(cobra.NoArgs),
 		Short: "Print the plugin version",
 		Example: `  # The version, as JSON
   mf-digisac version`,
-		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error { return writeVersion(cmd) },
 	}
 }

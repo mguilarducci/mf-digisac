@@ -33,6 +33,19 @@ func TestAuthStatusJSON(t *testing.T) {
 	}
 }
 
+func TestAuthStatusPrintsItsFieldsInTheFieldListsOrder(t *testing.T) {
+	srv := fakeDigisac(t)
+
+	stdout, _, err := run(t, envCredentials(srv), "", "auth", "status")
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	url, user, token := strings.Index(stdout, `"url"`), strings.Index(stdout, `"user"`), strings.Index(stdout, `"token"`)
+	if url < 0 || url > user || user > token {
+		t.Errorf("stdout = %s, want the keys in the order url, user, token", stdout)
+	}
+}
+
 func TestAuthStatusNeverPrintsTheRawObject(t *testing.T) {
 	for _, args := range [][]string{{"auth", "status"}, {"auth", "status", "--json"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

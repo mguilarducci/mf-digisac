@@ -440,3 +440,80 @@ func TestEveryLeafCommandHasOneToThreeExamples(t *testing.T) {
 	}
 	check(NewRootCmd())
 }
+
+// Examples and guidance name the command as the overview does: mf-digisac,
+// the shipped executable, on its own, mf digisac as an mf plugin
+// (MF_PLUGIN_NAME), in text and JSON.
+func TestAgentHelpExamplesAndGuidanceUseTheResolvedCommandName(t *testing.T) {
+	// runs counts the runs of the command named name in text.
+	runs := func(name, text string) int {
+		re := regexp.MustCompile("(^|[\\s`(])" + regexp.QuoteMeta(name) + " (contacts|auth|agent-help|version)")
+		return len(re.FindAllString(text, -1))
+	}
+	// wrongRuns counts the runs of the command in text by a name other than
+	// root: mf-digisac, mf digisac or a bare digisac.
+	wrongRuns := func(root, text string) int {
+		hyphen, mf := runs("mf-digisac", text), runs("mf digisac", text)
+		byName := map[string]int{"mf-digisac": hyphen, "mf digisac": mf, "digisac": runs("digisac", text) - mf}
+		return byName["mf-digisac"] + byName["mf digisac"] + byName["digisac"] - byName[root]
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		root string
+	}{
+		"standalone": {nil, "mf-digisac"},
+		"mf plugin":  {map[string]string{"MF_PLUGIN_NAME": "digisac"}, "mf digisac"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The error-code table of the overview tells who runs auth login.
+			overview, _, err := run(t, tc.env, "", "agent-help")
+			if err != nil {
+				t.Fatal(err)
+			}
+			overviewJSON, _, err := run(t, tc.env, "", "agent-help", "--json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for what, text := range map[string]string{"text": overview, "json": overviewJSON} {
+				if !strings.Contains(text, "`"+tc.root+" auth login`") {
+					t.Errorf("overview %s lacks `%s auth login` in its error codes:\n%s", what, tc.root, text)
+				}
+				if wrong := wrongRuns(tc.root, text); wrong != 0 {
+					t.Errorf("overview %s runs the command %d times by a name other than %q:\n%s", what, wrong, tc.root, text)
+				}
+			}
+			for _, args := range [][]string{
+				{"agent-help", "auth", "login"},
+				{"agent-help", "agent-help"},
+			} {
+				stdout, _, err := run(t, tc.env, "", args...)
+				if err != nil {
+					t.Fatalf("%v: %v", args, err)
+				}
+				jsonOut, _, err := run(t, tc.env, "", append(args, "--json")...)
+				if err != nil {
+					t.Fatalf("%v --json: %v", args, err)
+				}
+				var got struct {
+					Guidance string `json:"guidance"`
+					Examples string `json:"examples"`
+				}
+				if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
+					t.Fatal(err)
+				}
+				for what, text := range map[string]string{"text": stdout, "guidance": got.Guidance, "examples": got.Examples} {
+					if what != "guidance" && !strings.Contains(text, "  "+tc.root+" ") {
+						t.Errorf("%v %s lacks an example run as %q:\n%s", args, what, tc.root, text)
+					}
+					// Every run of the command is a run of the resolved name.
+					if wrong := wrongRuns(tc.root, text); wrong != 0 {
+						t.Errorf("%v %s runs the command %d times by a name other than %q:\n%s", args, what, wrong, tc.root, text)
+					}
+				}
+				if args[1] != "agent-help" && !strings.Contains(got.Guidance, "`"+tc.root+" ") {
+					t.Errorf("%v guidance = %q, want it to run %q", args, got.Guidance, tc.root)
+				}
+			}
+		})
+	}
+}
