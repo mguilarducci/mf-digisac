@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/url"
 	"strconv"
+	"time"
 )
 
 // Message is a message record as GET /messages and GET /messages/:id return
@@ -78,4 +79,49 @@ func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, erro
 		return Message{}, false, err
 	}
 	return *out, true, nil
+}
+
+// RecordKind selects which message records a list returns, in the API's
+// where, so pages stay full.
+type RecordKind string
+
+// The record kinds a list can select.
+const (
+	// RecordComments keeps the comments: isComment true, or type comment.
+	RecordComments RecordKind = "comment"
+)
+
+// ListMessagesParams selects one page of the message records of one contact
+// or one ticket, in [Since, Until).
+type ListMessagesParams struct {
+	PageParams
+
+	// Exactly one of ContactID and TicketID scopes the list.
+	ContactID string
+	TicketID  string
+	Since     time.Time
+	Until     time.Time
+	Kind      RecordKind
+}
+
+// ListMessages returns one page of message records with the includes of
+// every message-record query, oldest first (GET /api/v1/messages).
+func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[Message], error) {
+	q := url.Values{}
+	setMessageIncludes(q)
+	q.Set("order[0][0]", "timestamp")
+	q.Set("order[0][1]", "ASC")
+	if p.ContactID != "" {
+		q.Set("where[contactId]", p.ContactID)
+	}
+	if p.TicketID != "" {
+		q.Set("where[ticketId]", p.TicketID)
+	}
+	q.Set("where[timestamp][$gte]", p.Since.UTC().Format(time.RFC3339Nano))
+	q.Set("where[timestamp][$lt]", p.Until.UTC().Format(time.RFC3339Nano))
+	if p.Kind == RecordComments {
+		q.Set("where[$or][0][isComment]", "true")
+		q.Set("where[$or][1][type]", "comment")
+	}
+	return getPage[Message](ctx, c, "/api/v1/messages", q, p.PageParams)
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/digisac"
+	"github.com/mguilarducci/mf-digisac/internal/paging"
 )
 
 // Base is what every Activity starts with: the Concise base (id, timestamp,
@@ -80,6 +81,7 @@ func (k AuthorKind) IsValid() bool { return slices.Contains(ValidAuthorKinds(), 
 // Source is what the service needs from the Digisac client.
 type Source interface {
 	GetMessage(ctx context.Context, id string) (digisac.Message, bool, error)
+	ListMessages(ctx context.Context, p digisac.ListMessagesParams) (digisac.Page[digisac.Message], error)
 }
 
 // Service reads Activities.
@@ -90,6 +92,10 @@ type Service interface {
 	// a usable id or timestamp; and the client's other sentinels as they are.
 	// Any other key that is absent or malformed prints as null.
 	GetComment(ctx context.Context, id string) (Comment, error)
+	// ListComments returns the page q resolved to of the Comments of its
+	// Contact or Ticket in its Time window, oldest first. A record that
+	// lacks a usable id or timestamp is digisac.ErrUnexpectedResponse.
+	ListComments(ctx context.Context, q ListQuery) (paging.Page[Comment], error)
 }
 
 type service struct {
