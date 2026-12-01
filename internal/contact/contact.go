@@ -243,9 +243,14 @@ func (p ListParams) filters() map[string]string {
 	return f
 }
 
-// typeWheres is the where --type sends the API for each Type. It states the
-// rule contactType applies to a Contact in hand: self wins over group, and
-// group over broadcast.
+// typeWheres is the where --type sends the API for each Type. It states
+// contactType's rule again, as the API's SQL reads it (self wins over group,
+// and group over broadcast), and disagrees with it only on a null flag, which
+// no SQL comparison keeps: contactType reads a null flag as false, but a
+// Contact with one is missing from every --type list whose where names that
+// flag. A Contact with isMe null and isGroup true prints as group, yet --type
+// group (isMe = false) does not return it; one with every flag null prints as
+// individual, yet no --type returns it.
 var typeWheres = map[Type][]digisac.Cond{
 	TypeSelf:       {digisac.Eq(digisac.ColumnIsMe, "true")},
 	TypeGroup:      {digisac.Eq(digisac.ColumnIsMe, "false"), digisac.Eq(digisac.ColumnIsGroup, "true")},
