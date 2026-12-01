@@ -15,6 +15,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 func newMessagesCmd() *cobra.Command {
@@ -61,7 +62,7 @@ until are the window used. To read the next page, repeat the same call with
 					return &usageError{err: fmt.Errorf("invalid --author %q; valid authors: %s", author, joinValues(activity.ValidAuthorFilters()))}
 				}
 			}
-			fields, err := selectFields(cmd, fieldsOf(activity.MessageFields()))
+			fields, err := selectFields(cmd, activity.MessageFields())
 			if err != nil {
 				return err
 			}
@@ -83,7 +84,7 @@ until are the window used. To read the next page, repeat the same call with
 	return cmd
 }
 
-func runMessagesList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []field[activity.Message]) error {
+func runMessagesList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []schema.Field[activity.Message]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)
@@ -109,7 +110,7 @@ adds every field, and --fields picks some.`,
   mf-digisac messages get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, fieldsOf(activity.MessageGetFields()))
+			fields, err := selectFields(cmd, activity.MessageGetFields())
 			if err != nil {
 				return err
 			}
@@ -120,7 +121,7 @@ adds every field, and --fields picks some.`,
 	return cmd
 }
 
-func runMessagesGet(ctx context.Context, stdout, debug io.Writer, id string, fields []field[activity.Message]) error {
+func runMessagesGet(ctx context.Context, stdout, debug io.Writer, id string, fields []schema.Field[activity.Message]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)

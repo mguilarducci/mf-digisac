@@ -1,67 +1,59 @@
 package contact
 
-// Field is one field of a schema T, here the Contact's: its JSON name,
-// whether the Concise view holds it, and how to read it from the model. The
-// Detailed view holds every field. It has the shape of every domain's field
-// type, so the renderer reads them all alike.
-type Field[T any] struct {
-	Name    string
-	Concise bool
-	Value   func(T) any
-}
+import "github.com/mguilarducci/mf-digisac/internal/schema"
 
 // Fields is the Contact schema of contacts list in print order. The renderer
 // walks it for the Concise view, the Detailed view and a pick of fields. It leaves out
 // tags and custom fields: the list never fetches them, so printing them empty
 // would claim the Contact has none.
-func Fields() []Field[Contact] {
-	return []Field[Contact]{
-		{"id", true, func(c Contact) any { return c.ID }},
-		{"name", true, func(c Contact) any { return c.Name }},
-		{"internal_name", true, func(c Contact) any { return c.InternalName }},
-		{"alternative_name", true, func(c Contact) any { return c.AlternativeName }},
-		{"type", true, func(c Contact) any { return c.Type }},
-		{"phone", true, func(c Contact) any { return c.Phone }},
-		{"email", true, func(c Contact) any { return c.Email }},
-		{"handle", true, func(c Contact) any { return c.Handle }},
-		{"service", true, func(c Contact) any { return c.Service }},
-		{"current_ticket", true, func(c Contact) any { return c.CurrentTicket }},
-		{"last_message_at", true, func(c Contact) any { return c.LastMessageAt }},
-		{"last_contact_message_at", true, func(c Contact) any { return c.LastContactMessageAt }},
-		{"unread", true, func(c Contact) any { return c.Unread }},
-		{"archived", true, func(c Contact) any { return c.Archived }},
-		{"visible", true, func(c Contact) any { return c.Visible }},
-		{"archived_at", false, func(c Contact) any { return c.ArchivedAt }},
-		{"created_at", false, func(c Contact) any { return c.CreatedAt }},
-		{"updated_at", false, func(c Contact) any { return c.UpdatedAt }},
-		{"deleted_at", false, func(c Contact) any { return c.DeletedAt }},
-		{"last_message", false, func(c Contact) any { return c.LastMessage }},
-		{"status", false, func(c Contact) any { return c.Status }},
-		{"origin", false, func(c Contact) any { return c.Origin }},
-		{"saved", false, func(c Contact) any { return c.Saved }},
-		{"had_chat", false, func(c Contact) any { return c.HadChat }},
-		{"silenced", false, func(c Contact) any { return c.Silenced }},
-		{"unsubscribed", false, func(c Contact) any { return c.Unsubscribed }},
-		{"bot_running", false, func(c Contact) any { return c.BotRunning }},
-		{"note", false, func(c Contact) any { return c.Note }},
-		{"accepted_term_at", false, func(c Contact) any { return c.AcceptedTermAt }},
-		{"hsm_expires_at", false, func(c Contact) any { return c.HSMExpiresAt }},
-		{"default_user", false, func(c Contact) any { return c.DefaultUser }},
-		{"default_department", false, func(c Contact) any { return c.DefaultDepartment }},
-		{"person", false, func(c Contact) any { return c.Person }},
-		{"block", false, func(c Contact) any { return c.Block }},
-		{"info", false, func(c Contact) any { return c.Info }},
-		{"whatsapp", false, func(c Contact) any { return c.WhatsApp }},
-		{"group", false, func(c Contact) any { return c.Group }},
+func Fields() []schema.Field[Contact] {
+	return []schema.Field[Contact]{
+		schema.Concise("id", func(c Contact) any { return c.ID }),
+		schema.Concise("name", func(c Contact) any { return c.Name }),
+		schema.Concise("internal_name", func(c Contact) any { return c.InternalName }),
+		schema.Concise("alternative_name", func(c Contact) any { return c.AlternativeName }),
+		schema.Concise("type", func(c Contact) any { return c.Type }),
+		schema.Concise("phone", func(c Contact) any { return c.Phone }),
+		schema.Concise("email", func(c Contact) any { return c.Email }),
+		schema.Concise("handle", func(c Contact) any { return c.Handle }),
+		schema.Concise("service", func(c Contact) any { return c.Service }),
+		schema.Concise("current_ticket", func(c Contact) any { return c.CurrentTicket }),
+		schema.Concise("last_message_at", func(c Contact) any { return c.LastMessageAt }),
+		schema.Concise("last_contact_message_at", func(c Contact) any { return c.LastContactMessageAt }),
+		schema.Concise("unread", func(c Contact) any { return c.Unread }),
+		schema.Concise("archived", func(c Contact) any { return c.Archived }),
+		schema.Concise("visible", func(c Contact) any { return c.Visible }),
+		schema.Detailed("archived_at", func(c Contact) any { return c.ArchivedAt }),
+		schema.Detailed("created_at", func(c Contact) any { return c.CreatedAt }),
+		schema.Detailed("updated_at", func(c Contact) any { return c.UpdatedAt }),
+		schema.Detailed("deleted_at", func(c Contact) any { return c.DeletedAt }),
+		schema.Detailed("last_message", func(c Contact) any { return c.LastMessage }),
+		schema.Detailed("status", func(c Contact) any { return c.Status }),
+		schema.Detailed("origin", func(c Contact) any { return c.Origin }),
+		schema.Detailed("saved", func(c Contact) any { return c.Saved }),
+		schema.Detailed("had_chat", func(c Contact) any { return c.HadChat }),
+		schema.Detailed("silenced", func(c Contact) any { return c.Silenced }),
+		schema.Detailed("unsubscribed", func(c Contact) any { return c.Unsubscribed }),
+		schema.Detailed("bot_running", func(c Contact) any { return c.BotRunning }),
+		schema.Detailed("note", func(c Contact) any { return c.Note }),
+		schema.Detailed("accepted_term_at", func(c Contact) any { return c.AcceptedTermAt }),
+		schema.Detailed("hsm_expires_at", func(c Contact) any { return c.HSMExpiresAt }),
+		schema.Detailed("default_user", func(c Contact) any { return c.DefaultUser }),
+		schema.Detailed("default_department", func(c Contact) any { return c.DefaultDepartment }),
+		schema.Detailed("person", func(c Contact) any { return c.Person }),
+		schema.Detailed("block", func(c Contact) any { return c.Block }),
+		schema.Detailed("info", func(c Contact) any { return c.Info }),
+		schema.Detailed("whatsapp", func(c Contact) any { return c.WhatsApp }),
+		schema.Detailed("group", func(c Contact) any { return c.Group }),
 	}
 }
 
 // GetFields is the Contact schema of contacts get: Fields with tags and
 // custom fields at the end of the Detailed view. A test fails when a model
 // field is missing from it.
-func GetFields() []Field[Contact] {
+func GetFields() []schema.Field[Contact] {
 	return append(Fields(),
-		Field[Contact]{"tags", false, func(c Contact) any { return c.Tags }},
-		Field[Contact]{"custom_fields", false, func(c Contact) any { return c.CustomFields }},
+		schema.Detailed("tags", func(c Contact) any { return c.Tags }),
+		schema.Detailed("custom_fields", func(c Contact) any { return c.CustomFields }),
 	)
 }

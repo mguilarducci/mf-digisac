@@ -11,6 +11,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 func newEventsCmd() *cobra.Command {
@@ -51,7 +52,7 @@ next_page_token; null means the last page.`,
 			if err := checkScope(p.Contact, p.Ticket); err != nil {
 				return err
 			}
-			fields, err := selectFields(cmd, fieldsOf(activity.EventFields()))
+			fields, err := selectFields(cmd, activity.EventFields())
 			if err != nil {
 				return err
 			}
@@ -71,7 +72,7 @@ next_page_token; null means the last page.`,
 	return cmd
 }
 
-func runEventsList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []field[activity.Event]) error {
+func runEventsList(ctx context.Context, stdout, debug io.Writer, q activity.ListQuery, fields []schema.Field[activity.Event]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)
@@ -97,7 +98,7 @@ not_found. The Concise view is the default; --detailed adds every field, and
   mf-digisac events get 7f8c2b1e-0000-4000-8000-000000000005 --detailed`,
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fields, err := selectFields(cmd, fieldsOf(activity.EventFields()))
+			fields, err := selectFields(cmd, activity.EventFields())
 			if err != nil {
 				return err
 			}
@@ -108,7 +109,7 @@ not_found. The Concise view is the default; --detailed adds every field, and
 	return cmd
 }
 
-func runEventsGet(ctx context.Context, stdout, debug io.Writer, id string, fields []field[activity.Event]) error {
+func runEventsGet(ctx context.Context, stdout, debug io.Writer, id string, fields []schema.Field[activity.Event]) error {
 	creds, err := auth.Current()
 	if err != nil {
 		return fmt.Errorf("read credentials: %w", err)

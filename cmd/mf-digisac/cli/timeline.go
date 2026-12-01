@@ -13,6 +13,7 @@ import (
 	"github.com/mguilarducci/mf-digisac/internal/activity"
 	"github.com/mguilarducci/mf-digisac/internal/app"
 	"github.com/mguilarducci/mf-digisac/internal/auth"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 func newTimelineCmd() *cobra.Command {
@@ -89,20 +90,20 @@ func runTimelineList(ctx context.Context, stdout, debug io.Writer, q activity.Li
 func writeTimelineItem(b *bytes.Buffer, it activity.TimelineItem) error {
 	switch it.Kind {
 	case activity.KindMessage:
-		return writeTimelineObject(b, it.Kind, it.Message, fieldsOf(activity.MessageFields()))
+		return writeTimelineObject(b, it.Kind, it.Message, activity.MessageFields())
 	case activity.KindComment:
-		return writeTimelineObject(b, it.Kind, it.Comment, fieldsOf(activity.CommentFields()))
+		return writeTimelineObject(b, it.Kind, it.Comment, activity.CommentFields())
 	case activity.KindEvent:
-		return writeTimelineObject(b, it.Kind, it.Event, fieldsOf(activity.EventFields()))
+		return writeTimelineObject(b, it.Kind, it.Event, activity.EventFields())
 	default:
-		return writeTimelineObject(b, it.Kind, it.Activity, fieldsOf(activity.BaseFields()))
+		return writeTimelineObject(b, it.Kind, it.Activity, activity.BaseFields())
 	}
 }
 
 // writeTimelineObject writes {"kind": kind, "<key>": {…the Concise view of
 // v…}}, the key being kind, or activity for a kind that can't be told. A nil
 // v is an item without the model its kind names.
-func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v *T, fields []field[T]) error {
+func writeTimelineObject[T any](b *bytes.Buffer, kind activity.Kind, v *T, fields []schema.Field[T]) error {
 	if v == nil {
 		return fmt.Errorf("write timeline item: kind %s has no model", kind)
 	}

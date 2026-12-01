@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mguilarducci/mf-digisac/internal/paging"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 func printJSON(w io.Writer, v any) error {
@@ -24,30 +25,6 @@ func printJSON(w io.Writer, v any) error {
 	return nil
 }
 
-// field is one entry of a resource's field list, as each domain package
-// declares it: the JSON name, whether the Concise view holds it, and its
-// value on a model. Every domain field type has this shape.
-type field[T any] struct {
-	Name    string
-	Concise bool
-	Value   func(T) any
-}
-
-// fieldsOf is a domain field list as the renderer reads it. Every domain's
-// field type (activity.Field, contact.Field, user.StatusField) has field's
-// shape, so each entry converts directly.
-func fieldsOf[T any, F ~struct {
-	Name    string
-	Concise bool
-	Value   func(T) any
-}](fs []F) []field[T] {
-	out := make([]field[T], len(fs))
-	for i, f := range fs {
-		out[i] = field[T](f)
-	}
-	return out
-}
-
 // addViewFlags adds --detailed and --fields to a command that prints a
 // resource.
 func addViewFlags(cmd *cobra.Command) {
@@ -57,7 +34,7 @@ func addViewFlags(cmd *cobra.Command) {
 
 // selectFields is the part of all that the command's --detailed and
 // --fields ask for, in all's order: the Concise view by default.
-func selectFields[T any](cmd *cobra.Command, all []field[T]) ([]field[T], error) {
+func selectFields[T any](cmd *cobra.Command, all []schema.Field[T]) ([]schema.Field[T], error) {
 	detailed, err := cmd.Flags().GetBool("detailed")
 	if err != nil {
 		return nil, fmt.Errorf("read --detailed: %w", err)
@@ -79,8 +56,8 @@ func selectFields[T any](cmd *cobra.Command, all []field[T]) ([]field[T], error)
 }
 
 // conciseFields is the Concise view of all, in all's order.
-func conciseFields[T any](all []field[T]) []field[T] {
-	var out []field[T]
+func conciseFields[T any](all []schema.Field[T]) []schema.Field[T] {
+	var out []schema.Field[T]
 	for _, f := range all {
 		if f.Concise {
 			out = append(out, f)
@@ -91,7 +68,7 @@ func conciseFields[T any](all []field[T]) []field[T] {
 
 // pickFields is the fields of all that names lists, in all's order. An
 // unknown or missing name is a usage error that lists the valid ones.
-func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
+func pickFields[T any](all []schema.Field[T], names []string) ([]schema.Field[T], error) {
 	valid := make([]string, 0, len(all))
 	for _, f := range all {
 		valid = append(valid, f.Name)
@@ -107,7 +84,7 @@ func pickFields[T any](all []field[T], names []string) ([]field[T], error) {
 	if len(want) == 0 {
 		return nil, &usageError{err: fmt.Errorf("--fields needs at least one field; valid fields: %s", strings.Join(valid, ", "))}
 	}
-	var out []field[T]
+	var out []schema.Field[T]
 	for _, f := range all {
 		if want[f.Name] {
 			out = append(out, f)
@@ -134,7 +111,7 @@ func addWindowFlags(cmd *cobra.Command, since, until *string) {
 }
 
 // printObject prints v as one JSON object holding fields, in their order.
-func printObject[T any](w io.Writer, v T, fields []field[T]) error {
+func printObject[T any](w io.Writer, v T, fields []schema.Field[T]) error {
 	var b bytes.Buffer
 	if err := writeObject(&b, v, fields); err != nil {
 		return err
@@ -145,7 +122,7 @@ func printObject[T any](w io.Writer, v T, fields []field[T]) error {
 // printPage prints page as the list envelope,
 // {"items", "next_page_token", "since", "until"}, each item holding fields.
 // An empty next token, and a nil since or until, print as null.
-func printPage[T any](w io.Writer, page paging.Page[T], fields []field[T]) error {
+func printPage[T any](w io.Writer, page paging.Page[T], fields []schema.Field[T]) error {
 	return printPageWith(w, page, func(b *bytes.Buffer, item T) error { return writeObject(b, item, fields) })
 }
 
@@ -189,7 +166,7 @@ func utc(t *time.Time) *time.Time {
 
 // writeObject writes v to b as one JSON object holding fields, in their
 // order.
-func writeObject[T any](b *bytes.Buffer, v T, fields []field[T]) error {
+func writeObject[T any](b *bytes.Buffer, v T, fields []schema.Field[T]) error {
 	b.WriteByte('{')
 	for i, f := range fields {
 		if i > 0 {

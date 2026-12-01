@@ -10,6 +10,7 @@ The CLI is only the interface. It holds no business rule. The code has three lay
 | domain | `internal/contact`, `internal/activity`, `internal/user` | the **model** types, the `wire → model` conversion, closed enums, field lists, and every rule between the API call and the model |
 | domain | `internal/paging` | the **Page token**, the **Time window** parsing, `--limit` and `Page[T]` |
 | domain | `internal/enum` | the one `wire → enum` conversion that prints an unknown value as `unknown{<raw>}` |
+| domain | `internal/schema` | what every resource's schema is made of: the one field type, `schema.Field[T]` |
 | credentials | `internal/auth`, `internal/config` | `auth`: credential rules (env overrides, URL normalization, required fields, token masking); `config`: only the file |
 | wire | `internal/digisac` | the HTTP client, the **wire** structs and the error sentinels |
 
@@ -52,7 +53,7 @@ The entry point and the commands live under `cmd/`, as `cmd/entire/main.go` + `c
 
 ## The field list
 
-The Concise view, the Detailed view and `--fields` come from one hand-written list per resource, in the domain package beside the model: each entry is the JSON name, whether it is in the Concise view, and a typed getter. The renderer in `cli` walks that list in order, so `--fields` validation, the list of valid fields and key order all come from the same place. The field list governs only the top level (the views, `--fields` and key order); a nested value object, such as `service {id, name}` or `block {…}`, is serialized with `json` tags on its model type. A test fails when a field of the model struct is missing from the list. Don't replace it with struct tags and reflection, or with gh's `ExportData` `switch` that falls back to reflection: the list keeps every field checked by the compiler and the key order fixed, at the cost of writing each field twice.
+The Concise view, the Detailed view and `--fields` come from one hand-written list per resource, in the domain package beside the model: each entry is the JSON name, whether it is in the Concise view, and a typed getter. Every list is a `[]schema.Field[T]`, the one field type of the tree, built with `schema.Concise` or `schema.Detailed`; the renderer in `cli` reads it as it is, with no copy of the type and no conversion. The renderer in `cli` walks that list in order, so `--fields` validation, the list of valid fields and key order all come from the same place. The field list governs only the top level (the views, `--fields` and key order); a nested value object, such as `service {id, name}` or `block {…}`, is serialized with `json` tags on its model type. A test fails when a field of the model struct is missing from the list. Don't replace it with struct tags and reflection, or with gh's `ExportData` `switch` that falls back to reflection: the list keeps every field checked by the compiler and the key order fixed, at the cost of writing each field twice.
 
 ## The wire: `internal/digisac`
 
@@ -76,12 +77,12 @@ Only these edges between our packages are allowed, and `depguard` in `.golangci.
 | Package | May import |
 |---|---|
 | `cmd/mf-digisac` | `cli` |
-| `cmd/mf-digisac/cli` | `app`, `auth`, `contact`, `activity`, `user`, `paging`, `digisac` (its error sentinels only) |
+| `cmd/mf-digisac/cli` | `app`, `auth`, `contact`, `activity`, `user`, `paging`, `schema`, `digisac` (its error sentinels only) |
 | `internal/app` | `auth` (its `Credentials`), `digisac`, `contact`, `activity`, `user` |
-| `internal/contact`, `internal/activity` | `digisac`, `paging`, `enum` |
-| `internal/user` | `digisac` |
+| `internal/contact`, `internal/activity` | `digisac`, `paging`, `enum`, `schema` |
+| `internal/user` | `digisac`, `schema` |
 | `internal/auth` | `config` |
-| `internal/digisac`, `internal/paging`, `internal/enum`, `internal/config` | none |
+| `internal/digisac`, `internal/paging`, `internal/enum`, `internal/schema`, `internal/config` | none |
 | `internal/testutil` | none; only `_test.go` files may import it |
 
 `depguard` checks packages, not symbols, so "a command never uses a wire struct" is checked in review.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mguilarducci/mf-digisac/internal/activity"
+	"github.com/mguilarducci/mf-digisac/internal/schema"
 )
 
 // TestEveryCommentFieldIsInTheFieldList fails when a field of the Comment
@@ -196,7 +197,7 @@ func TestEveryMessageFieldIsInTheGetFieldList(t *testing.T) {
 }
 
 func TestTheMessagesViewsAreTheSpecsLists(t *testing.T) {
-	names := func(fs []activity.Field[activity.Message]) (concise, all []string) {
+	names := func(fs []schema.Field[activity.Message]) (concise, all []string) {
 		seen := map[string]bool{}
 		for _, f := range fs {
 			if seen[f.Name] {
