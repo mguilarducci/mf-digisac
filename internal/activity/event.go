@@ -52,20 +52,13 @@ func ValidEventTypes() []EventType {
 // IsValid reports whether t is a known EventType.
 func (t EventType) IsValid() bool { return slices.Contains(ValidEventTypes(), t) }
 
-// The API record types that are Events.
-const (
-	wireTypeTicket    = "ticket"
-	wireTypeSummary   = "summary"
-	wireTypeBotAction = "bot_action"
-)
-
 // eventTypes maps the raw Event type, eventRawType, to ours.
 var eventTypes = map[string]EventType{
-	"ticketOpen":      EventTypeTicketOpen,
-	"ticketTransfer":  EventTypeTicketTransfer,
-	"ticketClose":     EventTypeTicketClose,
-	wireTypeSummary:   EventTypeSummary,
-	wireTypeBotAction: EventTypeBotAction,
+	"ticketOpen":          EventTypeTicketOpen,
+	"ticketTransfer":      EventTypeTicketTransfer,
+	"ticketClose":         EventTypeTicketClose,
+	digisac.TypeSummary:   EventTypeSummary,
+	digisac.TypeBotAction: EventTypeBotAction,
 }
 
 func (s *service) GetEvent(ctx context.Context, id string) (Event, error) {
@@ -79,14 +72,11 @@ func (s *service) GetEvent(ctx context.Context, id string) (Event, error) {
 	return eventFromWire(w)
 }
 
-// isEvent tells an Event record by its type alone (ticket, summary or
-// bot_action), as events list filters it in the API's where.
+// isEvent tells an Event record by its type alone: one of
+// digisac.EventTypes, which events list filters on in the API's where. An
+// Event type wins over the isComment mark.
 func isEvent(w digisac.Message) bool {
-	switch w.Type.Value() {
-	case wireTypeTicket, wireTypeSummary, wireTypeBotAction:
-		return true
-	}
-	return false
+	return slices.Contains(digisac.EventTypes(), w.Type.Value())
 }
 
 // eventRawType is the record's type, or for a ticket record the one flag
@@ -94,7 +84,7 @@ func isEvent(w digisac.Message) bool {
 // record that sets none or several stays ticket, which no type maps.
 func eventRawType(w digisac.Message) string {
 	t := w.Type.Value()
-	if t != wireTypeTicket {
+	if t != digisac.TypeTicket {
 		return t
 	}
 	d := w.Data.Value()
@@ -114,7 +104,7 @@ func eventRawType(w digisac.Message) string {
 
 func eventFromWire(w digisac.Message) (Event, error) {
 	snap, hasSnap := w.Data.Value().TicketTransferSnapshot.Get()
-	if w.Type.Value() != wireTypeTicket {
+	if w.Type.Value() != digisac.TypeTicket {
 		hasSnap = false
 	}
 	b, err := baseFromWire(w, eventAuthor(w, snap, hasSnap))
@@ -122,7 +112,7 @@ func eventFromWire(w digisac.Message) (Event, error) {
 		return Event{}, err
 	}
 	e := Event{Base: b, Type: enum.FromWire(eventRawType(w), eventTypes)}
-	if w.Type.Value() == wireTypeTicket {
+	if w.Type.Value() == digisac.TypeTicket {
 		// A ticket record keeps its comment in the snapshot, not in text.
 		e.Text = snap.Comments.Ptr()
 	}
@@ -139,7 +129,7 @@ func eventFromWire(w digisac.Message) (Event, error) {
 // acted on a ticket record, and Digisac for a summary, the automatic
 // distribution and a ticket record no User acted on.
 func eventAuthor(w digisac.Message, snap digisac.TicketTransferSnapshot, hasSnap bool) Author {
-	if w.Type.Value() == wireTypeBotAction {
+	if w.Type.Value() == digisac.TypeBotAction {
 		return Author{Kind: AuthorKindBot}
 	}
 	if !hasSnap || snap.FromDistribution.Value() {

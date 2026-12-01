@@ -392,3 +392,18 @@ func TestAgentHelpForEventsIsReadOnlyWithExamples(t *testing.T) {
 		t.Errorf("agent-help does not list events:\n%s", top)
 	}
 }
+
+// A record of an Event type marked isComment is an Event, never a Comment,
+// so it shows under one noun only.
+func TestACommentMarkedEventRecordIsAnEventAndNotAComment(t *testing.T) {
+	body := `{"id":"e1","timestamp":"2026-11-20T13:00:00Z","type":"ticket","isComment":true,"data":{"ticketClose":true}}`
+	stdout, _ := getEventCmd(t, body, "--fields", "id,type")
+	if want := "{\n  \"id\": \"e1\",\n  \"type\": \"ticket_close\"\n}\n"; stdout != want {
+		t.Errorf("events get stdout =\n%s\nwant\n%s", stdout, want)
+	}
+	srv := testutil.NewFakeDigisac(t, defaultRoutes, testutil.Routes{commentPath: {"": strings.Replace(body, `"e1"`, `"k1"`, 1)}})
+	got, exit := failure(t, envCredentials(srv), "comments", "get", "k1")
+	if got.Error.Code != "not_found" || exit != 1 {
+		t.Errorf("comments get: code = %q, exit = %d, want not_found, 1", got.Error.Code, exit)
+	}
+}

@@ -105,13 +105,26 @@ func (c *Client) GetMessage(ctx context.Context, id string) (Message, bool, erro
 	return *out, true, nil
 }
 
+// The record types that are events. A record of one of them is an event,
+// never a comment, whatever its isComment mark.
+const (
+	TypeTicket    = "ticket"
+	TypeSummary   = "summary"
+	TypeBotAction = "bot_action"
+)
+
+// EventTypes is the one list of the record types that are events, which
+// both list filters and the domain's classification read.
+func EventTypes() []string { return []string{TypeTicket, TypeSummary, TypeBotAction} }
+
 // RecordKind selects which message records a list returns, in the API's
 // where, so pages stay full.
 type RecordKind string
 
 // The record kinds a list can select.
 const (
-	// RecordComments keeps the comments: isComment true, or type comment.
+	// RecordComments keeps the comments: isComment true, or type comment,
+	// and no type of EventTypes.
 	RecordComments RecordKind = "comment"
 	// RecordEvents keeps the events: type ticket, summary or bot_action.
 	RecordEvents RecordKind = "event"
@@ -149,8 +162,11 @@ func (c *Client) ListMessages(ctx context.Context, p ListMessagesParams) (Page[M
 	case RecordComments:
 		q.Set("where[$or][0][isComment]", "true")
 		q.Set("where[$or][1][type]", "comment")
+		for i, t := range EventTypes() {
+			q.Set("where[type][$notIn]["+strconv.Itoa(i)+"]", t)
+		}
 	case RecordEvents:
-		for i, t := range []string{"ticket", "summary", "bot_action"} {
+		for i, t := range EventTypes() {
 			q.Set("where[type][$in]["+strconv.Itoa(i)+"]", t)
 		}
 	}
