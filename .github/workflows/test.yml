@@ -42,7 +42,7 @@ jobs:
               - '!NOTICE'
 
   go-lint:
-    uses: mguilarducci/mf-cli/.github/workflows/go-lint.yml@5611d164f90c900cac9028fb53650ca92f8cafea # v0.2.0-22-g5611d16
+    uses: mguilarducci/mf-cli/.github/workflows/go-lint.yml@5943d88b59b5f5f8b3b43d0d3fd8fcf512bf6d3e # v0.2.0-22-g5611d16
 
   go-test:
     needs: changes
